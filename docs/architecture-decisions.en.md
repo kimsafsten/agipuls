@@ -1,0 +1,60 @@
+# Architecture decisions and future improvements
+
+This document preserves design decisions and features we discussed and actually specified during planning, but which were cut from the 6-week MVP (see `project-description.md`) to make the scope fit. None of this is forgotten — it has deliberately been moved here so it can be picked up again after the thesis project, or if time allows during the project.
+
+Update: since AI-assisted development was approved for the course and freed up time, six points from here have actually been brought back into the MVP (see the totals section in `project-description.md`): the **RuleSet table**, **two separate test rounds**, **live-updated results**, **manually add entry**, **admin changes the secretariat's password**, and a **lightweight CI workflow** (tests-on-push via GitHub Actions, plus Render/Vercel's own git-based auto-deploy — not a custom pipeline). They have been removed from the lists below since they are no longer deferred — the rest of the document still reflects what is actually scoped out.
+
+## EntryEvent — undoable event log
+
+**EntryEvent**(Id, EntryId, Type \[AddRefusal/RemoveRefusal/AddKnockdown/RemoveKnockdown/SetDisqualified/...\], CreatedAt, IsUndone)
+
+Every button press in the secretariat's results view would create a row here instead of just updating a counter directly. Undo sets `IsUndone \= true` instead of deleting the row, which gives a complete, inspectable history — useful if a protest comes in afterwards and someone needs to see exactly what happened and when. The MVP gets by with just `RowVersion` to detect concurrent edits, without the full history.
+
+## Start list spread rule
+
+When generating the start list: if the same handler has more than one dog in the same class, spread their runs at least 10 slots apart (or as far as possible if the class is smaller), so no one has to run with two dogs back to back. The MVP just uses a plain random order without this rule.
+
+## Drag-and-drop of running order (RunningOrder)
+
+A separate `RunningOrder` field on `Entry`, distinct from the fixed `StartNumber`, that the secretariat could change via drag-and-drop during the competition day (e.g. if someone needs to swap places in the queue) without affecting the original start number. The MVP only has `StartNumber` and no reordering — if someone doesn't show up, the secretariat simply skips them in the order already set.
+
+## Secretariat's printed form
+
+A print view of the start list with empty columns for faults/time/status, intended as a paper-based backup during the competition day in case the technology breaks down. Cut because the whole point of AgiPuls is to avoid the paper process — but worth reintroducing if secretariats in practice want a physical backup.
+
+## Import with matching (find-or-create) against Handler/Dog
+
+The MVP creates a new `Handler` and `Dog` row for every imported row, even if the same handler/dog already exists in the system from before. The full version looks up an existing `Handler` by email and an existing `Dog` by name under that handler before creating a new row, so the same handler-dog pair isn't duplicated across multiple competitions. This becomes more important the more competitions are run through the system, and is a prerequisite for a future participant account to be able to correctly show "all my entries" without duplicates.
+
+## Full CI/CD pipeline
+
+The MVP now has a lightweight version from sprint 1: tests-on-push via GitHub Actions and Render/Vercel's own auto-deploy on push to main, but the deploy isn't gated on the tests passing. The full version would have a custom pipeline where a failing test blocks the deploy, plus a staging environment to deploy to before production — not needed for a one-club tool with a single developer who can just watch the Actions run and deploy manually if something looks wrong.
+
+## Second round of cuts (117 SP → 92 SP → 75 SP)
+
+These were cut in a second round, after the first round (above) still left the plan too big for 6 weeks:
+
+* **`IsWithdrawn`/`OutsideCompetition` flags on Entry.** The MVP handles a handler withdrawing, or a dog running outside the competition, by having the admin edit or delete the entry directly, instead of dedicated status flags.
+* **Full ASP.NET Identity.** The MVP uses a simpler, custom JWT issuer for the same two roles (Admin/Secretary) instead of the whole ASP.NET Identity framework. The two separate accounts are unchanged — only the implementation under the hood is simpler.
+* **Error handling on import.** The MVP assumes clean data from the Excel file and doesn't handle broken/incomplete rows specially.
+* **Dedicated accessibility week.** Accessibility (semantic HTML, labels, contrast, keyboard) is instead woven in continuously during development, with a smaller targeted check of screen readers/contrast in sprint 3 rather than its own big effort.
+* **Separate regression testing.** Merged with the production deploy into a single effort.
+
+## Features discovered via screenshot comparison, not planned for the MVP
+
+* **"Now on course" / "Next"** on the public results page — shows who is running right now and who is next in line. Intended for AgiPuls further down the line, not in the 6 weeks.
+* **Keyboard shortcuts** for results entry (V/R/T/D/arrow keys) exist in AgilityComp, but are lower priority for AgiPuls since competitions are mostly run on tablet/touch, not keyboard.
+
+## Third round of cuts (51 SP → 50 SP)
+
+* **Rerun.** The MVP does not support marking a run for a rerun. `Result` thus drops `IsRerun`, and `OriginalRefusals`/`OriginalKnockdowns` (which only existed to preserve the values before a rerun) are not needed either. If a situation arises that in reality would have required a rerun, the secretariat handles it manually outside the system during the MVP period.
+
+## Other items moved to this document earlier (see also project-description.md's own "Planned for later" sections)
+
+These are already documented directly in `project-description.md` under their respective sections, but are mentioned here for context:
+
+* The competition's entry deadline, contact person/email, uploading invitation/program, `DefaultRuleSetId` on Competition.
+* Self-registration, with open/closed logic tied to the entry deadline.
+* Participant account (login on top of `Handler`), with management of own dogs, past/upcoming entries, changing password.
+* The privacy rule: account \= consent to being shown permanently; anonymous entries are reduced to initials one week after the competition via a scheduled background job.
+* Payment: `PricePerEntry` on Competition, a `Payment` table per entry, entry is not confirmed until payment is complete.
