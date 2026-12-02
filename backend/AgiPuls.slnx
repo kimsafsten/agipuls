@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="AgiPuls.Api.Tests/AgiPuls.Api.Tests.csproj" />
+  <Project Path="AgiPuls.Api/AgiPuls.Api.csproj" />
+</Solution>
