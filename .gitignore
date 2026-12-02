@@ -5,3 +5,9 @@ docs/_sitemap_section_dump.txt
 
 .DS_Store
 Thumbs.db
+
+# .NET (backend/)
+backend/**/bin/
+backend/**/obj/
+backend/.vs/
+*.user

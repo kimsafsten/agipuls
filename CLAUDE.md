@@ -1,0 +1,29 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and future sessions) working in this repo.
+
+## What this is
+AgiPuls — a web-based competition system for unofficial dog agility competitions. Degree project; see `docs/project-description.md` for the full spec (scope, data model, scoring rules, personas) and `docs/architecture-decisions.en.md` for features deliberately deferred past the 6-week MVP.
+
+## Tech stack
+- Backend: ASP.NET Core Web API (C#), controller-based, targeting net11.0. EF Core (Npgsql provider) against PostgreSQL. JWT auth via `Microsoft.AspNetCore.Authentication.JwtBearer`, no full ASP.NET Identity. ClosedXML for spreadsheet import.
+- Frontend: Next.js (TypeScript, App Router, Tailwind), SWR for data fetching.
+- Testing: xUnit (`backend/AgiPuls.Api.Tests`).
+
+## Repo structure
+- `backend/AgiPuls.sln` — solution (`.slnx` format, .NET 10+ default)
+  - `backend/AgiPuls.Api` — the Web API
+  - `backend/AgiPuls.Api.Tests` — xUnit tests, references AgiPuls.Api
+- `frontend/` — Next.js app
+- `docs/` — project description, architecture decisions, diagrams
+
+## Commands
+- Backend build: `dotnet build` (from `backend/`)
+- Backend run: `dotnet run --project AgiPuls.Api` (from `backend/`) — Swagger UI at `/swagger`
+- Backend tests: `dotnet test` (from `backend/`)
+- Frontend dev: `npm run dev` (from `frontend/`)
+
+## Workflow
+- Each backlog item from `docs/project-description.md`'s Activity and time plan is tracked as a GitHub issue — one branch, one PR per issue.
+- Small steps: show code/commands before implementing, explain reasoning, wait for explicit go-ahead before making changes.
+- All AI-generated code is reviewed and must be explainable by the student (course requirement) — never merged blindly.
