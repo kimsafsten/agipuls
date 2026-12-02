@@ -25,6 +25,7 @@ AgiPuls — a web-based competition system for unofficial dog agility competitio
 
 ## Workflow
 - Each backlog item from `docs/project-description.md`'s Activity and time plan is tracked as a GitHub issue — one branch, one PR per issue.
+- Every PR must be linked to its issue (e.g. `Closes #<issue>` in the PR description) so merging the PR auto-closes the issue.
 - Small steps: show code/commands before implementing, explain reasoning, wait for explicit go-ahead before making changes.
 - All AI-generated code is reviewed and must be explainable by the student (course requirement) — never merged blindly.
 - Everything on GitHub (issues, PR titles/descriptions, PR review comments, commit messages) is written in English.
