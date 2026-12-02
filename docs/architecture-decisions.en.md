@@ -30,6 +30,10 @@ The MVP creates a new `Handler` and `Dog` row for every imported row, even if th
 
 The MVP now has a lightweight version from sprint 1: tests-on-push via GitHub Actions and Render/Vercel's own auto-deploy on push to main, but the deploy isn't gated on the tests passing. The full version would have a custom pipeline where a failing test blocks the deploy, plus a staging environment to deploy to before production — not needed for a one-club tool with a single developer who can just watch the Actions run and deploy manually if something looks wrong.
 
+## Self-hosted VPS deployment (agipuls.se)
+
+A VPS and the domain `agipuls.se` have been purchased, with the intent to eventually deploy AgiPuls there via a custom GitHub Actions pipeline instead of Render/Vercel/Neon. This is deferred past the 6-week MVP: it replaces infrastructure Render/Vercel/Neon provide for free (reverse proxy, TLS certificates, process supervision, deploy automation) with work the student would have to build and maintain instead — nginx or similar, certbot, systemd/Docker, SSH secrets in Actions — which is exactly the "custom pipeline" complexity already deferred under "Full CI/CD pipeline" above. For the MVP, Render (API) + Vercel (frontend) + Neon (Postgres) remains the deployment target; the VPS migration afterward will also need a decision on whether PostgreSQL moves off Neon onto the VPS or stays managed.
+
 ## Second round of cuts (117 SP → 92 SP → 75 SP)
 
 These were cut in a second round, after the first round (above) still left the plan too big for 6 weeks:

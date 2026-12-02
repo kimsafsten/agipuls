@@ -45,6 +45,8 @@ AgiPuls is a web-based competition system for unofficial dog agility competition
 
 # Application flow {#application-flow}
 
+AgiPuls has three separate flows depending on role: the admin prepares a competition in advance, the secretary scores it live on-site, and the competitor just follows along, browsing and watching results without an account. All three start from the same entry point and branch by who's logged in.
+
 The diagram below shows the full flow for each of the three roles. Two admin details aren't pictured: classes can be edited after they're created, and the published start list is printed for competition day via the browser's own print dialog.
 
 ![Application flow: Admin, Secretary, and Competitor steps through AgiPuls](media/diagram-application-flow.png)
@@ -86,7 +88,7 @@ The product is expected to be used at our own club's unofficial competitions goi
 
 Story points follow the scale: 1 SP ≈ 0.5 day, 3 SP ≈ 1 day, 5 SP ≈ ½ week, 8 SP ≈ 1 week, \>13 SP must be broken down further.
 
-*\[A screenshot of the sprint board/backlog will be attached separately once the board is set up in GitHub Projects.\]*
+![AgiPuls backlog in GitHub Projects, grouped by sprint](media/sprint-board.png)
 
 | Week/sprints | Objective |
 | :---- | :---- |
@@ -99,14 +101,14 @@ Story points below are re-estimated against AI-assisted development (allowed for
 **Sprint 1 (week 1–2) — Foundation, data model, admin setup**
 
 * Repo setup; Render/Vercel auto-deploy on push to main (their native git integration, not a custom pipeline); a GitHub Actions workflow runs the backend's xUnit tests and the frontend build on every push, for visibility — it doesn't gate the deploy itself, which stays simple on purpose. A fuller pipeline (tests gating deploy, staging environments) is still deferred, see `architecture-decisions.en.md` (3 SP)
-* DB schema \+ EF Core migrations: Organizer/Secretary/Competition/RuleSet/Class/Handler/Dog/Entry/Result, plus seeding the 4 system RuleSet rows (4 SP)
+* DB schema \+ EF Core migrations: Organizer/Secretary/Competition/RuleSet/Class/Handler/Dog/Entry/Result, plus seeding the 4 system RuleSet rows — the schema is already fully specified above, so this is mostly translating it into EF Core models (2 SP)
 * Auth: a lightweight JWT issuer (not the full ASP.NET Identity scaffolding) issuing an Admin token for the Organizer itself and a Secretary token for its Secretary accounts (2 SP)
 * Next.js scaffold: admin layout \+ public layout (1 SP)
 * CRUD API \+ UI: create/edit a Competition (1 SP)
 * CRUD API \+ UI: create a class (bulk-creates all 5 sizes for a Type/Level, picks a RuleSet) \+ edit (2 SP)
 * Spreadsheet import: create a Handler and Dog per entry, create Entry; assumes clean data, no row-level error handling in the MVP (2 SP)
 
-Sprint 1 subtotal: **15 SP**
+Sprint 1 subtotal: **13 SP**
 
 **Sprint 2 (week 3–4) — Scoring core**
 
@@ -134,7 +136,7 @@ Sprint 2 subtotal: **21 SP**
 
 Sprint 3 subtotal: **12 SP**
 
-**Total: 48 SP.** Matches the scale's literal 48 SP (8 SP ≈ 1 week × 6 weeks), after re-estimating for AI-assisted development (down to roughly 35 SP for the same scope as before) and then deliberately restoring six things that were originally cut only for time: the configurable RuleSet table, a split two-round test plan instead of one combined round, live-updating public results, manually adding a single entry, letting the admin manage the secretary's password, and a lightweight CI workflow (tests-on-push, native auto-deploy) instead of a fully manual deploy. The reasoning for each restoration, and what's still intentionally left out, is in `architecture-decisions.en.md`.
+**Total: 46 SP**, two under the scale's literal 48 SP (8 SP ≈ 1 week × 6 weeks) — the margin reflects tasks like the DB schema, which is fast to implement once the design is already fully specified, as it is above. This follows re-estimating for AI-assisted development (down to roughly 35 SP for the same scope as before) and then deliberately restoring six things that were originally cut only for time: the configurable RuleSet table, a split two-round test plan instead of one combined round, live-updating public results, manually adding a single entry, letting the admin manage the secretary's password, and a lightweight CI workflow (tests-on-push, native auto-deploy) instead of a fully manual deploy. The reasoning for each restoration, and what's still intentionally left out, is in `architecture-decisions.en.md`.
 
 **Calendar risk:** coding starts the first week of December, which puts the Christmas and New Year holidays squarely inside Sprint 2 (the heaviest sprint, 21 SP) and the start of Sprint 3 — not a quiet week at the edge of the plan, but the sprint with the most rule-sensitive work in it. The mitigation is to front-load Sprint 2's hardest, most rule-sensitive tasks (placement calculation, the result entry UI, reading the RuleSet) into the first half of the sprint, before the holiday, and treat the lighter, more interruptible tasks (the public results page, the admin password screen, the first testing round) as the ones that can slip a few days into a lower-capacity week without real risk. If the holiday costs more time than that absorbs, the bug-fix buffer in Sprint 3 is the first thing to give, not the scope itself.
 
@@ -166,6 +168,10 @@ Technically, AgiPuls is split into three layers:
 * Public routes (no login, map 1:1 to the Competitor steps in Application flow): `/` (competition overview) → `/competitions/[id]` (entry list per class, before the competition) → `/competitions/[id]/results` (results per class, polling the results endpoint every 15 seconds while the class is Started, so it updates live without a manual refresh)
 
 ![AgiPuls site map: routes grouped by role, with the two points where data crosses the login boundary](media/diagram-sitemap.png)
+
+![Scoring flowchart, part 1 of 2: admin creates a competition, adds classes, imports entries, and generates and publishes the start list](media/diagram-code-flowchart-1-setup.png)
+
+![Scoring flowchart, part 2 of 2: starting the class, the secretary's per-entry loop (including the automatic disqualification check), finishing the class, and the public results page](media/diagram-code-flowchart-2-scoring.png)
 
 # Database structure {#database-structure}
 

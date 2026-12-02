@@ -1,0 +1,100 @@
+<svg viewBox="0 0 940 1010" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Flowchart part 1 of 2: admin creates a competition, adds classes, imports entries, generates and publishes a start list; a secretary can only select a class once the start list is published.">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+
+  <!-- page background -->
+  <rect x="0" y="0" width="940" height="1010" fill="#F5F3F8"/>
+
+  <!-- ===== Legend ===== -->
+  <g font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" color="#0B1934">
+    <rect x="628" y="10" width="285" height="222" rx="10" fill="#FFFFFF" stroke="#0B1934" stroke-opacity="0.18"/>
+    <text x="646" y="34" font-weight="700" font-size="13" fill="#0B1934">Legend</text>
+
+    <rect x="648" y="46" width="58" height="26" rx="5" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="718" y="63" font-size="12.5" fill="#0B1934">Process step</text>
+
+    <polygon points="706,112 677,88 648,112 677,136" fill="#FFFFFF" stroke="#641A78" stroke-width="2.3"/>
+    <text x="718" y="117" font-size="12.5" fill="#0B1934">Decision</text>
+
+    <polygon points="665,148 711,148 701,174 655,174" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="718" y="166" font-size="12.5" fill="#0B1934">Data in / out</text>
+
+    <rect x="648" y="190" width="58" height="26" rx="13" fill="#0B1934" stroke="#0B1934" stroke-width="2"/>
+    <text x="718" y="207" font-size="12.5" fill="#0B1934">Start / End</text>
+  </g>
+
+  <!-- part label -->
+  <text x="20" y="28" font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#5c5f74">PART 1 OF 2 — SETUP &amp; PUBLISH</text>
+
+  <!-- ===================== MAIN FLOW ===================== -->
+  <g font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+
+    <!-- connecting lines (drawn first, under shapes) -->
+    <g stroke="#0B1934" stroke-width="2" fill="none">
+      <line x1="400" y1="65"   x2="400" y2="130"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="190"  x2="400" y2="250"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="310"  x2="400" y2="370"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="430"  x2="400" y2="490"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="550"  x2="400" y2="610"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="670"  x2="400" y2="730"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="790"  x2="400" y2="840"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="970"  x2="400" y2="1005" marker-end="url(#arrow)"/>
+    </g>
+
+    <!-- loop-back arrow (purple) -->
+    <g stroke="#641A78" stroke-width="2" fill="none">
+      <polyline points="260,905 90,905 90,760 240,760" marker-end="url(#arrow)"/>
+    </g>
+    <g font-size="11.5" fill="#641A78" font-family="Consolas, 'JetBrains Mono', monospace">
+      <rect x="60" y="820" width="88" height="18" fill="#F5F3F8"/>
+      <text x="104" y="833" text-anchor="middle">No — wait</text>
+    </g>
+
+    <!-- 1. Start -->
+    <rect x="300" y="15" width="200" height="50" rx="25" fill="#0B1934"/>
+    <text x="400" y="45" text-anchor="middle" font-weight="700" font-size="14" fill="#F5F3F8">START</text>
+
+    <!-- 2. Create competition -->
+    <rect x="240" y="130" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="154" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Admin: create competition</text>
+    <text x="400" y="171" text-anchor="middle" font-size="11" fill="#5c5f74">Name, location, date, contact email</text>
+
+    <!-- 3. Add classes -->
+    <rect x="240" y="250" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="274" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Admin: add class</text>
+    <text x="400" y="291" text-anchor="middle" font-size="11" fill="#5c5f74">Bulk-creates XS/S/M/L/XL for Type + Level + RuleSet</text>
+
+    <!-- 4. Import entries (I/O) -->
+    <polygon points="255,370 595,370 545,430 205,430" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="394" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Import entries (.xlsx)</text>
+    <text x="400" y="411" text-anchor="middle" font-size="11" fill="#5c5f74">ClosedXML → creates Handler + Dog + Entry rows</text>
+
+    <!-- 5. Generate start list -->
+    <rect x="240" y="490" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="514" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Generate start list</text>
+    <text x="400" y="531" text-anchor="middle" font-size="11" fill="#5c5f74">Random order, assigns StartNumber</text>
+
+    <!-- 6. Publish start list -->
+    <rect x="240" y="610" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="634" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Publish start list</text>
+    <text x="400" y="651" text-anchor="middle" font-size="11" fill="#5c5f74">Locks the list; Class.Status → StartListPublished</text>
+
+    <!-- 7. Secretary selects class -->
+    <rect x="240" y="730" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="754" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Secretary: select class</text>
+    <text x="400" y="771" text-anchor="middle" font-size="11" fill="#5c5f74">Pick competition + class to run</text>
+
+    <!-- 8. Decision: published? -->
+    <polygon points="400,840 540,905 400,970 260,905" fill="#FFFFFF" stroke="#641A78" stroke-width="2.3"/>
+    <text x="400" y="898" text-anchor="middle" font-weight="600" font-size="12.5" fill="#0B1934">Class.Status =</text>
+    <text x="400" y="915" text-anchor="middle" font-size="12.5" fill="#0B1934">StartListPublished?</text>
+    <rect x="462" y="935" width="34" height="17" fill="#F5F3F8"/>
+    <text x="479" y="948" text-anchor="middle" font-size="11.5" font-family="Consolas, 'JetBrains Mono', monospace" fill="#641A78">Yes</text>
+
+    <text x="400" y="1000" text-anchor="middle" font-size="11" font-style="italic" fill="#5c5f74">continues in part 2 — Start class</text>
+
+  </g>
+</svg>

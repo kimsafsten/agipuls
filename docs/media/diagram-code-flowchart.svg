@@ -1,0 +1,174 @@
+<svg viewBox="0 0 940 2250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Flowchart: admin creates a competition, adds classes, imports entries, generates and publishes a start list; a secretary can only select a class once the start list is published; starting the class bulk-creates result rows; the secretary then loops over every entry recording refusals, knockdowns, time or not-arrived, with an automatic disqualification check once refusals reach the ruleset's threshold; once all entries are done the secretary finishes the class, placement is computed from the ruleset, and the public results page polls the result every 15 seconds.">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+
+  <!-- page background -->
+  <rect x="0" y="0" width="940" height="2250" fill="#F5F3F8"/>
+
+  <!-- ===== Legend ===== -->
+  <g font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif" color="#0B1934">
+    <rect x="628" y="10" width="285" height="222" rx="10" fill="#FFFFFF" stroke="#0B1934" stroke-opacity="0.18"/>
+    <text x="646" y="34" font-weight="700" font-size="13" fill="#0B1934">Legend</text>
+
+    <rect x="648" y="46" width="58" height="26" rx="5" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="718" y="63" font-size="12.5" fill="#0B1934">Process step</text>
+
+    <polygon points="706,112 677,88 648,112 677,136" fill="#FFFFFF" stroke="#641A78" stroke-width="2.3"/>
+    <text x="718" y="117" font-size="12.5" fill="#0B1934">Decision</text>
+
+    <polygon points="665,148 711,148 701,174 655,174" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="718" y="166" font-size="12.5" fill="#0B1934">Data in / out</text>
+
+    <rect x="648" y="190" width="58" height="26" rx="13" fill="#0B1934" stroke="#0B1934" stroke-width="2"/>
+    <text x="718" y="207" font-size="12.5" fill="#0B1934">Start / End</text>
+  </g>
+
+  <!-- ===================== MAIN FLOW ===================== -->
+  <g font-family="Segoe UI, Inter, Helvetica, Arial, sans-serif">
+
+    <!-- connecting lines (drawn first, under shapes) -->
+    <g stroke="#0B1934" stroke-width="2" fill="none">
+      <line x1="400" y1="65"   x2="400" y2="130"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="190"  x2="400" y2="250"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="310"  x2="400" y2="370"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="430"  x2="400" y2="490"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="550"  x2="400" y2="610"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="670"  x2="400" y2="730"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="790"  x2="400" y2="840"  marker-end="url(#arrow)"/>
+      <line x1="400" y1="970"  x2="400" y2="1025" marker-end="url(#arrow)"/>
+      <line x1="400" y1="1085" x2="400" y2="1145" marker-end="url(#arrow)"/>
+      <line x1="400" y1="1205" x2="400" y2="1265" marker-end="url(#arrow)"/>
+      <line x1="400" y1="1325" x2="400" y2="1385" marker-end="url(#arrow)"/>
+      <line x1="400" y1="1445" x2="400" y2="1500" marker-end="url(#arrow)"/>
+      <line x1="400" y1="1630" x2="400" y2="1665" marker-end="url(#arrow)"/>
+      <line x1="400" y1="1795" x2="400" y2="1830" marker-end="url(#arrow)"/>
+      <line x1="400" y1="1890" x2="400" y2="1945" marker-end="url(#arrow)"/>
+      <line x1="400" y1="2005" x2="400" y2="2060" marker-end="url(#arrow)"/>
+      <line x1="400" y1="2120" x2="400" y2="2165" marker-end="url(#arrow)"/>
+    </g>
+
+    <!-- loop-back arrows (purple) -->
+    <g stroke="#641A78" stroke-width="2" fill="none">
+      <polyline points="260,905 90,905 90,760 240,760" marker-end="url(#arrow)"/>
+      <polyline points="260,1730 90,1730 90,1295 240,1295" marker-end="url(#arrow)"/>
+    </g>
+    <g font-size="11.5" fill="#641A78" font-family="Consolas, 'JetBrains Mono', monospace">
+      <rect x="60" y="820" width="88" height="18" fill="#F5F3F8"/>
+      <text x="104" y="833" text-anchor="middle">No — wait</text>
+      <rect x="36" y="1504" width="108" height="18" fill="#F5F3F8"/>
+      <text x="90" y="1517" text-anchor="middle">Yes — next entry</text>
+    </g>
+
+    <!-- DQ branch (red) -->
+    <g stroke="#B3261E" stroke-width="2" fill="none">
+      <line x1="540" y1="1565" x2="640" y2="1565" marker-end="url(#arrow)"/>
+      <polyline points="760,1595 760,1650 400,1650 400,1665" marker-end="url(#arrow)"/>
+    </g>
+    <g font-size="11.5" font-family="Consolas, 'JetBrains Mono', monospace">
+      <rect x="562" y="1551" width="34" height="17" fill="#F5F3F8"/>
+      <text x="579" y="1564" text-anchor="middle" fill="#B3261E">Yes</text>
+      <rect x="383" y="1613" width="34" height="17" fill="#F5F3F8"/>
+      <text x="400" y="1626" text-anchor="middle" fill="#0B1934">No</text>
+    </g>
+
+    <!-- 1. Start -->
+    <rect x="300" y="15" width="200" height="50" rx="25" fill="#0B1934"/>
+    <text x="400" y="45" text-anchor="middle" font-weight="700" font-size="14" fill="#F5F3F8">START</text>
+
+    <!-- 2. Create competition -->
+    <rect x="240" y="130" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="154" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Admin: create competition</text>
+    <text x="400" y="171" text-anchor="middle" font-size="11" fill="#5c5f74">Name, location, date, contact email</text>
+
+    <!-- 3. Add classes -->
+    <rect x="240" y="250" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="274" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Admin: add class</text>
+    <text x="400" y="291" text-anchor="middle" font-size="11" fill="#5c5f74">Bulk-creates XS/S/M/L/XL for Type + Level + RuleSet</text>
+
+    <!-- 4. Import entries (I/O) -->
+    <polygon points="255,370 595,370 545,430 205,430" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="394" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Import entries (.xlsx)</text>
+    <text x="400" y="411" text-anchor="middle" font-size="11" fill="#5c5f74">ClosedXML → creates Handler + Dog + Entry rows</text>
+
+    <!-- 5. Generate start list -->
+    <rect x="240" y="490" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="514" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Generate start list</text>
+    <text x="400" y="531" text-anchor="middle" font-size="11" fill="#5c5f74">Random order, assigns StartNumber</text>
+
+    <!-- 6. Publish start list -->
+    <rect x="240" y="610" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="634" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Publish start list</text>
+    <text x="400" y="651" text-anchor="middle" font-size="11" fill="#5c5f74">Locks the list; Class.Status → StartListPublished</text>
+
+    <!-- 7. Secretary selects class -->
+    <rect x="240" y="730" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="754" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Secretary: select class</text>
+    <text x="400" y="771" text-anchor="middle" font-size="11" fill="#5c5f74">Pick competition + class to run</text>
+
+    <!-- 8. Decision: published? -->
+    <polygon points="400,840 540,905 400,970 260,905" fill="#FFFFFF" stroke="#641A78" stroke-width="2.3"/>
+    <text x="400" y="898" text-anchor="middle" font-weight="600" font-size="12.5" fill="#0B1934">Class.Status =</text>
+    <text x="400" y="915" text-anchor="middle" font-size="12.5" fill="#0B1934">StartListPublished?</text>
+    <rect x="462" y="935" width="34" height="17" fill="#F5F3F8"/>
+    <text x="479" y="948" text-anchor="middle" font-size="11.5" font-family="Consolas, 'JetBrains Mono', monospace" fill="#641A78">Yes</text>
+
+    <!-- 9. Start class / enter settings (I/O) -->
+    <polygon points="255,1025 595,1025 545,1085 205,1085" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="1049" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Start class</text>
+    <text x="400" y="1066" text-anchor="middle" font-size="11" fill="#5c5f74">Secretary enters CourseLength + ReferenceTime</text>
+
+    <!-- 10. Bulk-create results -->
+    <rect x="240" y="1145" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="1169" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Bulk-create Result rows</text>
+    <text x="400" y="1186" text-anchor="middle" font-size="11" fill="#5c5f74">One per Entry, AttendanceStatus = Present</text>
+
+    <!-- 11. Open next entry (loop anchor) -->
+    <rect x="240" y="1265" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="1289" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Open next entry</text>
+    <text x="400" y="1306" text-anchor="middle" font-size="11" fill="#5c5f74">Loop: one pass per entry in the class</text>
+
+    <!-- 12. Record result (I/O) -->
+    <polygon points="255,1385 595,1385 545,1445 205,1445" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="1409" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Record result</text>
+    <text x="400" y="1426" text-anchor="middle" font-size="11" fill="#5c5f74">Refusal / knockdown / time / not-arrived</text>
+
+    <!-- 13. Decision: DQ threshold -->
+    <polygon points="400,1500 540,1565 400,1630 260,1565" fill="#FFFFFF" stroke="#641A78" stroke-width="2.3"/>
+    <text x="400" y="1558" text-anchor="middle" font-weight="600" font-size="12.5" fill="#0B1934">Refusals ≥</text>
+    <text x="400" y="1575" text-anchor="middle" font-size="11.5" font-family="Consolas, 'JetBrains Mono', monospace" fill="#0B1934">RuleSet.MaxRefusalsBeforeDQ?</text>
+
+    <!-- 13s. Set disqualified -->
+    <rect x="640" y="1535" width="240" height="60" rx="8" fill="#FFFFFF" stroke="#B3261E" stroke-width="2.3"/>
+    <text x="760" y="1559" text-anchor="middle" font-weight="600" font-size="13" fill="#B3261E">Set IsDisqualified</text>
+    <text x="760" y="1576" text-anchor="middle" font-size="11" fill="#5c5f74">= true (automatic, no extra tap)</text>
+
+    <!-- 14. Decision: entries remaining -->
+    <polygon points="400,1665 540,1730 400,1795 260,1730" fill="#FFFFFF" stroke="#641A78" stroke-width="2.3"/>
+    <text x="400" y="1734" text-anchor="middle" font-weight="600" font-size="12.5" fill="#0B1934">Entries remaining?</text>
+    <rect x="420" y="1745" width="34" height="17" fill="#F5F3F8"/>
+    <text x="437" y="1758" text-anchor="middle" font-size="11.5" font-family="Consolas, 'JetBrains Mono', monospace" fill="#0B1934">No</text>
+
+    <!-- 15. Finish class -->
+    <rect x="240" y="1830" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="1854" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Finish class</text>
+    <text x="400" y="1871" text-anchor="middle" font-size="11" fill="#5c5f74">Locks all Results; NotArrived rows are kept, not deleted</text>
+
+    <!-- 16. Compute placement -->
+    <rect x="240" y="1945" width="320" height="60" rx="8" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="1969" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Compute placement</text>
+    <text x="400" y="1986" text-anchor="middle" font-size="11" fill="#5c5f74">At read time: sort scored asc by total, then DQ; reads RuleSet</text>
+
+    <!-- 17. Public results (I/O) -->
+    <polygon points="255,2060 595,2060 545,2120 205,2120" fill="#FFFFFF" stroke="#0B1934" stroke-width="2"/>
+    <text x="400" y="2084" text-anchor="middle" font-weight="600" font-size="13.5" fill="#0B1934">Public results page</text>
+    <text x="400" y="2101" text-anchor="middle" font-size="11" fill="#5c5f74">Polls the results endpoint every 15s while Started</text>
+
+    <!-- 18. End -->
+    <rect x="300" y="2165" width="200" height="50" rx="25" fill="#0B1934"/>
+    <text x="400" y="2195" text-anchor="middle" font-weight="700" font-size="14" fill="#F5F3F8">END</text>
+
+  </g>
+</svg>

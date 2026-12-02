@@ -1,3 +1,7 @@
+# Scratch files from doc export tooling
 docs/_gdoc_outline*.txt
+docs/_pdf_pages/
+docs/_sitemap_section_dump.txt
+
 .DS_Store
 Thumbs.db
