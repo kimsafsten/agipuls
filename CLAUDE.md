@@ -11,7 +11,7 @@ AgiPuls — a web-based competition system for unofficial dog agility competitio
 - Testing: xUnit (`backend/AgiPuls.Api.Tests`).
 
 ## Repo structure
-- `backend/AgiPuls.sln` — solution (`.slnx` format, .NET 10+ default)
+- `backend/AgiPuls.slnx` — solution (`.slnx` format, .NET 10+ default)
   - `backend/AgiPuls.Api` — the Web API
   - `backend/AgiPuls.Api.Tests` — xUnit tests, references AgiPuls.Api
 - `frontend/` — Next.js app
