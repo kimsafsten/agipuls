@@ -27,3 +27,5 @@ AgiPuls — a web-based competition system for unofficial dog agility competitio
 - Each backlog item from `docs/project-description.md`'s Activity and time plan is tracked as a GitHub issue — one branch, one PR per issue.
 - Small steps: show code/commands before implementing, explain reasoning, wait for explicit go-ahead before making changes.
 - All AI-generated code is reviewed and must be explainable by the student (course requirement) — never merged blindly.
+- Everything on GitHub (issues, PR titles/descriptions, PR review comments, commit messages) is written in English.
+- Code review findings are graded in three levels: **måste fixas** (blocking), **bör fixas** (should be changed), **nice-to-have** (suggestion).
