@@ -16,7 +16,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203094127_InitialCreate";
+    public override string LastMigrationId => "20261203103459_InitialCreate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -198,6 +198,9 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("Email")
+                    .IsUnique();
+
                 b.ToTable("Organizers");
             });
 
@@ -225,7 +228,6 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                 b.Property<byte[]>("RowVersion")
                     .IsConcurrencyToken()
                     .IsRequired()
-                    .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("bytea");
 
                 b.Property<decimal?>("TimeSeconds")
@@ -344,6 +346,9 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("OrganizerId");
+
+                b.HasIndex("Username")
+                    .IsUnique();
 
                 b.ToTable("Secretaries");
             });

@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace AgiPuls.Api.Migrations;
 
 /// <inheritdoc />
-public partial class _20261203094127_InitialCreate : Migration
+public partial class _20261203103459_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -192,7 +192,7 @@ public partial class _20261203094127_InitialCreate : Migration
                 TimeSeconds = table.Column<decimal>(type: "numeric(6,2)", precision: 6, scale: 2, nullable: true),
                 IsDisqualified = table.Column<bool>(type: "boolean", nullable: false),
                 AttendanceStatus = table.Column<int>(type: "integer", nullable: false),
-                RowVersion = table.Column<byte[]>(type: "bytea", rowVersion: true, nullable: false)
+                RowVersion = table.Column<byte[]>(type: "bytea", nullable: false)
             },
             constraints: table =>
             {
@@ -249,6 +249,12 @@ public partial class _20261203094127_InitialCreate : Migration
             column: "DogId");
 
         migrationBuilder.CreateIndex(
+            name: "IX_Organizers_Email",
+            table: "Organizers",
+            column: "Email",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
             name: "IX_Results_EntryId",
             table: "Results",
             column: "EntryId",
@@ -258,6 +264,12 @@ public partial class _20261203094127_InitialCreate : Migration
             name: "IX_Secretaries_OrganizerId",
             table: "Secretaries",
             column: "OrganizerId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Secretaries_Username",
+            table: "Secretaries",
+            column: "Username",
+            unique: true);
     }
 
     /// <inheritdoc />

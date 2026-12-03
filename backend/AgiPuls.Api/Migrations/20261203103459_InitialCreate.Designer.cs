@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace AgiPuls.Api.Migrations;
 
 [DbContext(typeof(AgiPulsDbContext))]
-[Migration("20261203094127_InitialCreate")]
-partial class _20261203094127_InitialCreate
+[Migration("20261203103459_InitialCreate")]
+partial class _20261203103459_InitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -196,6 +196,9 @@ partial class _20261203094127_InitialCreate
 
                 b.HasKey("Id");
 
+                b.HasIndex("Email")
+                    .IsUnique();
+
                 b.ToTable("Organizers");
             });
 
@@ -223,7 +226,6 @@ partial class _20261203094127_InitialCreate
                 b.Property<byte[]>("RowVersion")
                     .IsConcurrencyToken()
                     .IsRequired()
-                    .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("bytea");
 
                 b.Property<decimal?>("TimeSeconds")
@@ -342,6 +344,9 @@ partial class _20261203094127_InitialCreate
                 b.HasKey("Id");
 
                 b.HasIndex("OrganizerId");
+
+                b.HasIndex("Username")
+                    .IsUnique();
 
                 b.ToTable("Secretaries");
             });
