@@ -17,13 +17,20 @@ namespace AgiPuls.Api.Controllers
         [HttpPost("login")]
         public async Task<ActionResult<LoginResponse>> Login(LoginRequest request)
         {
-            var organizer = await db.Organizers.SingleOrDefaultAsync(o => o.Email == request.Identifier);
+            if (string.IsNullOrEmpty(request.Identifier) || string.IsNullOrEmpty(request.Password))
+            {
+                return Unauthorized();
+            }
+
+            var identifier = request.Identifier.ToLowerInvariant();
+
+            var organizer = await db.Organizers.SingleOrDefaultAsync(o => o.Email.ToLower() == identifier);
             if (organizer is not null && VerifyPassword(organizer, organizer.PasswordHash, request.Password))
             {
                 return new LoginResponse(tokenService.CreateToken(organizer), "Admin");
             }
 
-            var secretary = await db.Secretaries.SingleOrDefaultAsync(s => s.Username == request.Identifier);
+            var secretary = await db.Secretaries.SingleOrDefaultAsync(s => s.Username.ToLower() == identifier);
             if (secretary is not null && VerifyPassword(secretary, secretary.PasswordHash, request.Password))
             {
                 return new LoginResponse(tokenService.CreateToken(secretary), "Secretary");

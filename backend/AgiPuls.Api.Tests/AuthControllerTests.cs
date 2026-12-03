@@ -85,4 +85,27 @@ public class AuthControllerTests
 
         Assert.IsType<UnauthorizedResult>(result.Result);
     }
+
+    [Fact]
+    public async Task Login_WithMissingPassword_ReturnsUnauthorized()
+    {
+        using var db = await SeedAsync();
+        var controller = new AuthController(db, CreateTokenService());
+
+        var result = await controller.Login(new AuthController.LoginRequest("admin@example.com", null!));
+
+        Assert.IsType<UnauthorizedResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Login_WithDifferentCaseIdentifier_ReturnsToken()
+    {
+        using var db = await SeedAsync();
+        var controller = new AuthController(db, CreateTokenService());
+
+        var result = await controller.Login(new AuthController.LoginRequest("ADMIN@EXAMPLE.COM", "AdminPass123!"));
+
+        Assert.NotNull(result.Value);
+        Assert.Equal("Admin", result.Value!.Role);
+    }
 }
