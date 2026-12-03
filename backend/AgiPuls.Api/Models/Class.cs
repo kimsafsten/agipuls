@@ -1,0 +1,19 @@
+namespace AgiPuls.Api.Models;
+
+public class Class
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid CompetitionId { get; set; }
+    public Guid RuleSetId { get; set; }
+    public RuleSet? RuleSet { get; set; }
+
+    public ClassType Type { get; set; }
+    public ClassLevel Level { get; set; }
+    public string CustomLevelName { get; set; } = "";
+    public SizeCategory SizeCategory { get; set; }
+
+    public required string JudgeName { get; set; }
+    public int? CourseLength { get; set; }
+    public decimal? ReferenceTime { get; set; }
+    public ClassStatus Status { get; set; } = ClassStatus.Draft;
+}
