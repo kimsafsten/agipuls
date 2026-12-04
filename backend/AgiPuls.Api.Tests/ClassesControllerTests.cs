@@ -128,6 +128,24 @@ public class ClassesControllerTests
     }
 
     [Fact]
+    public async Task CreateGroup_DuplicateWithDifferentCustomLevelNameCasing_ReturnsConflict()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        await controller.CreateGroup(
+            competitionId,
+            ValidRequest(ruleSetId) with { Level = ClassLevel.Annat, CustomLevelName = "Nybörjare" });
+
+        var result = await controller.CreateGroup(
+            competitionId,
+            ValidRequest(ruleSetId) with { Level = ClassLevel.Annat, CustomLevelName = "nybörjare" });
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+    }
+
+    [Fact]
     public async Task List_OnlyReturnsClassesForThatCompetition()
     {
         using var db = CreateDb();
@@ -188,5 +206,132 @@ public class ClassesControllerTests
         var result = await intruder.Update(created.Id, new ClassesController.UpdateClassRequest(ruleSetId, "Hijacked", null));
 
         Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Update_WithUnknownRuleSetId_ReturnsBadRequest()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = (await controller.CreateGroup(competitionId, ValidRequest(ruleSetId))).Value!.First();
+
+        var result = await controller.Update(created.Id, new ClassesController.UpdateClassRequest(Guid.NewGuid(), "New Judge", null));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Update_AnnatWithBlankCustomLevelName_ReturnsBadRequest()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = (await controller.CreateGroup(
+            competitionId,
+            ValidRequest(ruleSetId) with { Level = ClassLevel.Annat, CustomLevelName = "Nybörjare" })).Value!.First();
+
+        var result = await controller.Update(created.Id, new ClassesController.UpdateClassRequest(ruleSetId, "New Judge", "  "));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Update_RenamingCustomLevelNameToMatchAnotherGroup_ReturnsConflict()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        await controller.CreateGroup(
+            competitionId,
+            ValidRequest(ruleSetId) with { Level = ClassLevel.Annat, CustomLevelName = "Nybörjare" });
+        var other = (await controller.CreateGroup(
+            competitionId,
+            ValidRequest(ruleSetId) with { Level = ClassLevel.Annat, CustomLevelName = "Fortsättning" })).Value!.First();
+
+        var result = await controller.Update(other.Id, new ClassesController.UpdateClassRequest(ruleSetId, "New Judge", "nybörjare"));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task UpdateGroup_UpdatesAllClassesInTheGroupAtomically()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = (await controller.CreateGroup(competitionId, ValidRequest(ruleSetId))).Value!.ToList();
+
+        var otherRuleSet = new RuleSet { Name = "Clear round" };
+        db.RuleSets.Add(otherRuleSet);
+        await db.SaveChangesAsync();
+
+        var request = new ClassesController.UpdateClassGroupRequest(
+            created.Select(c => c.Id).ToList(), otherRuleSet.Id, "New Judge", null);
+
+        var result = await controller.UpdateGroup(competitionId, request);
+
+        var updated = result.Value!.ToList();
+        Assert.Equal(5, updated.Count);
+        Assert.All(updated, c => Assert.Equal("New Judge", c.JudgeName));
+        Assert.All(updated, c => Assert.Equal(otherRuleSet.Id, c.RuleSetId));
+    }
+
+    [Fact]
+    public async Task UpdateGroup_WithIdFromAnotherCompetition_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var (otherCompetitionId, _) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = (await controller.CreateGroup(competitionId, ValidRequest(ruleSetId))).Value!.ToList();
+        await controller.CreateGroup(otherCompetitionId, ValidRequest(ruleSetId) with { Level = ClassLevel.Agilityklass });
+
+        var request = new ClassesController.UpdateClassGroupRequest(
+            created.Select(c => c.Id).ToList(), ruleSetId, "New Judge", null);
+
+        var result = await controller.UpdateGroup(otherCompetitionId, request);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task UpdateGroup_ForAnotherOrganizersCompetition_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var owner = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, owner);
+        var ownerController = CreateController(db, owner);
+        var created = (await ownerController.CreateGroup(competitionId, ValidRequest(ruleSetId))).Value!.ToList();
+
+        var intruder = CreateController(db, Guid.NewGuid());
+        var request = new ClassesController.UpdateClassGroupRequest(
+            created.Select(c => c.Id).ToList(), ruleSetId, "Hijacked", null);
+
+        var result = await intruder.UpdateGroup(competitionId, request);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task UpdateGroup_WithUnknownRuleSetId_ReturnsBadRequest()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = (await controller.CreateGroup(competitionId, ValidRequest(ruleSetId))).Value!.ToList();
+
+        var request = new ClassesController.UpdateClassGroupRequest(
+            created.Select(c => c.Id).ToList(), Guid.NewGuid(), "New Judge", null);
+
+        var result = await controller.UpdateGroup(competitionId, request);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
     }
 }

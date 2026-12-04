@@ -45,14 +45,10 @@ export default function EditCompetitionPage() {
   const [editingKey, setEditingKey] = useState<string | null>(null);
 
   async function handleUpdateClass(group: ClassDto[], values: EditClassGroupValues) {
-    await Promise.all(
-      group.map((c) =>
-        apiFetch(`/api/classes/${c.id}`, {
-          method: "PUT",
-          body: JSON.stringify(values),
-        })
-      )
-    );
+    await apiFetch(`/api/competitions/${id}/classes/group`, {
+      method: "PUT",
+      body: JSON.stringify({ ids: group.map((c) => c.id), ...values }),
+    });
     setEditingKey(null);
     mutateClasses();
   }

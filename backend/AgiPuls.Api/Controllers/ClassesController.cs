@@ -33,6 +33,8 @@ namespace AgiPuls.Api.Controllers
 
         public record UpdateClassRequest(Guid RuleSetId, string? JudgeName, string? CustomLevelName);
 
+        public record UpdateClassGroupRequest(IReadOnlyList<Guid> Ids, Guid RuleSetId, string? JudgeName, string? CustomLevelName);
+
         [HttpGet("competitions/{competitionId}/classes")]
         public async Task<ActionResult<IEnumerable<ClassDto>>> List(Guid competitionId)
         {
@@ -72,11 +74,13 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("Unknown RuleSetId.");
             }
 
+            var normalizedCustomLevelName = customLevelName.ToUpper();
+
             var alreadyExists = await db.Classes.AnyAsync(c =>
                 c.CompetitionId == competitionId &&
                 c.Type == request.Type &&
                 c.Level == request.Level &&
-                c.CustomLevelName == customLevelName);
+                c.CustomLevelName.ToUpper() == normalizedCustomLevelName);
 
             if (alreadyExists)
             {
@@ -109,24 +113,124 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
-            var judgeName = (request.JudgeName ?? "").Trim();
+            if (!await db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
+            {
+                return BadRequest("Unknown RuleSetId.");
+            }
+
+            if (!TryResolveCustomLevelName(classEntity.Level, request.CustomLevelName, classEntity.CustomLevelName, out var customLevelName, out var levelNameError))
+            {
+                return BadRequest(levelNameError);
+            }
+
+            if (await WouldDuplicateExistingClass(classEntity, customLevelName))
+            {
+                return Conflict("A class with this type and level already exists for this competition.");
+            }
+
+            classEntity.JudgeName = (request.JudgeName ?? "").Trim();
+            classEntity.RuleSetId = request.RuleSetId;
+            classEntity.CustomLevelName = customLevelName;
+
+            await db.SaveChangesAsync();
+
+            return ClassDto.FromModel(classEntity);
+        }
+
+        [HttpPut("competitions/{competitionId}/classes/group")]
+        public async Task<ActionResult<IEnumerable<ClassDto>>> UpdateGroup(Guid competitionId, UpdateClassGroupRequest request)
+        {
+            if (!await OwnsCompetition(competitionId))
+            {
+                return NotFound();
+            }
+
+            if (request.Ids.Count == 0)
+            {
+                return BadRequest("At least one class id is required.");
+            }
+
+            var classes = await db.Classes
+                .Where(c => request.Ids.Contains(c.Id) && c.CompetitionId == competitionId)
+                .ToListAsync();
+
+            if (classes.Count != request.Ids.Count)
+            {
+                return NotFound();
+            }
 
             if (!await db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
             {
                 return BadRequest("Unknown RuleSetId.");
             }
 
-            classEntity.JudgeName = judgeName;
-            classEntity.RuleSetId = request.RuleSetId;
+            var level = classes[0].Level;
+            var type = classes[0].Type;
 
-            if (classEntity.Level == ClassLevel.Annat && request.CustomLevelName is not null)
+            if (!TryResolveCustomLevelName(level, request.CustomLevelName, classes[0].CustomLevelName, out var customLevelName, out var levelNameError))
             {
-                classEntity.CustomLevelName = request.CustomLevelName.Trim();
+                return BadRequest(levelNameError);
+            }
+
+            foreach (var classEntity in classes)
+            {
+                if (await WouldDuplicateExistingClass(classEntity, customLevelName))
+                {
+                    return Conflict("A class with this type and level already exists for this competition.");
+                }
+            }
+
+            var judgeName = (request.JudgeName ?? "").Trim();
+
+            foreach (var classEntity in classes)
+            {
+                classEntity.JudgeName = judgeName;
+                classEntity.RuleSetId = request.RuleSetId;
+                classEntity.CustomLevelName = customLevelName;
             }
 
             await db.SaveChangesAsync();
 
-            return ClassDto.FromModel(classEntity);
+            return classes.Select(ClassDto.FromModel).ToList();
+        }
+
+        private static bool TryResolveCustomLevelName(ClassLevel level, string? requestedCustomLevelName, string currentCustomLevelName, out string customLevelName, out string? error)
+        {
+            error = null;
+
+            if (level != ClassLevel.Annat)
+            {
+                customLevelName = "";
+                return true;
+            }
+
+            if (requestedCustomLevelName is null)
+            {
+                customLevelName = currentCustomLevelName;
+                return true;
+            }
+
+            customLevelName = requestedCustomLevelName.Trim();
+            if (customLevelName.Length == 0)
+            {
+                error = "CustomLevelName is required when Level is Annat.";
+                return false;
+            }
+
+            return true;
+        }
+
+        private async Task<bool> WouldDuplicateExistingClass(Class candidate, string customLevelName)
+        {
+            var normalizedCustomLevelName = customLevelName.ToUpper();
+
+            return await db.Classes.AnyAsync(c =>
+                c.Id != candidate.Id &&
+                c.CompetitionId == candidate.CompetitionId &&
+                c.Type == candidate.Type &&
+                c.Level == candidate.Level &&
+                c.SizeCategory == candidate.SizeCategory &&
+                c.CustomLevelName.ToUpper() == normalizedCustomLevelName);
         }
 
         private async Task<bool> OwnsCompetition(Guid competitionId) =>

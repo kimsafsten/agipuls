@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
-{   
+{
     [ApiController]
     [Authorize(Roles = "Admin")]
     [Route("api/rulesets")]
@@ -15,8 +15,9 @@ namespace AgiPuls.Api.Controllers
         [HttpGet]
         public async Task<ActionResult<IEnumerable<RuleSetDto>>> List()
         {
-            var ruleSets = await db.RuleSets.
-                OrderBy(r => r.Name)
+            var ruleSets = await db.RuleSets
+                .Where(r => r.IsSystem)
+                .OrderBy(r => r.Name)
                 .Select(r => new RuleSetDto(r.Id, r.Name))
                 .ToListAsync();
             return ruleSets;

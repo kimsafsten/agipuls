@@ -1,6 +1,7 @@
 ﻿using System.Security.Claims;
 using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
+using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -44,5 +45,22 @@ public class RuleSetsControllerTests
         Assert.Contains("Clear round", names);
         Assert.Contains("No refusals", names);
         Assert.Contains("5 refusals", names);
+    }
+
+    [Fact]
+    public async Task List_DoesNotReturnNonSystemRuleSets()
+    {
+        var db = new AgiPulsDbContext(new DbContextOptionsBuilder<AgiPulsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+        db.Database.EnsureCreated();
+        db.RuleSets.Add(new RuleSet { Name = "Custom club rules", IsSystem = false });
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db);
+
+        var result = await controller.List();
+
+        Assert.DoesNotContain("Custom club rules", result.Value!.Select(r => r.Name));
     }
 }
