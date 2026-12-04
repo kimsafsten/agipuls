@@ -15,7 +15,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "AgiPuls",
-  description: "Competition system for unofficial dog agility competitions",
+  description: "Tävlingssystem för inofficiella agilitytävlingar",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

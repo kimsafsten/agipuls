@@ -27,7 +27,7 @@ export default function LoginPage() {
       setSession(response.token, response.role);
       router.push("/admin");
     } catch {
-      setError("Fel användarnamn/e-post eller lösenord.");
+      setError("Fel e-post/användarnamn eller lösenord.");
     } finally {
       setSubmitting(false);
     }

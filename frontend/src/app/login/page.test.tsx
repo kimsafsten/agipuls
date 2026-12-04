@@ -27,9 +27,9 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     render(<LoginPage />);
 
-    await user.type(screen.getByLabelText(/email or username/i), "admin@example.com");
-    await user.type(screen.getByLabelText(/password/i), "AdminPass123!");
-    await user.click(screen.getByRole("button", { name: /log in/i }));
+    await user.type(screen.getByLabelText(/e-post eller användarnamn/i), "admin@example.com");
+    await user.type(screen.getByLabelText(/lösenord/i), "AdminPass123!");
+    await user.click(screen.getByRole("button", { name: /logga in/i }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
     expect(getToken()).toBe("abc123");
@@ -40,11 +40,11 @@ describe("LoginPage", () => {
     const user = userEvent.setup();
     render(<LoginPage />);
 
-    await user.type(screen.getByLabelText(/email or username/i), "admin@example.com");
-    await user.type(screen.getByLabelText(/password/i), "WrongPassword");
-    await user.click(screen.getByRole("button", { name: /log in/i }));
+    await user.type(screen.getByLabelText(/e-post eller användarnamn/i), "admin@example.com");
+    await user.type(screen.getByLabelText(/lösenord/i), "WrongPassword");
+    await user.click(screen.getByRole("button", { name: /logga in/i }));
 
-    expect(await screen.findByText(/wrong username\/email or password/i)).toBeInTheDocument();
+    expect(await screen.findByText(/fel e-post\/användarnamn eller lösenord/i)).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     expect(getToken()).toBeNull();
   });
