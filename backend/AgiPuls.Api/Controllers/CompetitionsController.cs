@@ -120,10 +120,17 @@ namespace AgiPuls.Api.Controllers
                 return false;
             }
 
+            if (request.Date == default)
+            {
+                error = "Date is required.";
+                return false;
+            }
+
             error = null;
             return true;
         }
 
+        // Safe only because [Authorize(Roles = "Admin")] guarantees JwtTokenService issued this claim.
         private Guid GetOrganizerId() => Guid.Parse(User.FindFirst("OrganizerId")!.Value);
     }
 }

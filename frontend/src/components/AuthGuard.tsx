@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { getToken } from "@/lib/auth";
+import { getRole, getToken } from "@/lib/auth";
 
 function subscribe(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -16,14 +16,16 @@ function getServerSnapshot() {
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const token = useSyncExternalStore(subscribe, getToken, getServerSnapshot);
+  const role = useSyncExternalStore(subscribe, getRole, getServerSnapshot);
+  const isAuthorized = Boolean(token) && role === "Admin";
 
   useEffect(() => {
-    if (!token) {
+    if (!isAuthorized) {
       router.replace("/login");
     }
-  }, [token, router]);
+  }, [isAuthorized, router]);
 
-  if (!token) return null;
+  if (!isAuthorized) return null;
 
   return <>{children}</>;
 }

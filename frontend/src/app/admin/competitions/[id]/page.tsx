@@ -2,16 +2,8 @@
 
 import { useParams, useRouter } from "next/navigation";
 import useSWR from "swr";
-import CompetitionForm, { CompetitionFormValues } from "@/components/CompetitionForm";
+import CompetitionForm, { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
 import { apiFetch } from "@/lib/api";
-
-type CompetitionDto = {
-  id: string;
-  name: string;
-  location: string;
-  date: string;
-  contactEmail: string;
-};
 
 export default function EditCompetitionPage() {
   const { id } = useParams<{ id: string }>();

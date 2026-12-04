@@ -9,6 +9,8 @@ export type CompetitionFormValues = {
   contactEmail: string;
 };
 
+export type CompetitionDto = CompetitionFormValues & { id: string };
+
 const emptyValues: CompetitionFormValues = { name: "", location: "", date: "", contactEmail: "" };
 
 export default function CompetitionForm({

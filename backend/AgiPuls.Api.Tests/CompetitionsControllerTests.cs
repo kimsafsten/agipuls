@@ -136,4 +136,15 @@ public class CompetitionsControllerTests
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
+
+    [Fact]
+    public async Task Create_WithDefaultDate_ReturnsBadRequest()
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+
+        var result = await controller.Create(ValidRequest() with { Date = default });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
 }

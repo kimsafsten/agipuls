@@ -3,14 +3,7 @@
 import useSWR from "swr";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
-
-type CompetitionDto = {
-  id: string;
-  name: string;
-  location: string;
-  date: string;
-  contactEmail: string;
-};
+import { CompetitionDto } from "@/components/CompetitionForm";
 
 export default function AdminHome() {
   const { data, error, isLoading } = useSWR<CompetitionDto[]>("/api/competitions", apiFetch);
