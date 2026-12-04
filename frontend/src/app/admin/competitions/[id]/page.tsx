@@ -18,12 +18,12 @@ export default function EditCompetitionPage() {
     router.push("/admin");
   }
 
-  if (isLoading) return <p>Loading…</p>;
-  if (error || !data) return <p className="text-red-600">Could not load this competition.</p>;
+  if (isLoading) return <p>Laddar…</p>;
+  if (error || !data) return <p className="text-red-600">Kunde inte ladda tävlingen.</p>;
 
   return (
     <div>
-      <h1 className="font-heading text-3xl font-extrabold text-navy mb-6">Edit competition</h1>
+      <h1 className="font-heading text-3xl font-extrabold text-navy mb-6">Redigera tävling</h1>
       <CompetitionForm
         initialValues={{
           name: data.name,
@@ -32,7 +32,7 @@ export default function EditCompetitionPage() {
           contactEmail: data.contactEmail,
         }}
         onSubmit={handleSubmit}
-        submitLabel="Save"
+        submitLabel="Spara"
       />
     </div>
   );

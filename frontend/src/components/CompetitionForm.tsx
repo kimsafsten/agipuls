@@ -34,7 +34,7 @@ export default function CompetitionForm({
     e.preventDefault();
 
     if (!values.name.trim() || !values.location.trim() || !values.contactEmail.trim() || !values.date) {
-      setError("Name, location, date and contact email are all required.");
+      setError("Namn, plats, datum och kontakt-e-post är obligatoriska.");
       return;
     }
 
@@ -43,7 +43,7 @@ export default function CompetitionForm({
     try {
       await onSubmit(values);
     } catch {
-      setError("Could not save the competition. Please try again.");
+      setError("Kunde inte spara tävlingen. Försök igen.");
     } finally {
       setSubmitting(false);
     }
@@ -52,7 +52,7 @@ export default function CompetitionForm({
   return (
     <form onSubmit={handleSubmit} className="max-w-md space-y-4">
       <label className="block">
-        <span className="block text-sm font-medium">Name</span>
+        <span className="block text-sm font-medium">Namn</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
           value={values.name}
@@ -61,7 +61,7 @@ export default function CompetitionForm({
       </label>
 
       <label className="block">
-        <span className="block text-sm font-medium">Location</span>
+        <span className="block text-sm font-medium">Plats</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
           value={values.location}
@@ -70,7 +70,7 @@ export default function CompetitionForm({
       </label>
 
       <label className="block">
-        <span className="block text-sm font-medium">Date</span>
+        <span className="block text-sm font-medium">Datum</span>
         <input
           type="date"
           className="mt-1 w-full rounded border px-3 py-2"
@@ -80,7 +80,7 @@ export default function CompetitionForm({
       </label>
 
       <label className="block">
-        <span className="block text-sm font-medium">Contact email</span>
+        <span className="block text-sm font-medium">Kontakt-e-post</span>
         <input
           type="email"
           className="mt-1 w-full rounded border px-3 py-2"
@@ -96,7 +96,7 @@ export default function CompetitionForm({
         disabled={submitting}
         className="rounded bg-purple px-4 py-2 font-medium text-white disabled:opacity-50"
       >
-        {submitting ? "Saving…" : submitLabel}
+        {submitting ? "Sparar…" : submitLabel}
       </button>
     </form>
   );
