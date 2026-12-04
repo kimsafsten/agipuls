@@ -1,0 +1,72 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/api";
+import { setSession } from "@/lib/auth";
+
+type LoginResponse = { token: string; role: string };
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const response = await apiFetch<LoginResponse>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ identifier, password }),
+      });
+      setSession(response.token, response.role);
+      router.push("/admin");
+    } catch {
+      setError("Wrong username/email or password.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mx-auto mt-16 max-w-sm space-y-4 px-6">
+      <h1 className="font-heading text-2xl font-extrabold text-navy">Log in</h1>
+
+      <label className="block">
+        <span className="block text-sm font-medium">Email or username</span>
+        <input
+          className="mt-1 w-full rounded border px-3 py-2"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          autoComplete="username"
+        />
+      </label>
+
+      <label className="block">
+        <span className="block text-sm font-medium">Password</span>
+        <input
+          type="password"
+          className="mt-1 w-full rounded border px-3 py-2"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+        />
+      </label>
+
+      {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <button
+        type="submit"
+        disabled={submitting}
+        className="rounded bg-purple px-4 py-2 font-medium text-white disabled:opacity-50"
+      >
+        {submitting ? "Logging in…" : "Log in"}
+      </button>
+    </form>
+  );
+}

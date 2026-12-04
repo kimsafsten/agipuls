@@ -1,0 +1,51 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import LoginPage from "./page";
+import { apiFetch, ApiError } from "@/lib/api";
+import { getToken } from "@/lib/auth";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+}));
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return { ...actual, apiFetch: vi.fn() };
+});
+
+describe("LoginPage", () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.mocked(apiFetch).mockReset();
+    push.mockReset();
+  });
+
+  it("stores the token/role and redirects to /admin on success", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ token: "abc123", role: "Admin" });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(screen.getByLabelText(/email or username/i), "admin@example.com");
+    await user.type(screen.getByLabelText(/password/i), "AdminPass123!");
+    await user.click(screen.getByRole("button", { name: /log in/i }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+    expect(getToken()).toBe("abc123");
+  });
+
+  it("shows an error message and does not redirect on failure", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(401, "Unauthorized"));
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(screen.getByLabelText(/email or username/i), "admin@example.com");
+    await user.type(screen.getByLabelText(/password/i), "WrongPassword");
+    await user.click(screen.getByRole("button", { name: /log in/i }));
+
+    expect(await screen.findByText(/wrong username\/email or password/i)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    expect(getToken()).toBeNull();
+  });
+});
