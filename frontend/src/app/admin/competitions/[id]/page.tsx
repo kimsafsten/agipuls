@@ -53,8 +53,8 @@ export default function EditCompetitionPage() {
     mutateClasses();
   }
 
-  if (isLoading) return <p>Loading…</p>;
-  if (error || !data) return <p className="text-red-600">Could not load this competition.</p>;
+  if (isLoading) return <p>Laddar…</p>;
+  if (error || !data) return <p className="text-red-600">Kunde inte ladda tävlingen.</p>;
 
   const ruleSetName = (ruleSetId: string) => ruleSets?.find((r) => r.id === ruleSetId)?.name ?? ruleSetId;
 
@@ -66,7 +66,7 @@ export default function EditCompetitionPage() {
 
   return (
     <div>
-      <h1 className="font-heading text-3xl font-extrabold text-navy mb-6">Edit competition</h1>
+      <h1 className="font-heading text-3xl font-extrabold text-navy mb-6">Redigera tävling</h1>
       <CompetitionForm
         initialValues={{
           name: data.name,
@@ -75,7 +75,7 @@ export default function EditCompetitionPage() {
           contactEmail: data.contactEmail,
         }}
         onSubmit={handleSubmit}
-        submitLabel="Save"
+        submitLabel="Spara"
       />
 
       <h2 className="font-heading text-2xl font-bold text-navy mt-10 mb-4">Klasser</h2>

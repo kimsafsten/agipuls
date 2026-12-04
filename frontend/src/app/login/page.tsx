@@ -27,7 +27,7 @@ export default function LoginPage() {
       setSession(response.token, response.role);
       router.push("/admin");
     } catch {
-      setError("Wrong username/email or password.");
+      setError("Fel e-post/användarnamn eller lösenord.");
     } finally {
       setSubmitting(false);
     }
@@ -35,10 +35,10 @@ export default function LoginPage() {
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto mt-16 max-w-sm space-y-4 px-6">
-      <h1 className="font-heading text-2xl font-extrabold text-navy">Log in</h1>
+      <h1 className="font-heading text-2xl font-extrabold text-navy">Logga in</h1>
 
       <label className="block">
-        <span className="block text-sm font-medium">Email or username</span>
+        <span className="block text-sm font-medium">E-post eller användarnamn</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
           value={identifier}
@@ -48,7 +48,7 @@ export default function LoginPage() {
       </label>
 
       <label className="block">
-        <span className="block text-sm font-medium">Password</span>
+        <span className="block text-sm font-medium">Lösenord</span>
         <input
           type="password"
           className="mt-1 w-full rounded border px-3 py-2"
@@ -65,7 +65,7 @@ export default function LoginPage() {
         disabled={submitting}
         className="rounded bg-purple px-4 py-2 font-medium text-white disabled:opacity-50"
       >
-        {submitting ? "Logging in…" : "Log in"}
+        {submitting ? "Loggar in…" : "Logga in"}
       </button>
     </form>
   );

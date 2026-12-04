@@ -7,7 +7,7 @@ AgiPuls — a web-based competition system for unofficial dog agility competitio
 
 ## Tech stack
 - Backend: ASP.NET Core Web API (C#), controller-based, targeting net11.0. EF Core (Npgsql provider) against PostgreSQL. JWT auth via `Microsoft.AspNetCore.Authentication.JwtBearer`, no full ASP.NET Identity. ClosedXML for spreadsheet import.
-- Frontend: Next.js (TypeScript, App Router, Tailwind), SWR for data fetching.
+- Frontend: Next.js (TypeScript, App Router, Tailwind), SWR for data fetching. All user-facing UI text (labels, headings, buttons, error/loading messages) is written in Swedish, not English — the target audience is the Swedish unofficial agility scene (see `docs/project-description.md`). This applies to every new page or component, not just ones already translated. Code (identifiers, comments) stays in English as normal.
 - Testing: xUnit (`backend/AgiPuls.Api.Tests`).
 
 ## Repo structure

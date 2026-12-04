@@ -17,8 +17,8 @@ export default function NewCompetitionPage() {
 
   return (
     <div>
-      <h1 className="font-heading text-3xl font-extrabold text-navy mb-6">New competition</h1>
-      <CompetitionForm onSubmit={handleSubmit} submitLabel="Create" />
+      <h1 className="font-heading text-3xl font-extrabold text-navy mb-6">Ny tävling</h1>
+      <CompetitionForm onSubmit={handleSubmit} submitLabel="Skapa" />
     </div>
   );
 }
