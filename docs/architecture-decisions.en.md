@@ -53,6 +53,10 @@ These were cut in a second round, after the first round (above) still left the p
 
 * **Rerun.** The MVP does not support marking a run for a rerun. `Result` thus drops `IsRerun`, and `OriginalRefusals`/`OriginalKnockdowns` (which only existed to preserve the values before a rerun) are not needed either. If a situation arises that in reality would have required a rerun, the secretariat handles it manually outside the system during the MVP period.
 
+## Remove a single size variant from a class
+
+When editing a class group (sprint 1, "create a class + edit"), the admin can currently only change the RuleSet, judge, and custom level name shared by all five `SizeCategory` rows created together — not remove one of the five if, say, no XS entries are expected for a given level. Deferred because deleting a `Class` row cascades (`Entry` → `Class` is `OnDelete(DeleteBehavior.Cascade)`) and would silently drop any entries already registered in that size; a safe version needs its own precondition check (block the delete, or ask for confirmation, when entries exist) rather than being folded into the edit form as a quick addition.
+
 ## Other items moved to this document earlier (see also project-description.md's own "Planned for later" sections)
 
 These are already documented directly in `project-description.md` under their respective sections, but are mentioned here for context:

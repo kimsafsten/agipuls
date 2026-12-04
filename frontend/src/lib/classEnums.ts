@@ -1,0 +1,23 @@
+export const CLASS_TYPES = [
+  { value: 0, label: "A" },
+  { value: 1, label: "B" },
+  { value: 2, label: "C" },
+];
+
+export const CLASS_LEVELS = [
+  { value: 0, label: "Blåbär" },
+  { value: 1, label: "Hoppklass" },
+  { value: 2, label: "Agilityklass" },
+  { value: 3, label: "Hallon" },
+  { value: 4, label: "Annat" },
+];
+
+export const ANNAT_LEVEL = 4;
+
+export const SIZE_CATEGORIES = [
+  { value: 0, label: "XS" },
+  { value: 1, label: "S" },
+  { value: 2, label: "M" },
+  { value: 3, label: "L" },
+  { value: 4, label: "XL" },
+];

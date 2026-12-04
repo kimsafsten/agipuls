@@ -12,7 +12,7 @@ public class Class
     public string CustomLevelName { get; set; } = "";
     public SizeCategory SizeCategory { get; set; }
 
-    public required string JudgeName { get; set; }
+    public string JudgeName { get; set; } = "";
     public int? CourseLength { get; set; }
     public decimal? ReferenceTime { get; set; }
     public ClassStatus Status { get; set; } = ClassStatus.Draft;
