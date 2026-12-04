@@ -1,5 +1,10 @@
 import SiteShell from "@/components/SiteShell";
+import AuthGuard from "@/components/AuthGuard";
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
-  return <SiteShell title="AgiPuls Admin">{children}</SiteShell>;
+  return (
+    <SiteShell title="AgiPuls Admin">
+      <AuthGuard>{children}</AuthGuard>
+    </SiteShell>
+  );
 }
