@@ -10,4 +10,9 @@ Thumbs.db
 backend/**/bin/
 backend/**/obj/
 backend/.vs/
+backend/**/TestResults/
 *.user
+
+# SonarQube/SonarCloud scanner
+.sonarqube/
+.scannerwork/
