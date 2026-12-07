@@ -1,15 +1,12 @@
 ﻿using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
 {
-    [ApiController]
-    [Authorize(Roles = "Admin")]
     [Route("api")]
-    public class ClassesController(AgiPulsDbContext db) : ControllerBase
+    public class ClassesController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
         public record ClassDto(
             Guid Id,
@@ -43,7 +40,7 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
-            var classes = await db.Classes
+            var classes = await Db.Classes
                 .Where(c => c.CompetitionId == competitionId)
                 .OrderBy(c => c.Type).ThenBy(c => c.Level).ThenBy(c => c.SizeCategory)
                 .Select(c => ClassDto.FromModel(c))
@@ -69,14 +66,14 @@ namespace AgiPuls.Api.Controllers
 
             var judgeName = (request.JudgeName ?? "").Trim();
 
-            if (!await db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
+            if (!await Db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
             {
                 return BadRequest("Unknown RuleSetId.");
             }
 
             var normalizedCustomLevelName = customLevelName.ToUpper();
 
-            var alreadyExists = await db.Classes.AnyAsync(c =>
+            var alreadyExists = await Db.Classes.AnyAsync(c =>
                 c.CompetitionId == competitionId &&
                 c.Type == request.Type &&
                 c.Level == request.Level &&
@@ -98,8 +95,8 @@ namespace AgiPuls.Api.Controllers
                 JudgeName = judgeName,
             }).ToList();
 
-            db.Classes.AddRange(classes);
-            await db.SaveChangesAsync();
+            Db.Classes.AddRange(classes);
+            await Db.SaveChangesAsync();
 
             return classes.Select(ClassDto.FromModel).ToList();
         }
@@ -107,13 +104,13 @@ namespace AgiPuls.Api.Controllers
         [HttpPut("classes/{id}")]
         public async Task<ActionResult<ClassDto>> Update(Guid id, UpdateClassRequest request)
         {
-            var classEntity = await db.Classes.SingleOrDefaultAsync(c => c.Id == id);
+            var classEntity = await Db.Classes.SingleOrDefaultAsync(c => c.Id == id);
             if (classEntity is null || !await OwnsCompetition(classEntity.CompetitionId))
             {
                 return NotFound();
             }
 
-            if (!await db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
+            if (!await Db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
             {
                 return BadRequest("Unknown RuleSetId.");
             }
@@ -132,7 +129,7 @@ namespace AgiPuls.Api.Controllers
             classEntity.RuleSetId = request.RuleSetId;
             classEntity.CustomLevelName = customLevelName;
 
-            await db.SaveChangesAsync();
+            await Db.SaveChangesAsync();
 
             return ClassDto.FromModel(classEntity);
         }
@@ -150,7 +147,7 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("At least one class id is required.");
             }
 
-            var classes = await db.Classes
+            var classes = await Db.Classes
                 .Where(c => request.Ids.Contains(c.Id) && c.CompetitionId == competitionId)
                 .ToListAsync();
 
@@ -159,7 +156,7 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
-            if (!await db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
+            if (!await Db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
             {
                 return BadRequest("Unknown RuleSetId.");
             }
@@ -189,7 +186,7 @@ namespace AgiPuls.Api.Controllers
                 classEntity.CustomLevelName = customLevelName;
             }
 
-            await db.SaveChangesAsync();
+            await Db.SaveChangesAsync();
 
             return classes.Select(ClassDto.FromModel).ToList();
         }
@@ -224,7 +221,7 @@ namespace AgiPuls.Api.Controllers
         {
             var normalizedCustomLevelName = customLevelName.ToUpper();
 
-            return await db.Classes.AnyAsync(c =>
+            return await Db.Classes.AnyAsync(c =>
                 c.Id != candidate.Id &&
                 c.CompetitionId == candidate.CompetitionId &&
                 c.Type == candidate.Type &&
@@ -232,10 +229,5 @@ namespace AgiPuls.Api.Controllers
                 c.SizeCategory == candidate.SizeCategory &&
                 c.CustomLevelName.ToUpper() == normalizedCustomLevelName);
         }
-
-        private async Task<bool> OwnsCompetition(Guid competitionId) =>
-            await db.Competitions.AnyAsync(c => c.Id == competitionId && c.OrganizerId == GetOrganizerId());
-
-        private Guid GetOrganizerId() => Guid.Parse(User.FindFirst("OrganizerId")!.Value);
     }
 }

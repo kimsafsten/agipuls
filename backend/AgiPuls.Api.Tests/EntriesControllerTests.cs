@@ -108,6 +108,12 @@ public class EntriesControllerTests
     private static IFormFile BuildNonXlsxFile() =>
         new FormFile(new MemoryStream(Encoding.UTF8.GetBytes("not a spreadsheet")), 0, 18, "file", "entries.csv");
 
+    private static IFormFile BuildCorruptXlsxFile()
+    {
+        var bytes = Encoding.UTF8.GetBytes("this looks like an .xlsx file but isn't a valid zip/OOXML document");
+        return new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "entries.xlsx");
+    }
+
     [Fact]
     public async Task Import_WithValidRow_CreatesHandlerDogAndEntry()
     {
@@ -293,6 +299,79 @@ public class EntriesControllerTests
 
         var dog = Assert.Single(db.Dogs);
         Assert.Equal("", dog.Breed);
+    }
+
+    [Fact]
+    public async Task Import_WithBlankDogName_ReportsSkippedRow()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Blabar, SizeCategory.M);
+
+        var file = BuildXlsxFile([
+            ["Anna", "Andersson", "anna@example.com", "", "Border Collie", "2022-06-05", "Medium", "Blåbär A"],
+        ]);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Import(competitionId, file);
+
+        var dto = Assert.IsType<EntriesController.ImportResultDto>(result.Value);
+        Assert.Equal(0, dto.ImportedCount);
+        var skipped = Assert.Single(dto.SkippedRows);
+        Assert.Contains("Missing dog name", skipped.Reason);
+        Assert.Empty(db.Dogs);
+    }
+
+    [Fact]
+    public async Task Import_WithNumericSizeValue_ReportsUnknownSize()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Blabar, SizeCategory.XS);
+
+        var file = BuildXlsxFile([
+            ["Anna", "Andersson", "anna@example.com", "Rex", "Border Collie", "2022-06-05", "0", "Blåbär A"],
+        ]);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Import(competitionId, file);
+
+        var dto = Assert.IsType<EntriesController.ImportResultDto>(result.Value);
+        Assert.Equal(0, dto.ImportedCount);
+        var skipped = Assert.Single(dto.SkippedRows);
+        Assert.Contains("Unknown size", skipped.Reason);
+        Assert.Empty(db.Dogs);
+    }
+
+    [Fact]
+    public async Task Import_WithCorruptFileContent_ReturnsBadRequest()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Import(competitionId, BuildCorruptXlsxFile());
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Import_WithFileExceedingSizeLimit_ReturnsBadRequest()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+
+        var oversized = new byte[6 * 1024 * 1024];
+        var file = new FormFile(new MemoryStream(oversized), 0, oversized.Length, "file", "entries.xlsx");
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Import(competitionId, file);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
     }
 
     [Fact]

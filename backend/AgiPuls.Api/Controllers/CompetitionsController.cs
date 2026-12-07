@@ -1,15 +1,12 @@
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
 {
-    [ApiController]
-    [Authorize(Roles = "Admin")]
     [Route("api/competitions")]
-    public class CompetitionsController(AgiPulsDbContext db) : ControllerBase
+    public class CompetitionsController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
         public record CompetitionDto(Guid Id, string Name, string Location, DateOnly Date, string ContactEmail)
         {
@@ -23,7 +20,7 @@ namespace AgiPuls.Api.Controllers
         {
             var organizerId = GetOrganizerId();
 
-            var competitions = await db.Competitions
+            var competitions = await Db.Competitions
                 .Where(c => c.OrganizerId == organizerId)
                 .OrderBy(c => c.Date)
                 .Select(c => CompetitionDto.FromModel(c))
@@ -37,7 +34,7 @@ namespace AgiPuls.Api.Controllers
         {
             var organizerId = GetOrganizerId();
 
-            var competition = await db.Competitions
+            var competition = await Db.Competitions
                 .SingleOrDefaultAsync(c => c.Id == id && c.OrganizerId == organizerId);
 
             if (competition is null)
@@ -65,8 +62,8 @@ namespace AgiPuls.Api.Controllers
                 ContactEmail = request.ContactEmail,
             };
 
-            db.Competitions.Add(competition);
-            await db.SaveChangesAsync();
+            Db.Competitions.Add(competition);
+            await Db.SaveChangesAsync();
 
             var dto = CompetitionDto.FromModel(competition);
             return CreatedAtAction(nameof(Get), new { id = competition.Id }, dto);
@@ -82,7 +79,7 @@ namespace AgiPuls.Api.Controllers
 
             var organizerId = GetOrganizerId();
 
-            var competition = await db.Competitions
+            var competition = await Db.Competitions
                 .SingleOrDefaultAsync(c => c.Id == id && c.OrganizerId == organizerId);
 
             if (competition is null)
@@ -95,7 +92,7 @@ namespace AgiPuls.Api.Controllers
             competition.Date = request.Date;
             competition.ContactEmail = request.ContactEmail;
 
-            await db.SaveChangesAsync();
+            await Db.SaveChangesAsync();
 
             return CompetitionDto.FromModel(competition);
         }
@@ -129,8 +126,5 @@ namespace AgiPuls.Api.Controllers
             error = null;
             return true;
         }
-
-        // Safe only because [Authorize(Roles = "Admin")] guarantees JwtTokenService issued this claim.
-        private Guid GetOrganizerId() => Guid.Parse(User.FindFirst("OrganizerId")!.Value);
     }
 }
