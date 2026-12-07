@@ -1,0 +1,75 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import AddEntryForm, { ClassOptionDto } from "./AddEntryForm";
+
+const classes: ClassOptionDto[] = [
+  { id: "c-1-m", type: 0, level: 0, customLevelName: "", sizeCategory: 2 },
+  { id: "c-1-l", type: 0, level: 0, customLevelName: "", sizeCategory: 3 },
+  { id: "c-2-m", type: 1, level: 1, customLevelName: "", sizeCategory: 2 },
+  { id: "c-2-l", type: 1, level: 1, customLevelName: "", sizeCategory: 3 },
+];
+
+describe("AddEntryForm", () => {
+  it("shows a validation error when required fields, size, or a class selection are missing", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<AddEntryForm classes={classes} onSubmit={onSubmit} />);
+
+    await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
+
+    expect(await screen.findByText(/krävs/i)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("only shows one checkbox per class group, not per size", () => {
+    render(<AddEntryForm classes={classes} onSubmit={vi.fn()} />);
+
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(screen.getByRole("checkbox", { name: "A · Blåbär" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "B · Hoppklass" })).toBeInTheDocument();
+  });
+
+  it("resolves the checked groups and chosen size to the matching class ids", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<AddEntryForm classes={classes} onSubmit={onSubmit} />);
+
+    await user.type(screen.getByLabelText("Förarens namn"), "Anna Andersson");
+    await user.type(screen.getByLabelText("Förarens epost"), "anna@example.com");
+    await user.type(screen.getByLabelText("Hundens namn"), "Rex");
+    await user.type(screen.getByLabelText("Född"), "2022-06-05");
+    await user.selectOptions(screen.getByLabelText("Storlek"), "M");
+    await user.click(screen.getByRole("checkbox", { name: "A · Blåbär" }));
+    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      handlerName: "Anna Andersson",
+      handlerEmail: "anna@example.com",
+      dogName: "Rex",
+      dogBreed: "",
+      dateOfBirth: "2022-06-05",
+      classIds: ["c-1-m", "c-2-m"],
+    });
+  });
+
+  it("includes the breed when given and uses the chosen size", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<AddEntryForm classes={classes} onSubmit={onSubmit} />);
+
+    await user.type(screen.getByLabelText("Förarens namn"), "Anna Andersson");
+    await user.type(screen.getByLabelText("Förarens epost"), "anna@example.com");
+    await user.type(screen.getByLabelText("Hundens namn"), "Rex");
+    await user.type(screen.getByLabelText("Ras (valfritt)"), "Border Collie");
+    await user.type(screen.getByLabelText("Född"), "2022-06-05");
+    await user.selectOptions(screen.getByLabelText("Storlek"), "L");
+    await user.click(screen.getByRole("checkbox", { name: "A · Blåbär" }));
+    await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ dogBreed: "Border Collie", classIds: ["c-1-l"] }),
+    );
+  });
+});

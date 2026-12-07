@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import useSWR from "swr";
 import CompetitionForm, { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
@@ -43,6 +44,7 @@ export default function EditCompetitionPage() {
   }
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [showAddClassForm, setShowAddClassForm] = useState(false);
 
   async function handleUpdateClass(group: ClassDto[], values: EditClassGroupValues) {
     await apiFetch(`/api/competitions/${id}/classes/group`, {
@@ -78,9 +80,29 @@ export default function EditCompetitionPage() {
         submitLabel="Spara"
       />
 
-      <h2 className="font-heading text-2xl font-bold text-navy mt-10 mb-4">Klasser</h2>
+      <div className="mt-10 mb-4 flex items-center justify-between">
+        <h2 className="font-heading text-2xl font-bold text-navy">Klasser</h2>
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => setShowAddClassForm((v) => !v)}
+            className="rounded bg-purple px-4 py-2 font-medium text-white"
+          >
+            {showAddClassForm ? "Stäng" : "+ Ny klass"}
+          </button>
+          <Link
+            href={`/admin/competitions/${id}/entries`}
+            className="rounded bg-purple px-4 py-2 font-medium text-white"
+          >
+            Hantera anmälningar →
+          </Link>
+        </div>
+      </div>
 
-      {ruleSets && <ClassGroupForm ruleSets={ruleSets} onSubmit={handleCreateClass} />}
+      {showAddClassForm && ruleSets && (
+        <div className="mb-6">
+          <ClassGroupForm ruleSets={ruleSets} onSubmit={handleCreateClass} />
+        </div>
+      )}
 
       <ul className="mt-6 max-w-2xl divide-y">
         {[...groups.entries()].map(([key, group]) => {
