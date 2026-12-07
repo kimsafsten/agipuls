@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using ClosedXML.Excel;
@@ -36,7 +37,7 @@ namespace AgiPuls.Api.Controllers
             string HandlerEmail,
             string DogName,
             string? DogBreed,
-            DateOnly DateOfBirth,
+            [property: JsonRequired] DateOnly DateOfBirth,
             IReadOnlyList<Guid> ClassIds);
 
         private static readonly string[] DateFormats =
