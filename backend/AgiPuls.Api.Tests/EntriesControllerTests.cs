@@ -516,6 +516,30 @@ public class EntriesControllerTests
         Assert.IsType<ConflictObjectResult>(result.Result);
     }
 
+    [Fact]
+    public async Task AddManual_WhenDogAlreadyEnteredInOnlyOneOfSeveralClasses_EntersTheOthers()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classAId = await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Blabar, SizeCategory.M);
+        var classBId = await SeedClassAsync(db, competitionId, ClassType.B, ClassLevel.Hoppklass, SizeCategory.M);
+        var (_, existingDogId) = await SeedEntryAsync(db, classAId, "Rex");
+
+        var controller = CreateController(db, organizerId);
+        var request = new EntriesController.AddEntryRequest(
+            "Anna Andersson", "anna@example.com", "Rex", "Border Collie", new DateOnly(2022, 6, 5), [classAId, classBId]);
+
+        var result = await controller.AddManual(competitionId, request);
+
+        var dtos = Assert.IsAssignableFrom<IEnumerable<EntriesController.EntryDto>>(result.Value).ToList();
+        var dto = Assert.Single(dtos);
+        Assert.Equal(classBId, dto.ClassId);
+
+        Assert.Equal(2, db.Entries.Count());
+        Assert.Contains(db.Entries, e => e.ClassId == classBId && e.DogId != existingDogId);
+    }
+
     [Theory]
     [InlineData("", "anna@example.com", "Rex")]
     [InlineData("Anna Andersson", "", "Rex")]

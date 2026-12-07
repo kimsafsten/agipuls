@@ -29,7 +29,7 @@ const DELETABLE_CLASS_STATUSES = [0, 1];
 export default function EntriesPage() {
   const { id } = useParams<{ id: string }>();
   const { data: entries, error, isLoading, mutate } = useSWR<EntryDto[]>(`/api/competitions/${id}/entries`, apiFetch);
-  const { data: classes } = useSWR<ClassOptionDto[]>(`/api/competitions/${id}/classes`, apiFetch);
+  const { data: classes, error: classesError } = useSWR<ClassOptionDto[]>(`/api/competitions/${id}/classes`, apiFetch);
   const [showAddForm, setShowAddForm] = useState(false);
 
   async function handleAdd(values: AddEntryValues) {
@@ -75,9 +75,10 @@ export default function EntriesPage() {
         >
           {showAddForm ? "Stäng formuläret" : "+ Lägg till anmälan"}
         </button>
-        {showAddForm && classes && (
+        {showAddForm && (
           <div className="mt-4">
-            <AddEntryForm classes={classes} onSubmit={handleAdd} />
+            {classesError && <p className="text-red-600">Kunde inte ladda klasserna.</p>}
+            {classes && <AddEntryForm classes={classes} onSubmit={handleAdd} />}
           </div>
         )}
       </div>

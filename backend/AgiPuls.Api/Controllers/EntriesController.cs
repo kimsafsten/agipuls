@@ -135,10 +135,10 @@ namespace AgiPuls.Api.Controllers
                 .Select(x => (x.ClassId, DogName: x.DogName.Trim().ToUpperInvariant()))
                 .ToHashSet();
 
-            var duplicateClass = classes.FirstOrDefault(c => existingDogNamesByClass.Contains((c.Id, normalizedDogName)));
-            if (duplicateClass is not null)
+            var classesToEnter = classes.Where(c => !existingDogNamesByClass.Contains((c.Id, normalizedDogName))).ToList();
+            if (classesToEnter.Count == 0)
             {
-                return Conflict($"Dog '{dogName}' is already entered in one of the selected classes.");
+                return Conflict($"Dog '{dogName}' is already entered in all of the selected classes.");
             }
 
             var handler = new Handler
@@ -155,7 +155,7 @@ namespace AgiPuls.Api.Controllers
                 HandlerId = handler.Id,
             };
 
-            var entries = classes.Select(c => new Entry { DogId = dog.Id, ClassId = c.Id }).ToList();
+            var entries = classesToEnter.Select(c => new Entry { DogId = dog.Id, ClassId = c.Id }).ToList();
 
             Db.Handlers.Add(handler);
             Db.Dogs.Add(dog);
