@@ -143,7 +143,8 @@ describe("EditCompetitionPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByText("stub-create-class"));
+    await user.click(await screen.findByRole("button", { name: "+ Ny klass" }));
+    await user.click(screen.getByText("stub-create-class"));
 
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith("/api/competitions/comp-1/classes", {

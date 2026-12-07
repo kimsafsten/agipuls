@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using ClosedXML.Excel;
@@ -15,6 +16,29 @@ namespace AgiPuls.Api.Controllers
         public record SkippedRow(int Row, string Reason);
 
         public record ImportResultDto(int ImportedCount, IReadOnlyList<SkippedRow> SkippedRows);
+
+        public record EntryDto(
+            Guid Id,
+            Guid ClassId,
+            ClassType ClassType,
+            ClassLevel ClassLevel,
+            string ClassCustomLevelName,
+            SizeCategory ClassSizeCategory,
+            ClassStatus ClassStatus,
+            string DogName,
+            string DogBreed,
+            DateOnly DateOfBirth,
+            string HandlerName,
+            string HandlerEmail,
+            int? StartNumber);
+
+        public record AddEntryRequest(
+            string HandlerName,
+            string HandlerEmail,
+            string DogName,
+            string? DogBreed,
+            [property: JsonRequired] DateOnly DateOfBirth,
+            IReadOnlyList<Guid> ClassIds);
 
         private static readonly string[] DateFormats =
         [
@@ -46,6 +70,169 @@ namespace AgiPuls.Api.Controllers
             "Förarens förnamn", "Förarens efternamn", "Epost", "Hundens tilltalsnamn",
             "Hundens ras (valfri)", "Född", "Hundens storlek", "Klasser",
         ];
+
+        [HttpGet("competitions/{competitionId}/entries")]
+        public async Task<ActionResult<IEnumerable<EntryDto>>> List(Guid competitionId)
+        {
+            if (!await OwnsCompetition(competitionId))
+            {
+                return NotFound();
+            }
+
+            var classes = await Db.Classes
+                .Where(c => c.CompetitionId == competitionId)
+                .ToDictionaryAsync(c => c.Id);
+
+            var classIds = classes.Keys.ToList();
+
+            var entries = await Db.Entries
+                .Where(e => classIds.Contains(e.ClassId))
+                .Include(e => e.Dog).ThenInclude(d => d!.Handler)
+                .ToListAsync();
+
+            return entries
+                .Select(e =>
+                {
+                    var c = classes[e.ClassId];
+                    return new EntryDto(
+                        e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
+                        e.Dog!.Name, e.Dog!.Breed, e.Dog!.DateOfBirth,
+                        e.Dog!.Handler!.Name, e.Dog!.Handler!.Email, e.StartNumber);
+                })
+                .OrderBy(d => d.ClassType).ThenBy(d => d.ClassLevel).ThenBy(d => d.ClassSizeCategory).ThenBy(d => d.DogName)
+                .ToList();
+        }
+
+        [HttpPost("competitions/{competitionId}/entries")]
+        public async Task<ActionResult<IEnumerable<EntryDto>>> AddManual(Guid competitionId, AddEntryRequest request)
+        {
+            if (!await OwnsCompetition(competitionId))
+            {
+                return NotFound();
+            }
+
+            if (!TryValidate(request, out var error))
+            {
+                return BadRequest(error);
+            }
+
+            var classes = await Db.Classes
+                .Where(c => c.CompetitionId == competitionId && request.ClassIds.Contains(c.Id))
+                .ToListAsync();
+
+            if (classes.Count != request.ClassIds.Distinct().Count())
+            {
+                return BadRequest("One or more ClassIds are unknown for this competition.");
+            }
+
+            var dogName = request.DogName.Trim();
+            var normalizedDogName = dogName.ToUpperInvariant();
+            var classIds = classes.Select(c => c.Id).ToList();
+
+            var existingDogNamesByClass = (await Db.Entries
+                    .Where(e => classIds.Contains(e.ClassId))
+                    .Select(e => new { e.ClassId, DogName = e.Dog!.Name })
+                    .ToListAsync())
+                .Select(x => (x.ClassId, DogName: x.DogName.Trim().ToUpperInvariant()))
+                .ToHashSet();
+
+            var classesToEnter = classes.Where(c => !existingDogNamesByClass.Contains((c.Id, normalizedDogName))).ToList();
+            if (classesToEnter.Count == 0)
+            {
+                return Conflict($"Dog '{dogName}' is already entered in all of the selected classes.");
+            }
+
+            var handler = new Handler
+            {
+                Name = request.HandlerName.Trim(),
+                Email = request.HandlerEmail.Trim(),
+            };
+
+            var dog = new Dog
+            {
+                Name = dogName,
+                Breed = (request.DogBreed ?? "").Trim(),
+                DateOfBirth = request.DateOfBirth,
+                HandlerId = handler.Id,
+            };
+
+            var entries = classesToEnter.Select(c => new Entry { DogId = dog.Id, ClassId = c.Id }).ToList();
+
+            Db.Handlers.Add(handler);
+            Db.Dogs.Add(dog);
+            Db.Entries.AddRange(entries);
+            await Db.SaveChangesAsync();
+
+            return entries.Select(e =>
+            {
+                var c = classes.First(x => x.Id == e.ClassId);
+                return new EntryDto(
+                    e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
+                    dog.Name, dog.Breed, dog.DateOfBirth, handler.Name, handler.Email, e.StartNumber);
+            }).ToList();
+        }
+
+        private static bool TryValidate(AddEntryRequest request, out string? error)
+        {
+            if (string.IsNullOrWhiteSpace(request.HandlerName))
+            {
+                error = "HandlerName is required.";
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(request.HandlerEmail))
+            {
+                error = "HandlerEmail is required.";
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(request.DogName))
+            {
+                error = "DogName is required.";
+                return false;
+            }
+
+            if (request.DateOfBirth == default)
+            {
+                error = "DateOfBirth is required.";
+                return false;
+            }
+
+            if (request.ClassIds is null || request.ClassIds.Count == 0)
+            {
+                error = "At least one ClassId is required.";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        [HttpDelete("entries/{id}")]
+        public async Task<IActionResult> Delete(Guid id)
+        {
+            var entry = await Db.Entries.SingleOrDefaultAsync(e => e.Id == id);
+            if (entry is null)
+            {
+                return NotFound();
+            }
+
+            var classEntity = await Db.Classes.SingleOrDefaultAsync(c => c.Id == entry.ClassId);
+            if (classEntity is null || !await OwnsCompetition(classEntity.CompetitionId))
+            {
+                return NotFound();
+            }
+
+            if (classEntity.Status is ClassStatus.Started or ClassStatus.Finished)
+            {
+                return Conflict("Entries can no longer be deleted once the class has started.");
+            }
+
+            Db.Entries.Remove(entry);
+            await Db.SaveChangesAsync();
+
+            return NoContent();
+        }
 
         [HttpPost("competitions/{competitionId}/import")]
         public async Task<ActionResult<ImportResultDto>> Import(Guid competitionId, IFormFile file)

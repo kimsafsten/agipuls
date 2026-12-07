@@ -1,0 +1,224 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SWRConfig } from "swr";
+import EntriesPage from "./page";
+import { apiFetch, ApiError } from "@/lib/api";
+
+function renderPage() {
+  return render(
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <EntriesPage />
+    </SWRConfig>,
+  );
+}
+
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: "comp-1" }),
+}));
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return { ...actual, apiFetch: vi.fn() };
+});
+
+vi.mock("@/components/AddEntryForm", () => ({
+  __esModule: true,
+  default: ({ onSubmit }: { onSubmit: (values: unknown) => Promise<void> }) => (
+    <button
+      onClick={() =>
+        onSubmit({
+          handlerName: "Anna Andersson",
+          handlerEmail: "anna@example.com",
+          dogName: "Rex",
+          dogBreed: "",
+          dateOfBirth: "2022-06-05",
+          classIds: ["c1"],
+        })
+      }
+    >
+      stub-add-entry
+    </button>
+  ),
+  classLabel: () => "A · Blåbär · M",
+}));
+
+const classes = [{ id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 2 }];
+
+const entries = [
+  {
+    id: "e1",
+    classId: "c1",
+    classType: 0,
+    classLevel: 0,
+    classCustomLevelName: "",
+    classSizeCategory: 2,
+    classStatus: 0,
+    dogName: "Rex",
+    dogBreed: "Border Collie",
+    dateOfBirth: "2022-06-05",
+    handlerName: "Anna Andersson",
+    handlerEmail: "anna@example.com",
+    startNumber: null,
+  },
+  {
+    id: "e2",
+    classId: "c1",
+    classType: 0,
+    classLevel: 0,
+    classCustomLevelName: "",
+    classSizeCategory: 2,
+    classStatus: 2,
+    dogName: "Buster",
+    dogBreed: "",
+    dateOfBirth: "2021-01-01",
+    handlerName: "Erik Eriksson",
+    handlerEmail: "erik@example.com",
+    startNumber: 3,
+  },
+];
+
+function mockApi() {
+  vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+    const method = options.method ?? "GET";
+    if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
+    if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
+    if (path === "/api/competitions/comp-1/entries" && method === "POST") return undefined;
+    if (path === "/api/entries/e1" && method === "DELETE") return undefined;
+    throw new Error(`Unexpected request: ${method} ${path}`);
+  });
+}
+
+describe("EntriesPage", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it("shows a loading message while fetching", () => {
+    vi.mocked(apiFetch).mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+
+    expect(screen.getByText(/laddar/i)).toBeInTheDocument();
+  });
+
+  it("shows an error message when the entries fetch fails", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new Error("boom"));
+
+    renderPage();
+
+    expect(await screen.findByText(/kunde inte ladda anmälningarna/i)).toBeInTheDocument();
+  });
+
+  it("renders the entries and disables delete for a started class", async () => {
+    mockApi();
+
+    renderPage();
+
+    expect(await screen.findByText("Rex")).toBeInTheDocument();
+    expect(screen.getByText("Buster")).toBeInTheDocument();
+
+    const deleteButtons = screen.getAllByRole("button", { name: "Ta bort" });
+    expect(deleteButtons[0]).not.toBeDisabled();
+    expect(deleteButtons[1]).toBeDisabled();
+  });
+
+  it("shows an error message when the classes fetch fails while the add form is open", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === "/api/competitions/comp-1/entries") return entries;
+      if (path === "/api/competitions/comp-1/classes") throw new Error("boom");
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "+ Lägg till anmälan" }));
+
+    expect(await screen.findByText(/kunde inte ladda klasserna/i)).toBeInTheDocument();
+  });
+
+  it("adds an entry via the form and refetches the list", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "+ Lägg till anmälan" }));
+    await user.click(await screen.findByText("stub-add-entry"));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith("/api/competitions/comp-1/entries", {
+        method: "POST",
+        body: JSON.stringify({
+          handlerName: "Anna Andersson",
+          handlerEmail: "anna@example.com",
+          dogName: "Rex",
+          dogBreed: "",
+          dateOfBirth: "2022-06-05",
+          classIds: ["c1"],
+        }),
+      }),
+    );
+  });
+
+  it("deletes an entry after confirmation", async () => {
+    mockApi();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
+
+    expect(window.confirm).toHaveBeenCalledWith("Ta bort anmälan för Rex?");
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/entries/e1", { method: "DELETE" }));
+  });
+
+  it("does not delete when the confirmation is cancelled", async () => {
+    mockApi();
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
+
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/entries/e1", { method: "DELETE" });
+  });
+
+  it("shows a specific message when deletion is rejected because the class has started", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      const method = options.method ?? "GET";
+      if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
+      if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
+      if (path === "/api/entries/e1" && method === "DELETE") throw new ApiError(409, "conflict");
+      throw new Error(`Unexpected request: ${method} ${path}`);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith("Anmälan kan inte tas bort eftersom klassen redan har startat."),
+    );
+  });
+
+  it("shows a generic message when deletion fails for another reason", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      const method = options.method ?? "GET";
+      if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
+      if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
+      if (path === "/api/entries/e1" && method === "DELETE") throw new Error("network down");
+      throw new Error(`Unexpected request: ${method} ${path}`);
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Kunde inte ta bort anmälan."));
+  });
+});
