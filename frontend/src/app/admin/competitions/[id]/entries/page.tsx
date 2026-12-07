@@ -37,7 +37,7 @@ export default function EntriesPage() {
       method: "POST",
       body: JSON.stringify(values),
     });
-    mutate();
+    await mutate();
   }
 
   async function handleDelete(entry: EntryDto) {
@@ -47,7 +47,7 @@ export default function EntriesPage() {
 
     try {
       await apiFetch(`/api/entries/${entry.id}`, { method: "DELETE" });
-      mutate();
+      await mutate();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         alert("Anmälan kan inte tas bort eftersom klassen redan har startat.");
