@@ -97,11 +97,10 @@ jobs:
             $PR_ARGS
 
       - name: Backend build and test with coverage
-        working-directory: backend
         run: |
-          dotnet restore
-          dotnet build --no-restore --configuration Release
-          dotnet test --no-build --configuration Release --collect:"XPlat Code Coverage;Format=opencover"
+          dotnet restore backend/AgiPuls.slnx
+          dotnet build backend/AgiPuls.slnx --no-restore --configuration Release
+          dotnet test backend/AgiPuls.slnx --no-build --configuration Release --collect:"XPlat Code Coverage;Format=opencover"
 
       - name: Sonar end
         env:
