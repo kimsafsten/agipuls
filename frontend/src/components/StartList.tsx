@@ -37,6 +37,8 @@ export default function StartList({ classId }: { classId: string }) {
   );
   const canEdit = data?.classInfo.status === DRAFT_STATUS;
   const isPublished = data !== undefined && !canEdit;
+  const hasGeneratedStartOrder = data?.entries.every((entry) => entry.startNumber !== null) ?? false;
+  const canPublish = canEdit && hasGeneratedStartOrder;
 
   async function handleGenerate() {
     const generated = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/generate`, {
@@ -65,8 +67,14 @@ export default function StartList({ classId }: { classId: string }) {
         </button>
         <button
           onClick={handlePublish}
-          disabled={!canEdit}
-          title={canEdit ? undefined : "Startlistan är redan publicerad"}
+          disabled={!canPublish}
+          title={
+            !canEdit
+              ? "Startlistan är redan publicerad"
+              : !hasGeneratedStartOrder
+                ? "Lotta startordningen innan du publicerar startlistan"
+                : undefined
+          }
           className="rounded bg-navy px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           Publicera startlista

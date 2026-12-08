@@ -79,10 +79,20 @@ namespace AgiPuls.Api.Controllers
                 return Conflict("The start list can only be published while the class is still a draft.");
             }
 
+            var entries = await Db.Entries
+                .Where(e => e.ClassId == classId)
+                .Include(e => e.Dog).ThenInclude(d => d!.Handler)
+                .ToListAsync();
+
+            if (entries.Any(e => e.StartNumber is null))
+            {
+                return Conflict("The start order must be generated before the start list can be published.");
+            }
+
             classEntity.Status = ClassStatus.StartListPublished;
             await Db.SaveChangesAsync();
 
-            return await BuildStartListDto(classEntity);
+            return await BuildStartListDto(classEntity, entries);
         }
 
         private async Task<Class?> GetOwnedClassAsync(Guid classId)

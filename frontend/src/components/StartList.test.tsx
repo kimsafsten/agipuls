@@ -37,11 +37,15 @@ const entries = [
 // Tracks `status` as mutable state (like the real backend would) so that SWR's
 // background revalidation after mutate() sees the same value the mutation just set,
 // instead of reverting it.
-function mockApi({ status = 0, withEntries = true } = {}) {
+function mockApi({ status = 0, withEntries = true, generated = true } = {}) {
   let currentStatus = status;
+  const ungeneratedEntries = entries.map((entry) => ({ ...entry, startNumber: null }));
   vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
     const method = options.method ?? "GET";
-    const body = () => ({ classInfo: { ...classInfo, status: currentStatus }, entries: withEntries ? entries : [] });
+    const body = () => ({
+      classInfo: { ...classInfo, status: currentStatus },
+      entries: withEntries ? (generated ? entries : ungeneratedEntries) : [],
+    });
     if (path === "/api/classes/class-1/start-list" && method === "GET") return body();
     if (path === "/api/classes/class-1/start-list/generate" && method === "POST") return body();
     if (path === "/api/classes/class-1/start-list/publish" && method === "POST") {
@@ -116,6 +120,15 @@ describe("StartList", () => {
       expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/publish", { method: "POST" }),
     );
     expect(await screen.findByRole("link", { name: /skriv ut startlista/i })).toBeInTheDocument();
+  });
+
+  it("disables publish until the start order has been generated", async () => {
+    mockApi({ generated: false });
+
+    renderStartList();
+
+    expect(await screen.findByRole("button", { name: "Publicera startlista" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeEnabled();
   });
 
   it("disables generate and publish once the class is no longer a draft, and shows the print link", async () => {
