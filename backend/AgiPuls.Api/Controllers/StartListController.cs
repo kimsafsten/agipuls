@@ -33,10 +33,14 @@ namespace AgiPuls.Api.Controllers
 
             if (classEntity.Status != ClassStatus.Draft)
             {
-                return Conflict("The start list can no longer be regenerated once it has been published.");
+                return Conflict("The start list can no longer be generated or regenerated once it has been published.");
             }
 
-            var entries = await Db.Entries.Where(e => e.ClassId == classId).ToListAsync();
+            var entries = await Db.Entries
+                .Where(e => e.ClassId == classId)
+                .Include(e => e.Dog).ThenInclude(d => d!.Handler)
+                .ToListAsync();
+
             var shuffled = entries.OrderBy(_ => Random.Shared.Next()).ToList();
 
             for (var i = 0; i < shuffled.Count; i++)
@@ -46,7 +50,7 @@ namespace AgiPuls.Api.Controllers
 
             await Db.SaveChangesAsync();
 
-            return await LoadOrdered(classId);
+            return ToOrderedDtos(entries);
         }
 
         private async Task<Class?> GetOwnedClassAsync(Guid classId)
@@ -56,10 +60,13 @@ namespace AgiPuls.Api.Controllers
         }
 
         private async Task<List<StartListEntryDto>> LoadOrdered(Guid classId) =>
-            (await Db.Entries
-                    .Where(e => e.ClassId == classId)
-                    .Include(e => e.Dog).ThenInclude(d => d!.Handler)
-                    .ToListAsync())
+            ToOrderedDtos(await Db.Entries
+                .Where(e => e.ClassId == classId)
+                .Include(e => e.Dog).ThenInclude(d => d!.Handler)
+                .ToListAsync());
+
+        private static List<StartListEntryDto> ToOrderedDtos(IEnumerable<Entry> entries) =>
+            entries
                 .Select(e => new StartListEntryDto(e.Id, e.StartNumber, e.Dog!.Name, e.Dog!.Breed, e.Dog!.Handler!.Name))
                 .OrderBy(d => d.StartNumber ?? int.MaxValue)
                 .ToList();

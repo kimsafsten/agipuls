@@ -22,8 +22,10 @@ export default function StartList({ classId, classStatus }: { classId: string; c
   const canGenerate = classStatus === DRAFT_STATUS;
 
   async function handleGenerate() {
-    await apiFetch(`/api/classes/${classId}/start-list/generate`, { method: "POST" });
-    await mutate();
+    const generated = await apiFetch<StartListEntryDto[]>(`/api/classes/${classId}/start-list/generate`, {
+      method: "POST",
+    });
+    await mutate(generated);
   }
 
   return (

@@ -214,4 +214,17 @@ public class StartListControllerTests
 
         Assert.IsType<NotFoundResult>(result.Result);
     }
+
+    [Fact]
+    public async Task Get_WhenClassDoesNotExist_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        await SeedCompetitionAsync(db, organizerId);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Get(Guid.NewGuid());
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
 }
