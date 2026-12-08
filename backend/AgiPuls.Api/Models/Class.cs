@@ -4,6 +4,7 @@ public class Class
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid CompetitionId { get; set; }
+    public Competition? Competition { get; set; }
     public Guid RuleSetId { get; set; }
     public RuleSet? RuleSet { get; set; }
 

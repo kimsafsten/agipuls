@@ -28,7 +28,7 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
             .HasForeignKey(c => c.OrganizerId);
 
         modelBuilder.Entity<Class>()
-            .HasOne<Competition>()
+            .HasOne(c => c.Competition)
             .WithMany()
             .HasForeignKey(c => c.CompetitionId)
             .OnDelete(DeleteBehavior.Cascade);

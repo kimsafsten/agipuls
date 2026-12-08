@@ -32,12 +32,12 @@ public class StartListControllerTests
         return controller;
     }
 
-    private static async Task<Guid> SeedCompetitionAsync(AgiPulsDbContext db, Guid organizerId)
+    private static async Task<Guid> SeedCompetitionAsync(AgiPulsDbContext db, Guid organizerId, string name = "Club Championship")
     {
         var competition = new Competition
         {
             OrganizerId = organizerId,
-            Name = "Club Championship",
+            Name = name,
             Location = "Malmö",
             Date = new DateOnly(2027, 5, 1),
             ContactEmail = "admin@example.com",
@@ -96,9 +96,9 @@ public class StartListControllerTests
         var controller = CreateController(db, organizerId);
         var result = await controller.Generate(classId);
 
-        var dtos = Assert.IsAssignableFrom<IEnumerable<StartListController.StartListEntryDto>>(result.Value).ToList();
-        Assert.Equal(3, dtos.Count);
-        Assert.Equal([1, 2, 3], dtos.Select(d => d.StartNumber).OrderBy(n => n));
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Equal(3, dto.Entries.Count);
+        Assert.Equal([1, 2, 3], dto.Entries.Select(e => e.StartNumber).OrderBy(n => n));
 
         var startNumbers = db.Entries.Where(e => e.ClassId == classId).Select(e => e.StartNumber).ToList();
         Assert.Equal([1, 2, 3], startNumbers.OrderBy(n => n));
@@ -117,8 +117,8 @@ public class StartListControllerTests
         var controller = CreateController(db, organizerId);
         var result = await controller.Generate(classId);
 
-        var dtos = Assert.IsAssignableFrom<IEnumerable<StartListController.StartListEntryDto>>(result.Value).ToList();
-        Assert.Equal(dtos.Select(d => d.StartNumber), dtos.Select(d => d.StartNumber).OrderBy(n => n));
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Equal(dto.Entries.Select(e => e.StartNumber), dto.Entries.Select(e => e.StartNumber).OrderBy(n => n));
     }
 
     [Fact]
@@ -132,8 +132,8 @@ public class StartListControllerTests
         var controller = CreateController(db, organizerId);
         var result = await controller.Generate(classId);
 
-        var dtos = Assert.IsAssignableFrom<IEnumerable<StartListController.StartListEntryDto>>(result.Value).ToList();
-        Assert.Empty(dtos);
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Empty(dto.Entries);
     }
 
     [Theory]
@@ -198,8 +198,27 @@ public class StartListControllerTests
         var controller = CreateController(db, organizerId);
         var result = await controller.Get(classId);
 
-        var dtos = Assert.IsAssignableFrom<IEnumerable<StartListController.StartListEntryDto>>(result.Value).ToList();
-        Assert.Equal(["Buster", "Rex"], dtos.Select(d => d.DogName));
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Equal(["Buster", "Rex"], dto.Entries.Select(e => e.DogName));
+    }
+
+    [Fact]
+    public async Task Get_IncludesClassAndCompetitionInfo()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId, "Club Championship");
+        var classId = await SeedClassAsync(db, competitionId);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Get(classId);
+
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Equal("Club Championship", dto.ClassInfo.CompetitionName);
+        Assert.Equal(ClassType.A, dto.ClassInfo.Type);
+        Assert.Equal(ClassLevel.Blabar, dto.ClassInfo.Level);
+        Assert.Equal(SizeCategory.M, dto.ClassInfo.SizeCategory);
+        Assert.Equal(ClassStatus.Draft, dto.ClassInfo.Status);
     }
 
     [Fact]
@@ -224,6 +243,85 @@ public class StartListControllerTests
 
         var controller = CreateController(db, organizerId);
         var result = await controller.Get(Guid.NewGuid());
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Publish_SetsStatusToStartListPublished()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        var entryId = await SeedEntryAsync(db, classId, "Rex");
+        (await db.Entries.SingleAsync(e => e.Id == entryId)).StartNumber = 1;
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Publish(classId);
+
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Equal(ClassStatus.StartListPublished, dto.ClassInfo.Status);
+        Assert.Equal(ClassStatus.StartListPublished, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task Publish_WhenStartOrderHasNotBeenGenerated_ReturnsConflict()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        await SeedEntryAsync(db, classId, "Rex");
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Publish(classId);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(ClassStatus.Draft, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.StartListPublished)]
+    [InlineData(ClassStatus.Started)]
+    [InlineData(ClassStatus.Finished)]
+    public async Task Publish_WhenClassIsNotDraft_ReturnsConflict(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, status);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Publish(classId);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(status, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task Publish_WhenOrganizerDoesNotOwnCompetition_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var competitionId = await SeedCompetitionAsync(db, Guid.NewGuid());
+        var classId = await SeedClassAsync(db, competitionId);
+
+        var controller = CreateController(db, Guid.NewGuid());
+        var result = await controller.Publish(classId);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Publish_WhenClassDoesNotExist_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        await SeedCompetitionAsync(db, organizerId);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Publish(Guid.NewGuid());
 
         Assert.IsType<NotFoundResult>(result.Result);
     }
