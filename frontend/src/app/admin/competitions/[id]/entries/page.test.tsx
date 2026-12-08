@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
-import EntriesPage from "./page";
+import EntriesPage, { translateSkipReason } from "./page";
 import { apiFetch, ApiError } from "@/lib/api";
 
 function renderPage() {
@@ -233,27 +233,14 @@ describe("EntriesPage", () => {
     expect((options as RequestInit).body).toBeInstanceOf(FormData);
   });
 
-  it("translates skip reasons with embedded values into Swedish", async () => {
+  it("does nothing when the file dialog is cancelled without a file", async () => {
     mockApi();
-    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
-      const method = options.method ?? "GET";
-      if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
-      if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
-      if (path === "/api/competitions/comp-1/import" && method === "POST") {
-        return { importedCount: 0, skippedRows: [{ row: 3, reason: "Unknown class: 'Hoppklass C'" }] };
-      }
-      throw new Error(`Unexpected request: ${method} ${path}`);
-    });
-    const user = userEvent.setup();
     renderPage();
 
-    const file = new File(["dummy"], "entries.xlsx", {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
     const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
-    await user.upload(input, file);
+    fireEvent.change(input, { target: { files: [] } });
 
-    expect(await screen.findByText('Rad 3: Okänd klass: "Hoppklass C"')).toBeInTheDocument();
+    await waitFor(() => expect(apiFetch).not.toHaveBeenCalledWith(expect.stringContaining("/import"), expect.anything()));
   });
 
   it("shows an error message when the import fails", async () => {
@@ -292,5 +279,35 @@ describe("EntriesPage", () => {
     await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Kunde inte ta bort anmälan."));
+  });
+});
+
+describe("translateSkipReason", () => {
+  it("translates a missing dog name", () => {
+    expect(translateSkipReason("Missing dog name.")).toBe("Hundens namn saknas.");
+  });
+
+  it("translates an unknown size", () => {
+    expect(translateSkipReason("Unknown size: 'XXL'")).toBe('Okänd storlek: "XXL"');
+  });
+
+  it("translates an unparseable date of birth", () => {
+    expect(translateSkipReason("Unparseable date of birth: '32/13/2022'")).toBe(
+      'Kunde inte tolka födelsedatum: "32/13/2022"',
+    );
+  });
+
+  it("translates an unknown class", () => {
+    expect(translateSkipReason("Unknown class: 'Hoppklass C'")).toBe('Okänd klass: "Hoppklass C"');
+  });
+
+  it("translates a duplicate", () => {
+    expect(translateSkipReason("Duplicate: dog 'Rex' already entered in 'Blåbär A'")).toBe(
+      'Dubblett: hunden "Rex" är redan anmäld i "Blåbär A"',
+    );
+  });
+
+  it("falls back to the raw text for an unrecognized reason", () => {
+    expect(translateSkipReason("Something else entirely")).toBe("Something else entirely");
   });
 });

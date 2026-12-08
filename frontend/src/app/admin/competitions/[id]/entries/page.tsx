@@ -33,7 +33,7 @@ const DELETABLE_CLASS_STATUSES = [0, 1];
 
 // Translates the known English reason strings the import endpoint returns (EntriesController.Import)
 // into Swedish; falls back to the raw text for a reason it doesn't recognize.
-function translateSkipReason(reason: string): string {
+export function translateSkipReason(reason: string): string {
   if (reason === "Missing dog name.") {
     return "Hundens namn saknas.";
   }
