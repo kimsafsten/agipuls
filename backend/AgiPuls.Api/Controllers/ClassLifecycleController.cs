@@ -19,14 +19,14 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
-            if (classEntity.Status != ClassStatus.StartListPublished)
-            {
-                return Conflict("The class can only be started once its start list has been published.");
-            }
-
             if (request.CourseLength <= 0 || request.ReferenceTime <= 0)
             {
                 return BadRequest("CourseLength and ReferenceTime must be positive.");
+            }
+
+            if (classEntity.Status != ClassStatus.StartListPublished)
+            {
+                return Conflict("The class can only be started once its start list has been published.");
             }
 
             classEntity.CourseLength = request.CourseLength;
@@ -36,7 +36,16 @@ namespace AgiPuls.Api.Controllers
             var entryIds = await Db.Entries.Where(e => e.ClassId == classId).Select(e => e.Id).ToListAsync();
             Db.Results.AddRange(entryIds.Select(id => new Result { EntryId = id, AttendanceStatus = AttendanceStatus.Present }));
 
-            await Db.SaveChangesAsync();
+            try
+            {
+                await Db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // A concurrent request already started this class between our status check and
+                // this save (unique index on Results.EntryId rejects the duplicate insert).
+                return Conflict("The class can only be started once its start list has been published.");
+            }
 
             return ClassesController.ClassDto.FromModel(classEntity);
         }
