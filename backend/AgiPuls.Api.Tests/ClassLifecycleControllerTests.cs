@@ -10,9 +10,9 @@ namespace AgiPuls.Api.Tests;
 
 public class ClassLifecycleControllerTests
 {
-    private static AgiPulsDbContext CreateDb() =>
+    private static AgiPulsDbContext CreateDb(string? dbName = null) =>
         new(new DbContextOptionsBuilder<AgiPulsDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInMemoryDatabase(dbName ?? Guid.NewGuid().ToString())
             .Options);
 
     private static ClassLifecycleController CreateController(AgiPulsDbContext db, Guid organizerId)
@@ -68,11 +68,11 @@ public class ClassLifecycleControllerTests
         return classEntity.Id;
     }
 
-    private static async Task<Guid> SeedEntryAsync(AgiPulsDbContext db, Guid classId, string dogName)
+    private static async Task<Guid> SeedEntryAsync(AgiPulsDbContext db, Guid classId, string dogName, int startNumber = 1)
     {
         var handler = new Handler { Name = "Anna Andersson", Email = "anna@example.com" };
         var dog = new Dog { Name = dogName, Breed = "Border Collie", DateOfBirth = new DateOnly(2022, 6, 5), HandlerId = handler.Id };
-        var entry = new Entry { DogId = dog.Id, ClassId = classId, StartNumber = 1 };
+        var entry = new Entry { DogId = dog.Id, ClassId = classId, StartNumber = startNumber };
 
         db.Handlers.Add(handler);
         db.Dogs.Add(dog);
@@ -111,8 +111,8 @@ public class ClassLifecycleControllerTests
         var organizerId = Guid.NewGuid();
         var competitionId = await SeedCompetitionAsync(db, organizerId);
         var classId = await SeedClassAsync(db, competitionId);
-        var rexId = await SeedEntryAsync(db, classId, "Rex");
-        var busterId = await SeedEntryAsync(db, classId, "Buster");
+        var rexId = await SeedEntryAsync(db, classId, "Rex", startNumber: 1);
+        var busterId = await SeedEntryAsync(db, classId, "Buster", startNumber: 2);
 
         var controller = CreateController(db, organizerId);
         await controller.Start(classId, new ClassLifecycleController.StartClassRequest(120, 35.5m));
@@ -138,6 +138,36 @@ public class ClassLifecycleControllerTests
         var dto = Assert.IsType<ClassesController.ClassDto>(result.Value);
         Assert.Equal(ClassStatus.Started, dto.Status);
         Assert.Empty(await db.Results.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Start_WhenClassStatusChangedConcurrently_SecondSaveThrowsConcurrencyException()
+    {
+        // Guards the race a class with no entries would otherwise hit: two concurrent Start
+        // calls both pass the StartListPublished check before either writes, and with no
+        // entries there is no Results-table unique-index collision to catch the second one.
+        // Status is configured as a concurrency token specifically so the second save fails here.
+        var dbName = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+
+        Guid classId;
+        using (var setupDb = CreateDb(dbName))
+        {
+            var competitionId = await SeedCompetitionAsync(setupDb, organizerId);
+            classId = await SeedClassAsync(setupDb, competitionId);
+        }
+
+        using var db1 = CreateDb(dbName);
+        using var db2 = CreateDb(dbName);
+
+        var class1 = await db1.Classes.SingleAsync(c => c.Id == classId);
+        var class2 = await db2.Classes.SingleAsync(c => c.Id == classId);
+
+        class1.Status = ClassStatus.Started;
+        await db1.SaveChangesAsync();
+
+        class2.Status = ClassStatus.Started;
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => db2.SaveChangesAsync());
     }
 
     [Theory]

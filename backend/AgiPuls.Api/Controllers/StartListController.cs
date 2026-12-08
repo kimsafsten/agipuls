@@ -95,12 +95,6 @@ namespace AgiPuls.Api.Controllers
             return await BuildStartListDto(classEntity, entries);
         }
 
-        private async Task<Class?> GetOwnedClassAsync(Guid classId)
-        {
-            var classEntity = await Db.Classes.Include(c => c.Competition).SingleOrDefaultAsync(c => c.Id == classId);
-            return classEntity is not null && await OwnsCompetition(classEntity.CompetitionId) ? classEntity : null;
-        }
-
         private async Task<StartListDto> BuildStartListDto(Class classEntity, List<Entry>? loadedEntries = null)
         {
             var entries = loadedEntries ?? await Db.Entries

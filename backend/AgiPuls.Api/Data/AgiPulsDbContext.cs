@@ -86,6 +86,13 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
             .Property(r => r.RowVersion)
             .IsConcurrencyToken();
 
+        // Lets a Started/Finished transition detect a concurrent request that already moved
+        // the class on (e.g. two simultaneous "start class" calls), even when the class has no
+        // entries yet to otherwise reveal the race via a duplicate-row constraint.
+        modelBuilder.Entity<Class>()
+            .Property(c => c.Status)
+            .IsConcurrencyToken();
+
         modelBuilder.Entity<Class>().Property(c => c.ReferenceTime).HasPrecision(6, 2);
         modelBuilder.Entity<Result>().Property(r => r.TimeSeconds).HasPrecision(6, 2);
 

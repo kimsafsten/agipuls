@@ -40,20 +40,14 @@ namespace AgiPuls.Api.Controllers
             {
                 await Db.SaveChangesAsync();
             }
-            catch (DbUpdateException)
+            catch (DbUpdateConcurrencyException)
             {
                 // A concurrent request already started this class between our status check and
-                // this save (unique index on Results.EntryId rejects the duplicate insert).
+                // this save (Class.Status is a concurrency token, so the UPDATE affected 0 rows).
                 return Conflict("The class can only be started once its start list has been published.");
             }
 
             return ClassesController.ClassDto.FromModel(classEntity);
-        }
-
-        private async Task<Class?> GetOwnedClassAsync(Guid classId)
-        {
-            var classEntity = await Db.Classes.SingleOrDefaultAsync(c => c.Id == classId);
-            return classEntity is not null && await OwnsCompetition(classEntity.CompetitionId) ? classEntity : null;
         }
     }
 }
