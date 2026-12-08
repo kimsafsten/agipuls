@@ -34,23 +34,18 @@ const entries = [
   { entryId: "e2", startNumber: 2, dogName: "Rex", dogBreed: "Border Collie", handlerName: "Anna Andersson" },
 ];
 
-// Tracks `status` as mutable state (like the real backend would) so that SWR's
-// background revalidation after mutate() sees the same value the mutation just set,
-// instead of reverting it.
 function mockApi({ status = 0, withEntries = true, generated = true } = {}) {
-  let currentStatus = status;
   const ungeneratedEntries = entries.map((entry) => ({ ...entry, startNumber: null }));
+  const body = () => ({
+    classInfo: { ...classInfo, status },
+    entries: withEntries ? (generated ? entries : ungeneratedEntries) : [],
+  });
   vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
     const method = options.method ?? "GET";
-    const body = () => ({
-      classInfo: { ...classInfo, status: currentStatus },
-      entries: withEntries ? (generated ? entries : ungeneratedEntries) : [],
-    });
     if (path === "/api/classes/class-1/start-list" && method === "GET") return body();
     if (path === "/api/classes/class-1/start-list/generate" && method === "POST") return body();
     if (path === "/api/classes/class-1/start-list/publish" && method === "POST") {
-      currentStatus = 1;
-      return body();
+      return { ...body(), classInfo: { ...classInfo, status: 1 } };
     }
     throw new Error(`Unexpected request: ${method} ${path}`);
   });

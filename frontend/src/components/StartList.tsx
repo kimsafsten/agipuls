@@ -3,29 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { apiFetch } from "@/lib/api";
-
-type ClassInfoDto = {
-  type: number;
-  level: number;
-  customLevelName: string;
-  sizeCategory: number;
-  judgeName: string;
-  status: number;
-  competitionName: string;
-};
-
-type StartListEntryDto = {
-  entryId: string;
-  startNumber: number | null;
-  dogName: string;
-  dogBreed: string;
-  handlerName: string;
-};
-
-type StartListDto = {
-  classInfo: ClassInfoDto;
-  entries: StartListEntryDto[];
-};
+import type { StartListDto } from "@/lib/startList";
 
 // ClassStatus.Draft = 0 — the start list can only be (re)generated or published before it's published
 const DRAFT_STATUS = 0;
@@ -44,14 +22,14 @@ export default function StartList({ classId }: { classId: string }) {
     const generated = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/generate`, {
       method: "POST",
     });
-    await mutate(generated);
+    await mutate(generated, { revalidate: false });
   }
 
   async function handlePublish() {
     const published = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/publish`, {
       method: "POST",
     });
-    await mutate(published);
+    await mutate(published, { revalidate: false });
   }
 
   return (
