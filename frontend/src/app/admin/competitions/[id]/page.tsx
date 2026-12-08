@@ -7,6 +7,7 @@ import useSWR from "swr";
 import CompetitionForm, { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
 import ClassGroupForm, { CreateClassGroupValues, RuleSetDto } from "@/components/ClassGroupForm";
 import ClassGroupEditForm, { EditClassGroupValues } from "@/components/ClassGroupEditForm";
+import StartList from "@/components/StartList";
 import { apiFetch } from "@/lib/api";
 import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL } from "@/lib/classEnums";
 
@@ -18,6 +19,7 @@ type ClassDto = {
   sizeCategory: number;
   ruleSetId: string;
   judgeName: string;
+  status: number;
 };
 
 export default function EditCompetitionPage() {
@@ -45,6 +47,7 @@ export default function EditCompetitionPage() {
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [showAddClassForm, setShowAddClassForm] = useState(false);
+  const [openStartListClassId, setOpenStartListClassId] = useState<string | null>(null);
 
   async function handleUpdateClass(group: ClassDto[], values: EditClassGroupValues) {
     await apiFetch(`/api/competitions/${id}/classes/group`, {
@@ -117,8 +120,7 @@ export default function EditCompetitionPage() {
                     {typeLabel} · {levelLabel}
                   </span>
                   <span className="ml-2 text-sm text-gray-600">
-                    Domare: {first.judgeName || "inte tilldelad"} · {ruleSetName(first.ruleSetId)} ·{" "}
-                    {group.map((c) => SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label).join(", ")}
+                    Domare: {first.judgeName || "inte tilldelad"} · {ruleSetName(first.ruleSetId)}
                   </span>
                 </div>
                 <button
@@ -127,6 +129,24 @@ export default function EditCompetitionPage() {
                 >
                   {editingKey === key ? "Stäng" : "Redigera klass"}
                 </button>
+              </div>
+
+              <div className="mt-2 flex flex-wrap gap-3">
+                {group.map((c) => {
+                  const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
+                  const isOpen = openStartListClassId === c.id;
+                  return (
+                    <div key={c.id}>
+                      <button
+                        onClick={() => setOpenStartListClassId(isOpen ? null : c.id)}
+                        className="text-sm text-navy hover:underline"
+                      >
+                        {sizeLabel} · Startlista {isOpen ? "▲" : "▼"}
+                      </button>
+                      {isOpen && <StartList classId={c.id} classStatus={c.status} />}
+                    </div>
+                  );
+                })}
               </div>
 
               {editingKey === key && ruleSets && (

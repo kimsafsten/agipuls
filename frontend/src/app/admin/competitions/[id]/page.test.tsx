@@ -57,6 +57,13 @@ vi.mock("@/components/ClassGroupEditForm", () => ({
   ),
 }));
 
+vi.mock("@/components/StartList", () => ({
+  __esModule: true,
+  default: ({ classId, classStatus }: { classId: string; classStatus: number }) => (
+    <div>stub-start-list {classId} {classStatus}</div>
+  ),
+}));
+
 const competition = {
   id: "comp-1",
   name: "Club Championship",
@@ -66,7 +73,7 @@ const competition = {
 };
 
 const classes = [
-  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim" },
+  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0 },
 ];
 
 const ruleSets = [{ id: "rs-1", name: "Standard 2024" }];
@@ -182,5 +189,20 @@ describe("EditCompetitionPage", () => {
     await user.click(screen.getByText("stub-cancel"));
 
     expect(screen.queryByText("stub-save-class")).not.toBeInTheDocument();
+  });
+
+  it("toggles the start list for a size", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    const toggle = await screen.findByRole("button", { name: /xs · startlista/i });
+    await user.click(toggle);
+
+    expect(screen.getByText(/stub-start-list c1 0/)).toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
   });
 });
