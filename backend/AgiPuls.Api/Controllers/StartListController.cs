@@ -22,30 +22,26 @@ namespace AgiPuls.Api.Controllers
 
         public record StartListDto(ClassInfoDto ClassInfo, IReadOnlyList<StartListEntryDto> Entries);
 
-        private readonly record struct OwnedClass(Class Class, string CompetitionName);
-
         [HttpGet("classes/{classId}/start-list")]
         public async Task<ActionResult<StartListDto>> Get(Guid classId)
         {
-            var owned = await GetOwnedClassAsync(classId);
-            if (owned is null)
+            var classEntity = await GetOwnedClassAsync(classId);
+            if (classEntity is null)
             {
                 return NotFound();
             }
 
-            return await BuildStartListDto(owned.Value.Class, owned.Value.CompetitionName);
+            return await BuildStartListDto(classEntity);
         }
 
         [HttpPost("classes/{classId}/start-list/generate")]
         public async Task<ActionResult<StartListDto>> Generate(Guid classId)
         {
-            var owned = await GetOwnedClassAsync(classId);
-            if (owned is null)
+            var classEntity = await GetOwnedClassAsync(classId);
+            if (classEntity is null)
             {
                 return NotFound();
             }
-
-            var (classEntity, competitionName) = owned.Value;
 
             if (classEntity.Status != ClassStatus.Draft)
             {
@@ -66,19 +62,17 @@ namespace AgiPuls.Api.Controllers
 
             await Db.SaveChangesAsync();
 
-            return await BuildStartListDto(classEntity, competitionName, entries);
+            return await BuildStartListDto(classEntity, entries);
         }
 
         [HttpPost("classes/{classId}/start-list/publish")]
         public async Task<ActionResult<StartListDto>> Publish(Guid classId)
         {
-            var owned = await GetOwnedClassAsync(classId);
-            if (owned is null)
+            var classEntity = await GetOwnedClassAsync(classId);
+            if (classEntity is null)
             {
                 return NotFound();
             }
-
-            var (classEntity, competitionName) = owned.Value;
 
             if (classEntity.Status != ClassStatus.Draft)
             {
@@ -98,22 +92,16 @@ namespace AgiPuls.Api.Controllers
             classEntity.Status = ClassStatus.StartListPublished;
             await Db.SaveChangesAsync();
 
-            return await BuildStartListDto(classEntity, competitionName, entries);
+            return await BuildStartListDto(classEntity, entries);
         }
 
-        private async Task<OwnedClass?> GetOwnedClassAsync(Guid classId)
+        private async Task<Class?> GetOwnedClassAsync(Guid classId)
         {
-            var organizerId = GetOrganizerId();
-            var row = await Db.Classes
-                .Where(c => c.Id == classId)
-                .Join(Db.Competitions, c => c.CompetitionId, comp => comp.Id,
-                    (c, comp) => new { Class = c, comp.Name, comp.OrganizerId })
-                .SingleOrDefaultAsync();
-
-            return row is not null && row.OrganizerId == organizerId ? new OwnedClass(row.Class, row.Name) : null;
+            var classEntity = await Db.Classes.Include(c => c.Competition).SingleOrDefaultAsync(c => c.Id == classId);
+            return classEntity is not null && await OwnsCompetition(classEntity.CompetitionId) ? classEntity : null;
         }
 
-        private async Task<StartListDto> BuildStartListDto(Class classEntity, string competitionName, List<Entry>? loadedEntries = null)
+        private async Task<StartListDto> BuildStartListDto(Class classEntity, List<Entry>? loadedEntries = null)
         {
             var entries = loadedEntries ?? await Db.Entries
                 .Where(e => e.ClassId == classEntity.Id)
@@ -122,7 +110,7 @@ namespace AgiPuls.Api.Controllers
 
             var classInfo = new ClassInfoDto(
                 classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
-                classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, competitionName);
+                classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, classEntity.Competition!.Name);
 
             return new StartListDto(classInfo, ToOrderedDtos(entries));
         }

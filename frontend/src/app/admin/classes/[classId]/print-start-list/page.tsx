@@ -5,7 +5,30 @@ import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import { apiFetch } from "@/lib/api";
-import type { StartListDto } from "@/lib/startList";
+
+type ClassInfoDto = {
+  type: number;
+  level: number;
+  customLevelName: string;
+  sizeCategory: number;
+  judgeName: string;
+  status: number;
+  competitionId: string;
+  competitionName: string;
+};
+
+type StartListEntryDto = {
+  entryId: string;
+  startNumber: number | null;
+  dogName: string;
+  dogBreed: string;
+  handlerName: string;
+};
+
+type StartListDto = {
+  classInfo: ClassInfoDto;
+  entries: StartListEntryDto[];
+};
 
 export default function PrintStartListPage() {
   const { classId } = useParams<{ classId: string }>();

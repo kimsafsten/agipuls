@@ -34,18 +34,23 @@ const entries = [
   { entryId: "e2", startNumber: 2, dogName: "Rex", dogBreed: "Border Collie", handlerName: "Anna Andersson" },
 ];
 
+// Tracks `status` as mutable state (like the real backend would) so that SWR's
+// background revalidation after mutate() sees the same value the mutation just set,
+// instead of reverting it.
 function mockApi({ status = 0, withEntries = true, generated = true } = {}) {
+  let currentStatus = status;
   const ungeneratedEntries = entries.map((entry) => ({ ...entry, startNumber: null }));
-  const body = () => ({
-    classInfo: { ...classInfo, status },
-    entries: withEntries ? (generated ? entries : ungeneratedEntries) : [],
-  });
   vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
     const method = options.method ?? "GET";
+    const body = () => ({
+      classInfo: { ...classInfo, status: currentStatus },
+      entries: withEntries ? (generated ? entries : ungeneratedEntries) : [],
+    });
     if (path === "/api/classes/class-1/start-list" && method === "GET") return body();
     if (path === "/api/classes/class-1/start-list/generate" && method === "POST") return body();
     if (path === "/api/classes/class-1/start-list/publish" && method === "POST") {
-      return { ...body(), classInfo: { ...classInfo, status: 1 } };
+      currentStatus = 1;
+      return body();
     }
     throw new Error(`Unexpected request: ${method} ${path}`);
   });
@@ -124,6 +129,35 @@ describe("StartList", () => {
 
     expect(await screen.findByRole("button", { name: "Publicera startlista" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeEnabled();
+  });
+
+  it("disables both buttons while a publish request is in flight", async () => {
+    let resolvePublish: (value: unknown) => void = () => {};
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      const method = options.method ?? "GET";
+      if (path === "/api/classes/class-1/start-list" && method === "GET") {
+        return { classInfo, entries };
+      }
+      if (path === "/api/classes/class-1/start-list/publish" && method === "POST") {
+        return new Promise((resolve) => {
+          resolvePublish = resolve;
+        });
+      }
+      throw new Error(`Unexpected request: ${method} ${path}`);
+    });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
+
+    resolvePublish({ classInfo: { ...classInfo, status: 1 }, entries });
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: /skriv ut startlista/i })).toBeInTheDocument(),
+    );
   });
 
   it("disables generate and publish once the class is no longer a draft, and shows the print link", async () => {
