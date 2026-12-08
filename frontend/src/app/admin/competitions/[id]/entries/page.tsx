@@ -23,6 +23,11 @@ type EntryDto = {
   startNumber: number | null;
 };
 
+type ImportResultDto = {
+  importedCount: number;
+  skippedRows: { row: number; reason: string }[];
+};
+
 // ClassStatus.Draft = 0, ClassStatus.StartListPublished = 1 — entries can only be deleted before the class starts
 const DELETABLE_CLASS_STATUSES = [0, 1];
 
@@ -31,6 +36,9 @@ export default function EntriesPage() {
   const { data: entries, error, isLoading, mutate } = useSWR<EntryDto[]>(`/api/competitions/${id}/entries`, apiFetch);
   const { data: classes, error: classesError } = useSWR<ClassOptionDto[]>(`/api/competitions/${id}/classes`, apiFetch);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<ImportResultDto | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   async function handleAdd(values: AddEntryValues) {
     await apiFetch(`/api/competitions/${id}/entries`, {
@@ -38,6 +46,30 @@ export default function EntriesPage() {
       body: JSON.stringify(values),
     });
     await mutate();
+  }
+
+  async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setImportError(null);
+    setImportResult(null);
+    setImporting(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const result = await apiFetch<ImportResultDto>(`/api/competitions/${id}/import`, {
+        method: "POST",
+        body: formData,
+      });
+      setImportResult(result);
+      await mutate();
+    } catch {
+      setImportError("Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil.");
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function handleDelete(entry: EntryDto) {
@@ -68,20 +100,51 @@ export default function EntriesPage() {
 
       <h1 className="font-heading text-3xl font-extrabold text-navy mt-2 mb-6">Anmälningar</h1>
 
-      <div className="mb-6">
+      <div className="mb-6 flex flex-wrap items-center gap-4">
         <button
           onClick={() => setShowAddForm((v) => !v)}
           className="rounded bg-purple px-4 py-2 font-medium text-white"
         >
           {showAddForm ? "Stäng formuläret" : "+ Lägg till anmälan"}
         </button>
-        {showAddForm && (
-          <div className="mt-4">
-            {classesError && <p className="text-red-600">Kunde inte ladda klasserna.</p>}
-            {classes && <AddEntryForm classes={classes} onSubmit={handleAdd} />}
-          </div>
-        )}
+
+        <label className="cursor-pointer rounded border border-purple px-4 py-2 font-medium text-purple hover:bg-purple/5">
+          {importing ? "Importerar…" : "Importera från Excel"}
+          <input
+            type="file"
+            accept=".xlsx"
+            className="hidden"
+            disabled={importing}
+            onChange={handleImport}
+          />
+        </label>
       </div>
+
+      {showAddForm && (
+        <div className="mb-6">
+          {classesError && <p className="text-red-600">Kunde inte ladda klasserna.</p>}
+          {classes && <AddEntryForm classes={classes} onSubmit={handleAdd} />}
+        </div>
+      )}
+
+      {importError && <p className="mb-6 text-sm text-red-600">{importError}</p>}
+      {importResult && (
+        <div className="mb-6 text-sm">
+          <p>{importResult.importedCount} anmälningar importerades.</p>
+          {importResult.skippedRows.length > 0 && (
+            <div className="mt-1 text-gray-600">
+              <p>{importResult.skippedRows.length} rader kunde inte importeras:</p>
+              <ul className="list-disc pl-5">
+                {importResult.skippedRows.map((r) => (
+                  <li key={r.row}>
+                    Rad {r.row}: {r.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
 
       <h2 className="font-heading text-2xl font-bold text-navy mt-10 mb-4">Anmälda</h2>
       {entries?.length === 0 && <p>Inga anmälningar än.</p>}

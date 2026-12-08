@@ -204,6 +204,55 @@ describe("EntriesPage", () => {
     );
   });
 
+  it("imports entries from a spreadsheet and shows the result", async () => {
+    mockApi();
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      const method = options.method ?? "GET";
+      if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
+      if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
+      if (path === "/api/competitions/comp-1/import" && method === "POST") {
+        return { importedCount: 2, skippedRows: [{ row: 5, reason: "Missing dog name." }] };
+      }
+      throw new Error(`Unexpected request: ${method} ${path}`);
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const file = new File(["dummy"], "entries.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    await user.upload(input, file);
+
+    expect(await screen.findByText("2 anmälningar importerades.")).toBeInTheDocument();
+    expect(screen.getByText(/Rad 5: Missing dog name\./)).toBeInTheDocument();
+
+    const [path, options] = vi.mocked(apiFetch).mock.calls.find(([p]) => p === "/api/competitions/comp-1/import")!;
+    expect(path).toBe("/api/competitions/comp-1/import");
+    expect((options as RequestInit).method).toBe("POST");
+    expect((options as RequestInit).body).toBeInstanceOf(FormData);
+  });
+
+  it("shows an error message when the import fails", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      const method = options.method ?? "GET";
+      if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
+      if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
+      if (path === "/api/competitions/comp-1/import" && method === "POST") throw new ApiError(400, "Only .xlsx files are supported.");
+      throw new Error(`Unexpected request: ${method} ${path}`);
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const file = new File(["dummy"], "entries.xlsx", { type: "text/plain" });
+    const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    await user.upload(input, file);
+
+    expect(
+      await screen.findByText("Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil."),
+    ).toBeInTheDocument();
+  });
+
   it("shows a generic message when deletion fails for another reason", async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
       const method = options.method ?? "GET";
