@@ -1,0 +1,50 @@
+using AgiPuls.Api.Data;
+using AgiPuls.Api.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace AgiPuls.Api.Controllers
+{
+    [Route("api")]
+    public class ClassLifecycleController(AgiPulsDbContext db) : SecretaryControllerBase(db)
+    {
+        public record StartClassRequest(int CourseLength, decimal ReferenceTime);
+
+        [HttpPost("classes/{classId}/start")]
+        public async Task<ActionResult<ClassesController.ClassDto>> Start(Guid classId, StartClassRequest request)
+        {
+            var classEntity = await GetOwnedClassAsync(classId);
+            if (classEntity is null)
+            {
+                return NotFound();
+            }
+
+            if (classEntity.Status != ClassStatus.StartListPublished)
+            {
+                return Conflict("The class can only be started once its start list has been published.");
+            }
+
+            if (request.CourseLength <= 0 || request.ReferenceTime <= 0)
+            {
+                return BadRequest("CourseLength and ReferenceTime must be positive.");
+            }
+
+            classEntity.CourseLength = request.CourseLength;
+            classEntity.ReferenceTime = request.ReferenceTime;
+            classEntity.Status = ClassStatus.Started;
+
+            var entryIds = await Db.Entries.Where(e => e.ClassId == classId).Select(e => e.Id).ToListAsync();
+            Db.Results.AddRange(entryIds.Select(id => new Result { EntryId = id, AttendanceStatus = AttendanceStatus.Present }));
+
+            await Db.SaveChangesAsync();
+
+            return ClassesController.ClassDto.FromModel(classEntity);
+        }
+
+        private async Task<Class?> GetOwnedClassAsync(Guid classId)
+        {
+            var classEntity = await Db.Classes.SingleOrDefaultAsync(c => c.Id == classId);
+            return classEntity is not null && await OwnsCompetition(classEntity.CompetitionId) ? classEntity : null;
+        }
+    }
+}
