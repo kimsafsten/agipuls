@@ -8,10 +8,22 @@ namespace AgiPuls.Api.Controllers
     [Route("api")]
     public class StartListController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
+        public record ClassInfoDto(
+            ClassType Type,
+            ClassLevel Level,
+            string CustomLevelName,
+            SizeCategory SizeCategory,
+            string JudgeName,
+            ClassStatus Status,
+            Guid CompetitionId,
+            string CompetitionName);
+
         public record StartListEntryDto(Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName);
 
+        public record StartListDto(ClassInfoDto ClassInfo, IReadOnlyList<StartListEntryDto> Entries);
+
         [HttpGet("classes/{classId}/start-list")]
-        public async Task<ActionResult<IEnumerable<StartListEntryDto>>> Get(Guid classId)
+        public async Task<ActionResult<StartListDto>> Get(Guid classId)
         {
             var classEntity = await GetOwnedClassAsync(classId);
             if (classEntity is null)
@@ -19,11 +31,11 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
-            return await LoadOrdered(classId);
+            return await BuildStartListDto(classEntity);
         }
 
         [HttpPost("classes/{classId}/start-list/generate")]
-        public async Task<ActionResult<IEnumerable<StartListEntryDto>>> Generate(Guid classId)
+        public async Task<ActionResult<StartListDto>> Generate(Guid classId)
         {
             var classEntity = await GetOwnedClassAsync(classId);
             if (classEntity is null)
@@ -50,7 +62,27 @@ namespace AgiPuls.Api.Controllers
 
             await Db.SaveChangesAsync();
 
-            return ToOrderedDtos(entries);
+            return await BuildStartListDto(classEntity, entries);
+        }
+
+        [HttpPost("classes/{classId}/start-list/publish")]
+        public async Task<ActionResult<StartListDto>> Publish(Guid classId)
+        {
+            var classEntity = await GetOwnedClassAsync(classId);
+            if (classEntity is null)
+            {
+                return NotFound();
+            }
+
+            if (classEntity.Status != ClassStatus.Draft)
+            {
+                return Conflict("The start list can only be published while the class is still a draft.");
+            }
+
+            classEntity.Status = ClassStatus.StartListPublished;
+            await Db.SaveChangesAsync();
+
+            return await BuildStartListDto(classEntity);
         }
 
         private async Task<Class?> GetOwnedClassAsync(Guid classId)
@@ -59,11 +91,24 @@ namespace AgiPuls.Api.Controllers
             return classEntity is not null && await OwnsCompetition(classEntity.CompetitionId) ? classEntity : null;
         }
 
-        private async Task<List<StartListEntryDto>> LoadOrdered(Guid classId) =>
-            ToOrderedDtos(await Db.Entries
-                .Where(e => e.ClassId == classId)
+        private async Task<StartListDto> BuildStartListDto(Class classEntity, List<Entry>? loadedEntries = null)
+        {
+            var competitionName = await Db.Competitions
+                .Where(c => c.Id == classEntity.CompetitionId)
+                .Select(c => c.Name)
+                .SingleAsync();
+
+            var entries = loadedEntries ?? await Db.Entries
+                .Where(e => e.ClassId == classEntity.Id)
                 .Include(e => e.Dog).ThenInclude(d => d!.Handler)
-                .ToListAsync());
+                .ToListAsync();
+
+            var classInfo = new ClassInfoDto(
+                classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
+                classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, competitionName);
+
+            return new StartListDto(classInfo, ToOrderedDtos(entries));
+        }
 
         private static List<StartListEntryDto> ToOrderedDtos(IEnumerable<Entry> entries) =>
             entries

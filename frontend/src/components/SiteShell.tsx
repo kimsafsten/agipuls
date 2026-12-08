@@ -7,7 +7,7 @@ export default function SiteShell({
 }) {
   return (
     <>
-      <header className="bg-navy px-6 py-4">
+      <header className="print:hidden bg-navy px-6 py-4">
         <span className="font-heading text-xl font-extrabold text-white">
           {title}
         </span>

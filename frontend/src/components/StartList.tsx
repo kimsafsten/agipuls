@@ -1,7 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import useSWR from "swr";
 import { apiFetch } from "@/lib/api";
+
+type ClassInfoDto = {
+  type: number;
+  level: number;
+  customLevelName: string;
+  sizeCategory: number;
+  judgeName: string;
+  status: number;
+  competitionName: string;
+};
 
 type StartListEntryDto = {
   entryId: string;
@@ -11,41 +22,69 @@ type StartListEntryDto = {
   handlerName: string;
 };
 
-// ClassStatus.Draft = 0 — the start list can only be (re)generated before it's published
+type StartListDto = {
+  classInfo: ClassInfoDto;
+  entries: StartListEntryDto[];
+};
+
+// ClassStatus.Draft = 0 — the start list can only be (re)generated or published before it's published
 const DRAFT_STATUS = 0;
 
-export default function StartList({ classId, classStatus }: { classId: string; classStatus: number }) {
-  const { data, error, isLoading, mutate } = useSWR<StartListEntryDto[]>(
+export default function StartList({ classId }: { classId: string }) {
+  const { data, error, isLoading, mutate } = useSWR<StartListDto>(
     `/api/classes/${classId}/start-list`,
     apiFetch,
   );
-  const canGenerate = classStatus === DRAFT_STATUS;
+  const canEdit = data?.classInfo.status === DRAFT_STATUS;
+  const isPublished = data !== undefined && !canEdit;
 
   async function handleGenerate() {
-    const generated = await apiFetch<StartListEntryDto[]>(`/api/classes/${classId}/start-list/generate`, {
+    const generated = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/generate`, {
       method: "POST",
     });
     await mutate(generated);
   }
 
+  async function handlePublish() {
+    const published = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/publish`, {
+      method: "POST",
+    });
+    await mutate(published);
+  }
+
   return (
     <div className="mt-2 rounded border p-3">
-      <button
-        onClick={handleGenerate}
-        disabled={!canGenerate}
-        title={canGenerate ? undefined : "Startlistan är redan publicerad"}
-        className="rounded bg-purple px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        Lotta startordning
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          onClick={handleGenerate}
+          disabled={!canEdit}
+          title={canEdit ? undefined : "Startlistan är redan publicerad"}
+          className="rounded bg-purple px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Lotta startordning
+        </button>
+        <button
+          onClick={handlePublish}
+          disabled={!canEdit}
+          title={canEdit ? undefined : "Startlistan är redan publicerad"}
+          className="rounded bg-navy px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Publicera startlista
+        </button>
+        {isPublished && (
+          <Link href={`/admin/classes/${classId}/print-start-list`} className="text-sm text-purple hover:underline">
+            Skriv ut startlista →
+          </Link>
+        )}
+      </div>
 
       {isLoading && <p className="mt-2 text-sm">Laddar…</p>}
       {error && <p className="mt-2 text-sm text-red-600">Kunde inte ladda startlistan.</p>}
-      {data?.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
+      {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
 
-      {data && data.length > 0 && (
+      {data && data.entries.length > 0 && (
         <ol className="mt-2 divide-y text-sm">
-          {data.map((entry) => (
+          {data.entries.map((entry) => (
             <li key={entry.entryId} className="flex gap-2 py-1">
               <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
               <span>

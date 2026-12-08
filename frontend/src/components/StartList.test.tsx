@@ -5,10 +5,10 @@ import { SWRConfig } from "swr";
 import StartList from "./StartList";
 import { apiFetch } from "@/lib/api";
 
-function renderStartList(classStatus = 0) {
+function renderStartList() {
   return render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <StartList classId="class-1" classStatus={classStatus} />
+      <StartList classId="class-1" />
     </SWRConfig>,
   );
 }
@@ -18,16 +18,36 @@ vi.mock("@/lib/api", async () => {
   return { ...actual, apiFetch: vi.fn() };
 });
 
+const classInfo = {
+  type: 0,
+  level: 0,
+  customLevelName: "",
+  sizeCategory: 0,
+  judgeName: "Kim",
+  status: 0,
+  competitionId: "comp-1",
+  competitionName: "Club Championship",
+};
+
 const entries = [
   { entryId: "e1", startNumber: 1, dogName: "Buster", dogBreed: "", handlerName: "Erik Eriksson" },
   { entryId: "e2", startNumber: 2, dogName: "Rex", dogBreed: "Border Collie", handlerName: "Anna Andersson" },
 ];
 
-function mockApi() {
+// Tracks `status` as mutable state (like the real backend would) so that SWR's
+// background revalidation after mutate() sees the same value the mutation just set,
+// instead of reverting it.
+function mockApi({ status = 0, withEntries = true } = {}) {
+  let currentStatus = status;
   vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
     const method = options.method ?? "GET";
-    if (path === "/api/classes/class-1/start-list" && method === "GET") return entries;
-    if (path === "/api/classes/class-1/start-list/generate" && method === "POST") return entries;
+    const body = () => ({ classInfo: { ...classInfo, status: currentStatus }, entries: withEntries ? entries : [] });
+    if (path === "/api/classes/class-1/start-list" && method === "GET") return body();
+    if (path === "/api/classes/class-1/start-list/generate" && method === "POST") return body();
+    if (path === "/api/classes/class-1/start-list/publish" && method === "POST") {
+      currentStatus = 1;
+      return body();
+    }
     throw new Error(`Unexpected request: ${method} ${path}`);
   });
 }
@@ -54,7 +74,7 @@ describe("StartList", () => {
   });
 
   it("shows a message when the class has no entries", async () => {
-    vi.mocked(apiFetch).mockResolvedValue([]);
+    mockApi({ withEntries: false });
 
     renderStartList();
 
@@ -84,11 +104,39 @@ describe("StartList", () => {
     );
   });
 
-  it("disables the generate button once the class is no longer a draft", async () => {
+  it("publishes the start list and refreshes it", async () => {
     mockApi();
+    const user = userEvent.setup();
+    renderStartList();
 
-    renderStartList(1);
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/publish", { method: "POST" }),
+    );
+    expect(await screen.findByRole("link", { name: /skriv ut startlista/i })).toBeInTheDocument();
+  });
+
+  it("disables generate and publish once the class is no longer a draft, and shows the print link", async () => {
+    mockApi({ status: 1 });
+
+    renderStartList();
 
     expect(await screen.findByRole("button", { name: "Lotta startordning" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: /skriv ut startlista/i })).toHaveAttribute(
+      "href",
+      "/admin/classes/class-1/print-start-list",
+    );
+  });
+
+  it("hides the print link while the class is still a draft", async () => {
+    mockApi({ status: 0 });
+
+    renderStartList();
+
+    await screen.findByText(/buster/i);
+    expect(screen.queryByRole("link", { name: /skriv ut startlista/i })).not.toBeInTheDocument();
   });
 });

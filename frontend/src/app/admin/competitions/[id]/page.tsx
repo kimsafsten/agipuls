@@ -19,7 +19,6 @@ type ClassDto = {
   sizeCategory: number;
   ruleSetId: string;
   judgeName: string;
-  status: number;
 };
 
 export default function EditCompetitionPage() {
@@ -143,7 +142,7 @@ export default function EditCompetitionPage() {
                       >
                         {sizeLabel} · Startlista {isOpen ? "▲" : "▼"}
                       </button>
-                      {isOpen && <StartList classId={c.id} classStatus={c.status} />}
+                      {isOpen && <StartList classId={c.id} />}
                     </div>
                   );
                 })}

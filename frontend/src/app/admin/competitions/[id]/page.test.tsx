@@ -59,9 +59,7 @@ vi.mock("@/components/ClassGroupEditForm", () => ({
 
 vi.mock("@/components/StartList", () => ({
   __esModule: true,
-  default: ({ classId, classStatus }: { classId: string; classStatus: number }) => (
-    <div>stub-start-list {classId} {classStatus}</div>
-  ),
+  default: ({ classId }: { classId: string }) => <div>stub-start-list {classId}</div>,
 }));
 
 const competition = {
@@ -73,7 +71,7 @@ const competition = {
 };
 
 const classes = [
-  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0 },
+  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim" },
 ];
 
 const ruleSets = [{ id: "rs-1", name: "Standard 2024" }];
@@ -199,7 +197,7 @@ describe("EditCompetitionPage", () => {
     const toggle = await screen.findByRole("button", { name: /xs · startlista/i });
     await user.click(toggle);
 
-    expect(screen.getByText(/stub-start-list c1 0/)).toBeInTheDocument();
+    expect(screen.getByText(/stub-start-list c1/)).toBeInTheDocument();
 
     await user.click(toggle);
 
