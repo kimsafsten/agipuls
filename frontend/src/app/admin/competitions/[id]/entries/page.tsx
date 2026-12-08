@@ -31,6 +31,36 @@ type ImportResultDto = {
 // ClassStatus.Draft = 0, ClassStatus.StartListPublished = 1 — entries can only be deleted before the class starts
 const DELETABLE_CLASS_STATUSES = [0, 1];
 
+// Translates the known English reason strings the import endpoint returns (EntriesController.Import)
+// into Swedish; falls back to the raw text for a reason it doesn't recognize.
+function translateSkipReason(reason: string): string {
+  if (reason === "Missing dog name.") {
+    return "Hundens namn saknas.";
+  }
+
+  const unknownSize = /^Unknown size: '(.*)'$/.exec(reason);
+  if (unknownSize) {
+    return `Okänd storlek: "${unknownSize[1]}"`;
+  }
+
+  const unparseableDate = /^Unparseable date of birth: '(.*)'$/.exec(reason);
+  if (unparseableDate) {
+    return `Kunde inte tolka födelsedatum: "${unparseableDate[1]}"`;
+  }
+
+  const unknownClass = /^Unknown class: '(.*)'$/.exec(reason);
+  if (unknownClass) {
+    return `Okänd klass: "${unknownClass[1]}"`;
+  }
+
+  const duplicate = /^Duplicate: dog '(.*)' already entered in '(.*)'$/.exec(reason);
+  if (duplicate) {
+    return `Dubblett: hunden "${duplicate[1]}" är redan anmäld i "${duplicate[2]}"`;
+  }
+
+  return reason;
+}
+
 export default function EntriesPage() {
   const { id } = useParams<{ id: string }>();
   const { data: entries, error, isLoading, mutate } = useSWR<EntryDto[]>(`/api/competitions/${id}/entries`, apiFetch);
@@ -137,7 +167,7 @@ export default function EntriesPage() {
               <ul className="list-disc pl-5">
                 {importResult.skippedRows.map((r) => (
                   <li key={r.row}>
-                    Rad {r.row}: {r.reason}
+                    Rad {r.row}: {translateSkipReason(r.reason)}
                   </li>
                 ))}
               </ul>

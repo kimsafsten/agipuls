@@ -225,12 +225,35 @@ describe("EntriesPage", () => {
     await user.upload(input, file);
 
     expect(await screen.findByText("2 anmälningar importerades.")).toBeInTheDocument();
-    expect(screen.getByText(/Rad 5: Missing dog name\./)).toBeInTheDocument();
+    expect(screen.getByText("Rad 5: Hundens namn saknas.")).toBeInTheDocument();
 
     const [path, options] = vi.mocked(apiFetch).mock.calls.find(([p]) => p === "/api/competitions/comp-1/import")!;
     expect(path).toBe("/api/competitions/comp-1/import");
     expect((options as RequestInit).method).toBe("POST");
     expect((options as RequestInit).body).toBeInstanceOf(FormData);
+  });
+
+  it("translates skip reasons with embedded values into Swedish", async () => {
+    mockApi();
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      const method = options.method ?? "GET";
+      if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
+      if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
+      if (path === "/api/competitions/comp-1/import" && method === "POST") {
+        return { importedCount: 0, skippedRows: [{ row: 3, reason: "Unknown class: 'Hoppklass C'" }] };
+      }
+      throw new Error(`Unexpected request: ${method} ${path}`);
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const file = new File(["dummy"], "entries.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    await user.upload(input, file);
+
+    expect(await screen.findByText('Rad 3: Okänd klass: "Hoppklass C"')).toBeInTheDocument();
   });
 
   it("shows an error message when the import fails", async () => {
