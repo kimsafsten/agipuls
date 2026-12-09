@@ -397,6 +397,34 @@ describe("ResultEntry", () => {
       expect(event.defaultPrevented).toBe(false);
     });
 
+    it("does not flag a typed time that equals the saved one", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.5 } }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      // Buster is already scored, so the first unscored dog (Rex) is selected by default.
+      await user.click(await screen.findByRole("button", { name: /buster/i }));
+      const input = screen.getByLabelText("Tid (sekunder)");
+      await user.clear(input);
+      await user.type(input, "32,5");
+
+      expect(screen.getByRole("button", { name: /buster/i })).not.toHaveTextContent("Tid ej sparad");
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("flags a cleared field when a time was saved", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.5 } }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: /buster/i }));
+      await user.clear(screen.getByLabelText("Tid (sekunder)"));
+
+      expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("Tid ej sparad");
+    });
+
     it("stops warning once the time has been saved", async () => {
       mockApi(makeData(), { ...baseResult, timeSeconds: 31.5, rowVersion: "v2" });
       const user = userEvent.setup();

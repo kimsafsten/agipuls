@@ -5,15 +5,40 @@ using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace AgiPuls.Api.Tests;
 
 public class ResultsControllerTests
 {
-    private static AgiPulsDbContext CreateDb() =>
+    private static AgiPulsDbContext CreateDb() => CreateDb(Guid.NewGuid().ToString());
+
+    // Contexts created with the same name share one in-memory database, which lets a test
+    // play the part of a second device.
+    private static AgiPulsDbContext CreateDb(string name, params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<AgiPulsDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInMemoryDatabase(name)
+            .AddInterceptors(interceptors)
             .Options);
+
+    // Runs an action just before the first SaveChanges of the context it is attached to, i.e.
+    // after the controller has loaded its data but before it writes.
+    private sealed class BeforeFirstSaveInterceptor(Func<Task> action) : SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done)
+            {
+                _done = true;
+                await action();
+            }
+
+            return result;
+        }
+    }
 
     private static ResultsController CreateController(AgiPulsDbContext db, Guid organizerId)
     {
@@ -296,6 +321,72 @@ public class ResultsControllerTests
 
         Assert.IsType<ConflictObjectResult>(result.Result);
         Assert.False((await db.Results.SingleAsync()).IsDisqualified);
+    }
+
+    [Fact]
+    public async Task Counters_WhenAnotherRequestSavesFirst_RetryAndBothTapsCount()
+    {
+        var name = Guid.NewGuid().ToString();
+        using var seedDb = CreateDb(name);
+        var seeded = await SeedAsync(seedDb);
+
+        // A second device taps "+" after our request has loaded the result but before it saves.
+        using var otherDb = CreateDb(name);
+        var otherDevice = new BeforeFirstSaveInterceptor(async () =>
+            await CreateController(otherDb, seeded.OrganizerId)
+                .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1)));
+
+        using var db = CreateDb(name, otherDevice);
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.Equal(2, result.Value!.Refusals);
+        Assert.Equal(2, (await seedDb.Results.AsNoTracking().SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task Actions_WhenClassIsFinishedBetweenLoadAndSave_ReturnConflictAndSaveNothing()
+    {
+        var name = Guid.NewGuid().ToString();
+        using var seedDb = CreateDb(name);
+        var seeded = await SeedAsync(seedDb);
+
+        using var otherDb = CreateDb(name);
+        var finishClass = new BeforeFirstSaveInterceptor(async () =>
+        {
+            (await otherDb.Classes.SingleAsync()).Status = ClassStatus.Finished;
+            await otherDb.SaveChangesAsync();
+        });
+
+        using var db = CreateDb(name, finishClass);
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(0, (await seedDb.Results.AsNoTracking().SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task Setters_WhenClassIsFinishedBetweenLoadAndSave_ReturnConflictAndSaveNothing()
+    {
+        var name = Guid.NewGuid().ToString();
+        using var seedDb = CreateDb(name);
+        var seeded = await SeedAsync(seedDb);
+        var rowVersion = await RowVersionAsync(seedDb, seeded.EntryId);
+
+        using var otherDb = CreateDb(name);
+        var finishClass = new BeforeFirstSaveInterceptor(async () =>
+        {
+            (await otherDb.Classes.SingleAsync()).Status = ClassStatus.Finished;
+            await otherDb.SaveChangesAsync();
+        });
+
+        using var db = CreateDb(name, finishClass);
+        var result = await CreateController(db, seeded.OrganizerId)
+            .SetDisqualified(seeded.EntryId, new ResultsController.SetDisqualifiedRequest(true, rowVersion));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.False((await seedDb.Results.AsNoTracking().SingleAsync()).IsDisqualified);
     }
 
     [Fact]

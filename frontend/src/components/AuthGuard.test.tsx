@@ -8,10 +8,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
 }));
 
-vi.mock("@/lib/auth", () => ({
-  getToken: vi.fn(),
-  getRole: vi.fn(),
-}));
+vi.mock("@/lib/auth", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth");
+  return { ...actual, getToken: vi.fn(), getRole: vi.fn() };
+});
 
 describe("AuthGuard", () => {
   afterEach(() => {
@@ -62,7 +62,7 @@ describe("AuthGuard", () => {
     expect(screen.getByText("Secret")).toBeInTheDocument();
   });
 
-  it("redirects a Secretary away from an Admin-only guard", () => {
+  it("redirects a Secretary away from an Admin-only guard to the secretary area", () => {
     vi.mocked(getToken).mockReturnValue("abc123");
     vi.mocked(getRole).mockReturnValue("Secretary");
 
@@ -72,11 +72,11 @@ describe("AuthGuard", () => {
       </AuthGuard>,
     );
 
-    expect(replace).toHaveBeenCalledWith("/login");
+    expect(replace).toHaveBeenCalledWith("/secretary");
     expect(screen.queryByText("Secret")).not.toBeInTheDocument();
   });
 
-  it("redirects an Admin away from a Secretary-only guard", () => {
+  it("redirects an Admin away from a Secretary-only guard to the admin area", () => {
     vi.mocked(getToken).mockReturnValue("abc123");
     vi.mocked(getRole).mockReturnValue("Admin");
 
@@ -86,7 +86,7 @@ describe("AuthGuard", () => {
       </AuthGuard>,
     );
 
-    expect(replace).toHaveBeenCalledWith("/login");
+    expect(replace).toHaveBeenCalledWith("/admin");
     expect(screen.queryByText("Secret")).not.toBeInTheDocument();
   });
 

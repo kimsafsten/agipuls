@@ -5,7 +5,7 @@ import useSWR from "swr";
 import ResultControls, { type ResultAction } from "@/components/ResultControls";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
-import { formatSeconds } from "@/lib/parseDecimal";
+import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ClassResultsDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
 
 const NOT_ARRIVED = 1;
@@ -15,9 +15,13 @@ function savedTimeText(entry: ResultEntryDto): string {
   return seconds === null || seconds === undefined ? "" : formatSeconds(seconds);
 }
 
+// Compared by value, so typing "32,5" over a saved 32.50 is not reported as an unsaved change.
 function hasUnsavedTime(entry: ResultEntryDto, drafts: Record<string, string>): boolean {
-  const draft = drafts[entry.entryId];
-  return draft !== undefined && draft.trim() !== savedTimeText(entry);
+  const draft = drafts[entry.entryId]?.trim();
+  if (draft === undefined) return false;
+  const saved = entry.result?.timeSeconds ?? null;
+  if (draft === "") return saved !== null;
+  return parseDecimal(draft) !== saved;
 }
 
 function isUnscored(entry: ResultEntryDto): boolean {

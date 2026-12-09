@@ -9,6 +9,8 @@ namespace AgiPuls.Api.Controllers
     public class ResultsController(AgiPulsDbContext db) : SecretaryControllerBase(db)
     {
         private const decimal MaxTimeSeconds = 9999.99m; // Result.TimeSeconds is decimal(6,2)
+        private const int MaxDeltaAttempts = 5;
+        private const string ChangedByOthersMessage = "The result was changed by someone else. Reload and try again.";
 
         public record ResultClassInfoDto(
             ClassType Type,
@@ -142,8 +144,10 @@ namespace AgiPuls.Api.Controllers
             return await SaveAsync(result);
         }
 
-        // Counters are relative (+1/-1) and need no RowVersion: two devices both tapping "+"
-        // should both count, and each request re-reads the current value from the database.
+        // Counters are relative (+1/-1) and need no RowVersion from the client. Each attempt
+        // re-reads the current value, and if another request saved in between (Result.RowVersion
+        // is a concurrency token, so our UPDATE would affect 0 rows) the delta is re-applied to
+        // the fresh value. That way two devices tapping "+" at the same moment both count.
         private async Task<ActionResult<ResultDto>> ApplyDeltaAsync(
             Guid entryId, DeltaRequest request, Func<Result, int> get, Action<Result, int> set)
         {
@@ -152,20 +156,31 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("Delta must be 1 or -1.");
             }
 
-            var (result, error) = await LoadEditableResultAsync(entryId);
-            if (error is not null)
+            for (var attempt = 1; attempt <= MaxDeltaAttempts; attempt++)
             {
-                return error;
+                var (result, error) = await LoadEditableResultAsync(entryId);
+                if (error is not null)
+                {
+                    return error;
+                }
+
+                var updated = get(result!) + request.Delta;
+                if (updated < 0)
+                {
+                    return Conflict("The count cannot go below zero.");
+                }
+
+                set(result!, updated);
+                if (await TrySaveAsync())
+                {
+                    return ResultDto.FromModel(result!);
+                }
+
+                // Drop the stale tracked entities so the next attempt reads the current rows.
+                Db.ChangeTracker.Clear();
             }
 
-            var updated = get(result!) + request.Delta;
-            if (updated < 0)
-            {
-                return Conflict("The count cannot go below zero.");
-            }
-
-            set(result!, updated);
-            return await SaveAsync(result!);
+            return Conflict(ChangedByOthersMessage);
         }
 
         // Returns the tracked Result, or the error to send back: 404 if the entry isn't in one
@@ -174,8 +189,14 @@ namespace AgiPuls.Api.Controllers
         private async Task<(Result? Result, ActionResult? Error)> LoadEditableResultAsync(
             Guid entryId, string? expectedRowVersion = null)
         {
-            var entry = await Db.Entries.SingleOrDefaultAsync(e => e.Id == entryId);
-            var classEntity = entry is null ? null : await GetOwnedClassAsync(entry.ClassId);
+            var organizerId = GetOrganizerId();
+            var classEntity = await (
+                from e in Db.Entries
+                where e.Id == entryId
+                join c in Db.Classes on e.ClassId equals c.Id
+                join comp in Db.Competitions on c.CompetitionId equals comp.Id
+                where comp.OrganizerId == organizerId
+                select c).SingleOrDefaultAsync();
             if (classEntity is null)
             {
                 return (null, NotFound());
@@ -185,6 +206,11 @@ namespace AgiPuls.Api.Controllers
             {
                 return (null, Conflict("Results can only be edited while the class is started."));
             }
+
+            // Class.Status is a concurrency token. Marking it modified (to the same value) makes
+            // the save also check it, so a result can't slip in after the class has been finished
+            // between this check and the save.
+            Db.Entry(classEntity).Property(c => c.Status).IsModified = true;
 
             var result = await Db.Results.SingleOrDefaultAsync(r => r.EntryId == entryId);
             if (result is null)
@@ -206,27 +232,29 @@ namespace AgiPuls.Api.Controllers
 
                 if (!expected.AsSpan().SequenceEqual(result.RowVersion))
                 {
-                    return (null, Conflict("The result was changed by someone else. Reload and try again."));
+                    return (null, Conflict(ChangedByOthersMessage));
                 }
             }
 
             return (result, null);
         }
 
-        private async Task<ActionResult<ResultDto>> SaveAsync(Result result)
+        private async Task<ActionResult<ResultDto>> SaveAsync(Result result) =>
+            await TrySaveAsync() ? ResultDto.FromModel(result) : Conflict(ChangedByOthersMessage);
+
+        // False if a concurrent request changed this Result (its RowVersion) or moved the class
+        // on from Started (its Status) between our load and this save.
+        private async Task<bool> TrySaveAsync()
         {
             try
             {
                 await Db.SaveChangesAsync();
+                return true;
             }
             catch (DbUpdateConcurrencyException)
             {
-                // A concurrent request changed this Result (or finished the class) between our
-                // load and this save.
-                return Conflict("The result was changed by someone else. Reload and try again.");
+                return false;
             }
-
-            return ResultDto.FromModel(result);
         }
     }
 }
