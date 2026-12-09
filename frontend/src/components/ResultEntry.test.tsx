@@ -1,0 +1,457 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SWRConfig } from "swr";
+import ResultEntry from "./ResultEntry";
+import { ApiError, apiFetch } from "@/lib/api";
+import type { ClassResultsDto, ResultDto } from "@/lib/secretary";
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return { ...actual, apiFetch: vi.fn() };
+});
+
+const RESULTS_PATH = "/api/classes/class-1/results";
+
+const baseResult: ResultDto = {
+  refusals: 0,
+  courseFaults: 0,
+  timeSeconds: null,
+  isDisqualified: false,
+  attendanceStatus: 0,
+  rowVersion: "v1",
+};
+
+function makeData(
+  options: { status?: number; refusalCounts?: boolean; first?: Partial<ResultDto>; second?: Partial<ResultDto> } = {},
+): ClassResultsDto {
+  return {
+    classInfo: {
+      type: 0,
+      level: 0,
+      customLevelName: "",
+      sizeCategory: 2,
+      judgeName: "",
+      status: options.status ?? 2,
+      courseLength: 120,
+      referenceTime: 35.5,
+      competitionId: "comp-1",
+      competitionName: "Club Championship",
+      refusalCounts: options.refusalCounts ?? true,
+      maxRefusalsBeforeDQ: 3,
+    },
+    entries: [
+      {
+        entryId: "e1",
+        startNumber: 1,
+        dogName: "Buster",
+        dogBreed: "",
+        handlerName: "Erik Eriksson",
+        result: { ...baseResult, ...options.first },
+      },
+      {
+        entryId: "e2",
+        startNumber: 2,
+        dogName: "Rex",
+        dogBreed: "Border Collie",
+        handlerName: "Anna Andersson",
+        result: { ...baseResult, ...options.second },
+      },
+    ],
+  };
+}
+
+// Serves the results GET, and answers every action with `actionResponse` (or rejects with it).
+function mockApi(data: ClassResultsDto, actionResponse: ResultDto | Error | Promise<never> = baseResult) {
+  vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+    if (path === RESULTS_PATH) return data;
+    if (actionResponse instanceof Error) throw actionResponse;
+    return actionResponse;
+  });
+}
+
+function getCalls() {
+  return vi.mocked(apiFetch).mock.calls.filter(([path]) => path === RESULTS_PATH);
+}
+
+function actionCalls() {
+  return vi.mocked(apiFetch).mock.calls.filter(([path]) => path !== RESULTS_PATH);
+}
+
+// Each test gets its own SWR cache so state from one test can't leak into the next.
+function renderResultEntry() {
+  return render(
+    <SWRConfig value={{ provider: () => new Map() }}>
+      <ResultEntry classId="class-1" />
+    </SWRConfig>,
+  );
+}
+
+function counterValue(name: string) {
+  return within(screen.getByRole("group", { name })).getByRole("status");
+}
+
+describe("ResultEntry", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it("lists the entries in start order with their status", async () => {
+    mockApi(makeData({ first: { timeSeconds: 32.45 }, second: { isDisqualified: true } }));
+
+    renderResultEntry();
+
+    const rows = await screen.findAllByRole("button", { name: /·.*(erik|anna)/i });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("1Buster · Erik Eriksson32,45 s");
+    expect(rows[1]).toHaveTextContent("2Rex · Anna AnderssonDiskvalificerad");
+  });
+
+  it("shows a dash for an entry that has not been scored and marks not-arrived ones", async () => {
+    mockApi(makeData({ second: { attendanceStatus: 1 } }));
+
+    renderResultEntry();
+
+    const rows = await screen.findAllByRole("button", { name: /·.*(erik|anna)/i });
+    expect(rows[0]).toHaveTextContent("1Buster · Erik Eriksson–");
+    expect(rows[1]).toHaveTextContent("Ej ankommen");
+  });
+
+  it("selects the first entry that has not been scored", async () => {
+    mockApi(makeData({ first: { timeSeconds: 32.45 } }));
+
+    renderResultEntry();
+
+    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+  });
+
+  it("skips disqualified and not-arrived entries when choosing the first to score", async () => {
+    mockApi(makeData({ first: { isDisqualified: true }, second: { attendanceStatus: 1 } }));
+
+    renderResultEntry();
+
+    // Nothing left to score, so it falls back to the first entry.
+    expect(await screen.findByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+  });
+
+  it("selects another entry when its row is clicked", async () => {
+    mockApi(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    const rexRow = await screen.findByRole("button", { name: /rex/i });
+    await user.click(rexRow);
+
+    expect(screen.getByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+    expect(rexRow).toHaveAttribute("aria-current", "true");
+  });
+
+  it("adds a refusal and updates the count without refetching the class", async () => {
+    mockApi(makeData(), { ...baseResult, refusals: 1, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Öka Vägringar" }));
+
+    await waitFor(() => expect(counterValue("Vägringar")).toHaveTextContent("1"));
+    expect(actionCalls()).toEqual([
+      ["/api/entries/e1/result/refusals", { method: "POST", body: JSON.stringify({ delta: 1 }) }],
+    ]);
+    expect(getCalls()).toHaveLength(1);
+  });
+
+  it("adds a 5-fel", async () => {
+    mockApi(makeData(), { ...baseResult, courseFaults: 1, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+
+    await waitFor(() => expect(counterValue("5-fel")).toHaveTextContent("1"));
+    expect(actionCalls()).toEqual([
+      ["/api/entries/e1/result/course-faults", { method: "POST", body: JSON.stringify({ delta: 1 }) }],
+    ]);
+  });
+
+  it("hides the refusal counter when the class's rule set does not count refusals", async () => {
+    mockApi(makeData({ refusalCounts: false }));
+
+    renderResultEntry();
+
+    expect(await screen.findByRole("group", { name: "5-fel" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Vägringar" })).not.toBeInTheDocument();
+  });
+
+  it("disqualifies an entry using the RowVersion it last saw", async () => {
+    mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Diskvalificera" }));
+
+    expect(await screen.findByRole("button", { name: "Ta bort diskvalificering" })).toBeInTheDocument();
+    expect(actionCalls()).toEqual([
+      [
+        "/api/entries/e1/result/disqualified",
+        { method: "PUT", body: JSON.stringify({ isDisqualified: true, rowVersion: "v1" }) },
+      ],
+    ]);
+  });
+
+  it("marks an entry as not arrived", async () => {
+    mockApi(makeData(), { ...baseResult, attendanceStatus: 1, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Markera som ej ankommen" }));
+
+    expect(await screen.findByRole("button", { name: "Markera som ankommen" })).toBeInTheDocument();
+    expect(actionCalls()).toEqual([
+      [
+        "/api/entries/e1/result/attendance",
+        { method: "PUT", body: JSON.stringify({ attendanceStatus: 1, rowVersion: "v1" }) },
+      ],
+    ]);
+  });
+
+  it("saves a time typed with a decimal comma and shows it in the list", async () => {
+    mockApi(makeData(), { ...baseResult, timeSeconds: 32.45, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.type(await screen.findByLabelText("Tid (sekunder)"), "32,45");
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("32,45 s"),
+    );
+    expect(actionCalls()).toEqual([
+      ["/api/entries/e1/result/time", { method: "PUT", body: JSON.stringify({ timeSeconds: 32.45, rowVersion: "v1" }) }],
+    ]);
+    expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("32,45");
+  });
+
+  it("clears a saved time when the field is emptied and saved", async () => {
+    mockApi(makeData({ first: { timeSeconds: 32.45 } }), { ...baseResult, timeSeconds: null, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: /buster/i }));
+    await user.clear(screen.getByLabelText("Tid (sekunder)"));
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    await waitFor(() => expect(actionCalls()).toHaveLength(1));
+    expect(actionCalls()[0]).toEqual([
+      "/api/entries/e1/result/time",
+      { method: "PUT", body: JSON.stringify({ timeSeconds: null, rowVersion: "v1" }) },
+    ]);
+  });
+
+  it("explains a 409 and reloads the class", async () => {
+    mockApi(makeData(), new ApiError(409, "Conflict"));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/ändrats av någon annan/i);
+    await waitFor(() => expect(getCalls().length).toBeGreaterThanOrEqual(2));
+  });
+
+  it("shows a generic error for other failures and keeps the count", async () => {
+    mockApi(makeData(), new Error("boom"));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte spara/i);
+    expect(counterValue("5-fel")).toHaveTextContent("0");
+  });
+
+  it("clears the error when another entry is selected", async () => {
+    mockApi(makeData(), new Error("boom"));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: /rex/i }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("disables the controls while a request is in flight", async () => {
+    mockApi(makeData(), new Promise<never>(() => {}));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Diskvalificera" })).toBeDisabled();
+  });
+
+  it("locks everything and says so once the class is finished", async () => {
+    mockApi(makeData({ status: 3 }));
+
+    renderResultEntry();
+
+    expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Spara tid" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Diskvalificera" })).toBeDisabled();
+  });
+
+  it("says so when the class has no entries", async () => {
+    const data = makeData();
+    mockApi({ ...data, entries: [] });
+
+    renderResultEntry();
+
+    expect(await screen.findByText(/inga anmälningar i den här klassen/i)).toBeInTheDocument();
+  });
+
+  describe("faults in the list", () => {
+    it("shows refusals and 5-fel under the time", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.45, refusals: 2, courseFaults: 1 } }));
+
+      renderResultEntry();
+
+      const row = await screen.findByRole("button", { name: /buster/i });
+      expect(row).toHaveTextContent("32,45 sVägringar 2 · 5-fel 1");
+    });
+
+    it("shows nothing extra for an entry without faults", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.45 } }));
+
+      renderResultEntry();
+
+      const row = await screen.findByRole("button", { name: /buster/i });
+      expect(row).not.toHaveTextContent(/vägringar|5-fel/i);
+    });
+
+    it("shows only the counts that are above zero", async () => {
+      mockApi(makeData({ first: { courseFaults: 1 }, second: { refusals: 3 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: /buster/i })).toHaveTextContent("5-fel 1");
+      expect(screen.getByRole("button", { name: /buster/i })).not.toHaveTextContent(/vägringar/i);
+      expect(screen.getByRole("button", { name: /rex/i })).toHaveTextContent("Vägringar 3");
+      expect(screen.getByRole("button", { name: /rex/i })).not.toHaveTextContent(/5-fel/i);
+    });
+
+    it("leaves refusals out when the rule set does not count them", async () => {
+      mockApi(makeData({ refusalCounts: false, first: { refusals: 2, courseFaults: 1 } }));
+
+      renderResultEntry();
+
+      const row = await screen.findByRole("button", { name: /buster/i });
+      expect(row).toHaveTextContent("5-fel 1");
+      expect(row).not.toHaveTextContent(/vägringar/i);
+    });
+
+    it("shows the faults of a disqualified entry too", async () => {
+      mockApi(makeData({ second: { isDisqualified: true, refusals: 3 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: /rex/i })).toHaveTextContent("DiskvalificeradVägringar 3");
+    });
+
+    it("updates the row as soon as a fault is added, without refetching the class", async () => {
+      mockApi(makeData(), { ...baseResult, courseFaults: 1, rowVersion: "v2" });
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+
+      await waitFor(() => expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("5-fel 1"));
+      expect(getCalls()).toHaveLength(1);
+    });
+  });
+
+  describe("unsaved time", () => {
+    it("marks the entry in the list and warns before the page is left", async () => {
+      mockApi(makeData());
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+
+      expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("Tid ej sparad");
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("does not warn when nothing has been typed", async () => {
+      mockApi(makeData());
+      renderResultEntry();
+      await screen.findByLabelText("Tid (sekunder)");
+
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("does not flag a typed time that equals the saved one", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.5 } }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      // Buster is already scored, so the first unscored dog (Rex) is selected by default.
+      await user.click(await screen.findByRole("button", { name: /buster/i }));
+      const input = screen.getByLabelText("Tid (sekunder)");
+      await user.clear(input);
+      await user.type(input, "32,5");
+
+      expect(screen.getByRole("button", { name: /buster/i })).not.toHaveTextContent("Tid ej sparad");
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("flags a cleared field when a time was saved", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.5 } }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: /buster/i }));
+      await user.clear(screen.getByLabelText("Tid (sekunder)"));
+
+      expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("Tid ej sparad");
+    });
+
+    it("stops warning once the time has been saved", async () => {
+      mockApi(makeData(), { ...baseResult, timeSeconds: 31.5, rowVersion: "v2" });
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+      await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /buster/i })).not.toHaveTextContent("Tid ej sparad"),
+      );
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("keeps a typed time when the secretary looks at another entry and comes back", async () => {
+      mockApi(makeData());
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+      await user.click(screen.getByRole("button", { name: /rex/i }));
+      expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("");
+      await user.click(screen.getByRole("button", { name: /buster/i }));
+
+      expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("31,5");
+    });
+  });
+});

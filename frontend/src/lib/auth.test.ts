@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { clearSession, getRole, getToken, setSession } from "./auth";
+import { clearSession, getRole, getToken, homePathForRole, setSession } from "./auth";
 
 describe("auth", () => {
   afterEach(() => {
@@ -24,5 +24,14 @@ describe("auth", () => {
 
     expect(getToken()).toBeNull();
     expect(getRole()).toBeNull();
+  });
+
+  it("maps each role to its home path", () => {
+    expect(homePathForRole("Secretary")).toBe("/secretary");
+    expect(homePathForRole("Admin")).toBe("/admin");
+  });
+
+  it("falls back to /admin for an unknown role", () => {
+    expect(homePathForRole("Domare")).toBe("/admin");
   });
 });

@@ -1,0 +1,234 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import ResultControls from "./ResultControls";
+import type { ResultDto, ResultEntryDto } from "@/lib/secretary";
+
+const baseResult: ResultDto = {
+  refusals: 0,
+  courseFaults: 0,
+  timeSeconds: null,
+  isDisqualified: false,
+  attendanceStatus: 0,
+  rowVersion: "v1",
+};
+
+function makeEntry(result: Partial<ResultDto> | null = {}): ResultEntryDto {
+  return {
+    entryId: "e1",
+    startNumber: 3,
+    dogName: "Rex",
+    dogBreed: "Border Collie",
+    handlerName: "Anna Andersson",
+    result: result === null ? null : { ...baseResult, ...result },
+  };
+}
+
+function renderControls(
+  props: Partial<React.ComponentProps<typeof ResultControls>> = {},
+  onAction = vi.fn(),
+) {
+  render(
+    <ResultControls
+      entry={makeEntry()}
+      refusalCounts={true}
+      locked={false}
+      busy={false}
+      error={null}
+      timeText=""
+      onTimeTextChange={vi.fn()}
+      onAction={onAction}
+      {...props}
+    />,
+  );
+  return onAction;
+}
+
+describe("ResultControls", () => {
+  it("shows the start number, dog and handler", () => {
+    renderControls();
+
+    expect(screen.getByRole("heading", { name: "3 · Rex" })).toBeInTheDocument();
+    expect(screen.getByText("Anna Andersson")).toBeInTheDocument();
+  });
+
+  it("shows the refusal and 5-fel counters with their current values", () => {
+    renderControls({ entry: makeEntry({ refusals: 2, courseFaults: 1 }) });
+
+    expect(within(screen.getByRole("group", { name: "Vägringar" })).getByRole("status")).toHaveTextContent("2");
+    expect(within(screen.getByRole("group", { name: "5-fel" })).getByRole("status")).toHaveTextContent("1");
+  });
+
+  it("hides the refusal counter when the rule set does not count refusals", () => {
+    renderControls({ refusalCounts: false });
+
+    expect(screen.queryByRole("group", { name: "Vägringar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "5-fel" })).toBeInTheDocument();
+  });
+
+  it("sends +1 and -1 for each counter", async () => {
+    const user = userEvent.setup();
+    const onAction = renderControls({ entry: makeEntry({ refusals: 1, courseFaults: 1 }) });
+
+    await user.click(screen.getByRole("button", { name: "Öka Vägringar" }));
+    await user.click(screen.getByRole("button", { name: "Minska Vägringar" }));
+    await user.click(screen.getByRole("button", { name: "Öka 5-fel" }));
+    await user.click(screen.getByRole("button", { name: "Minska 5-fel" }));
+
+    expect(onAction.mock.calls.map(([a]) => a)).toEqual([
+      { type: "refusals", delta: 1 },
+      { type: "refusals", delta: -1 },
+      { type: "courseFaults", delta: 1 },
+      { type: "courseFaults", delta: -1 },
+    ]);
+  });
+
+  it("disables the minus buttons at zero", () => {
+    renderControls();
+
+    expect(screen.getByRole("button", { name: "Minska Vägringar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Minska 5-fel" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeEnabled();
+  });
+
+  it("toggles disqualification with a text label, not just colour", async () => {
+    const user = userEvent.setup();
+    const onAction = renderControls();
+
+    await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+
+    expect(onAction).toHaveBeenCalledWith({ type: "disqualified", value: true });
+  });
+
+  it("shows 'Diskvalificerad' and offers to undo it for a disqualified entry", async () => {
+    const user = userEvent.setup();
+    const onAction = renderControls({ entry: makeEntry({ isDisqualified: true }) });
+
+    expect(screen.getByText("Diskvalificerad")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ta bort diskvalificering" }));
+
+    expect(onAction).toHaveBeenCalledWith({ type: "disqualified", value: false });
+  });
+
+  it("toggles attendance", async () => {
+    const user = userEvent.setup();
+    const onAction = renderControls();
+
+    await user.click(screen.getByRole("button", { name: "Markera som ej ankommen" }));
+
+    expect(onAction).toHaveBeenCalledWith({ type: "attendance", notArrived: true });
+  });
+
+  it("shows 'Ej ankommen' and offers to undo it for a not-arrived entry", async () => {
+    const user = userEvent.setup();
+    const onAction = renderControls({ entry: makeEntry({ attendanceStatus: 1 }) });
+
+    expect(screen.getByText("Ej ankommen")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Markera som ankommen" }));
+
+    expect(onAction).toHaveBeenCalledWith({ type: "attendance", notArrived: false });
+  });
+
+  it("reports typed time changes", async () => {
+    const user = userEvent.setup();
+    const onTimeTextChange = vi.fn();
+    renderControls({ onTimeTextChange });
+
+    await user.type(screen.getByLabelText("Tid (sekunder)"), "3");
+
+    expect(onTimeTextChange).toHaveBeenCalledWith("3");
+  });
+
+  it("saves a time typed with a decimal comma", async () => {
+    const user = userEvent.setup();
+    const onAction = renderControls({ timeText: "32,45" });
+
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    expect(onAction).toHaveBeenCalledWith({ type: "time", seconds: 32.45 });
+  });
+
+  it("clears the time when the field is empty", async () => {
+    const user = userEvent.setup();
+    const onAction = renderControls({ timeText: "  " });
+
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    expect(onAction).toHaveBeenCalledWith({ type: "time", seconds: null });
+  });
+
+  it.each(["abc", "0", "-3", "32,456", "10000"])("rejects the time %j with an inline error", async (text) => {
+    const user = userEvent.setup();
+    const onAction = renderControls({ timeText: text });
+
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    expect(onAction).not.toHaveBeenCalled();
+    expect(screen.getByText(/ange tiden i sekunder/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Tid (sekunder)")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("clears the inline time error after a valid save", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ResultControls
+        entry={makeEntry()}
+        refusalCounts={true}
+        locked={false}
+        busy={false}
+        error={null}
+        timeText="abc"
+        onTimeTextChange={vi.fn()}
+        onAction={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+    expect(screen.getByText(/ange tiden i sekunder/i)).toBeInTheDocument();
+
+    rerender(
+      <ResultControls
+        entry={makeEntry()}
+        refusalCounts={true}
+        locked={false}
+        busy={false}
+        error={null}
+        timeText="32,45"
+        onTimeTextChange={vi.fn()}
+        onAction={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    expect(screen.queryByText(/ange tiden i sekunder/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["locked", { locked: true }],
+    ["busy", { busy: true }],
+  ])("disables every control when %s", (_name, props) => {
+    renderControls(props);
+
+    for (const name of [
+      "Öka Vägringar",
+      "Öka 5-fel",
+      "Spara tid",
+      "Diskvalificera",
+      "Markera som ej ankommen",
+    ]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    expect(screen.getByLabelText("Tid (sekunder)")).toBeDisabled();
+  });
+
+  it("shows an error message as an alert", () => {
+    renderControls({ error: "Kunde inte spara. Försök igen." });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Kunde inte spara. Försök igen.");
+  });
+
+  it("says the result is missing for an entry without one", () => {
+    renderControls({ entry: makeEntry(null) });
+
+    expect(screen.getByText(/resultat saknas/i)).toBeInTheDocument();
+  });
+});

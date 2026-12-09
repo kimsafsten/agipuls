@@ -1,0 +1,195 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import useSWR from "swr";
+import ResultControls, { type ResultAction } from "@/components/ResultControls";
+import { ApiError, apiFetch } from "@/lib/api";
+import { CLASS_STATUS } from "@/lib/classEnums";
+import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
+import type { ClassResultsDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
+
+const NOT_ARRIVED = 1;
+
+function savedTimeText(entry: ResultEntryDto): string {
+  const seconds = entry.result?.timeSeconds;
+  return seconds === null || seconds === undefined ? "" : formatSeconds(seconds);
+}
+
+// Compared by value, so typing "32,5" over a saved 32.50 is not reported as an unsaved change.
+function hasUnsavedTime(entry: ResultEntryDto, drafts: Record<string, string>): boolean {
+  const draft = drafts[entry.entryId]?.trim();
+  if (draft === undefined) return false;
+  const saved = entry.result?.timeSeconds ?? null;
+  if (draft === "") return saved !== null;
+  return parseDecimal(draft) !== saved;
+}
+
+function isUnscored(entry: ResultEntryDto): boolean {
+  const r = entry.result;
+  return r !== null && r.timeSeconds === null && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
+}
+
+function statusText(entry: ResultEntryDto, drafts: Record<string, string>): string {
+  const r = entry.result;
+  if (hasUnsavedTime(entry, drafts)) return "Tid ej sparad";
+  if (r?.isDisqualified) return "Diskvalificerad";
+  if (r?.attendanceStatus === NOT_ARRIVED) return "Ej ankommen";
+  if (r?.timeSeconds !== null && r?.timeSeconds !== undefined) return `${formatSeconds(r.timeSeconds)} s`;
+  return "–";
+}
+
+// Only non-zero counts are shown, so an untouched row stays quiet. Refusals are left out when
+// the class's rule set doesn't count them.
+function faultsText(entry: ResultEntryDto, refusalCounts: boolean): string {
+  const r = entry.result;
+  if (!r) return "";
+  const parts: string[] = [];
+  if (refusalCounts && r.refusals > 0) parts.push(`Vägringar ${r.refusals}`);
+  if (r.courseFaults > 0) parts.push(`5-fel ${r.courseFaults}`);
+  return parts.join(" · ");
+}
+
+// Counters are relative (+1/-1); the setters carry the RowVersion the secretary last saw, so a
+// stale tab gets a 409 instead of silently overwriting another device's change.
+function requestFor(entryId: string, result: ResultDto, action: ResultAction) {
+  const base = `/api/entries/${entryId}/result`;
+  switch (action.type) {
+    case "refusals":
+      return { path: `${base}/refusals`, method: "POST", body: { delta: action.delta } };
+    case "courseFaults":
+      return { path: `${base}/course-faults`, method: "POST", body: { delta: action.delta } };
+    case "disqualified":
+      return {
+        path: `${base}/disqualified`,
+        method: "PUT",
+        body: { isDisqualified: action.value, rowVersion: result.rowVersion },
+      };
+    case "time":
+      return {
+        path: `${base}/time`,
+        method: "PUT",
+        body: { timeSeconds: action.seconds, rowVersion: result.rowVersion },
+      };
+    case "attendance":
+      return {
+        path: `${base}/attendance`,
+        method: "PUT",
+        body: { attendanceStatus: action.notArrived ? NOT_ARRIVED : 0, rowVersion: result.rowVersion },
+      };
+  }
+}
+
+export default function ResultEntry({ classId }: { classId: string }) {
+  const { data, mutate } = useSWR<ClassResultsDto>(`/api/classes/${classId}/results`, apiFetch);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [timeDrafts, setTimeDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const anyUnsavedTime = data?.entries.some((e) => hasUnsavedTime(e, timeDrafts)) ?? false;
+
+  // A typed time is the one input that can sit unsaved; warn before the page is left.
+  useEffect(() => {
+    if (!anyUnsavedTime) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [anyUnsavedTime]);
+
+  if (!data) return null;
+
+  const { classInfo, entries } = data;
+  const locked = classInfo.status === CLASS_STATUS.Finished;
+  const selected =
+    entries.find((e) => e.entryId === selectedId) ?? entries.find(isUnscored) ?? entries[0] ?? null;
+
+  async function perform(entry: ResultEntryDto, action: ResultAction) {
+    if (!entry.result) return;
+    const { path, method, body } = requestFor(entry.entryId, entry.result, action);
+
+    // Pin the selection to the entry being worked on: without an explicit selection it is derived
+    // ("first unscored"), and saving a time or disqualifying would otherwise jump to the next dog.
+    setSelectedId(entry.entryId);
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await apiFetch<ResultDto>(path, { method, body: JSON.stringify(body) });
+      await mutate(
+        (current) =>
+          current && {
+            ...current,
+            entries: current.entries.map((e) => (e.entryId === entry.entryId ? { ...e, result: updated } : e)),
+          },
+        { revalidate: false },
+      );
+      if (action.type === "time") {
+        setTimeDrafts((drafts) => {
+          const next = { ...drafts };
+          delete next[entry.entryId];
+          return next;
+        });
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setError("Resultatet har ändrats av någon annan eller klassen är låst. Uppdaterar…");
+        await mutate();
+      } else {
+        setError("Kunde inte spara. Försök igen.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (entries.length === 0) return <p className="text-gray-600">Inga anmälningar i den här klassen.</p>;
+
+  return (
+    <div>
+      {locked && (
+        <p className="mb-4 rounded border border-gray-400 bg-gray-100 px-4 py-2 font-medium">
+          Klassen är avslutad. Resultaten är låsta.
+        </p>
+      )}
+
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <ul className="divide-y rounded border">
+          {entries.map((entry) => (
+            <li key={entry.entryId}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedId(entry.entryId);
+                  setError(null);
+                }}
+                aria-current={entry.entryId === selected?.entryId ? "true" : undefined}
+                className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium"
+              >
+                <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
+                <span className="flex-1">
+                  {entry.dogName} · {entry.handlerName}
+                </span>
+                <span className="text-right text-sm text-gray-700">
+                  <span className="block">{statusText(entry, timeDrafts)}</span>
+                  <span className="block">{faultsText(entry, classInfo.refusalCounts)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {selected && (
+          <ResultControls
+            entry={selected}
+            refusalCounts={classInfo.refusalCounts}
+            locked={locked}
+            busy={busy}
+            error={error}
+            timeText={timeDrafts[selected.entryId] ?? savedTimeText(selected)}
+            onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
+            onAction={(action) => perform(selected, action)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

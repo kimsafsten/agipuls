@@ -43,7 +43,7 @@ export function classLabel(c: ClassOptionDto) {
   const typeLabel = CLASS_TYPES.find((t) => t.value === c.type)?.label;
   const levelLabel = c.level === ANNAT_LEVEL ? c.customLevelName : CLASS_LEVELS.find((l) => l.value === c.level)?.label;
   const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
-  return `${typeLabel} · ${levelLabel} · ${sizeLabel}`;
+  return `${levelLabel} ${typeLabel} ${sizeLabel}`;
 }
 
 export default function AddEntryForm({

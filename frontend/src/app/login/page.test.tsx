@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LoginPage from "./page";
 import { apiFetch, ApiError } from "@/lib/api";
-import { getToken } from "@/lib/auth";
+import { getRole, getToken } from "@/lib/auth";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -33,6 +33,20 @@ describe("LoginPage", () => {
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
     expect(getToken()).toBe("abc123");
+  });
+
+  it("stores the token/role and redirects to /secretary for a Secretary", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ token: "def456", role: "Secretary" });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(screen.getByLabelText(/e-post eller användarnamn/i), "secretary");
+    await user.type(screen.getByLabelText(/lösenord/i), "SecretaryPass123!");
+    await user.click(screen.getByRole("button", { name: /logga in/i }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/secretary"));
+    expect(getToken()).toBe("def456");
+    expect(getRole()).toBe("Secretary");
   });
 
   it("shows an error message and does not redirect on failure", async () => {

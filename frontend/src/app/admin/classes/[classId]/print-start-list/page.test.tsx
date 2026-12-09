@@ -65,7 +65,7 @@ describe("PrintStartListPage", () => {
     renderPage();
 
     expect(await screen.findByText("Club Championship")).toBeInTheDocument();
-    expect(screen.getByText(/a · blåbär · m/i)).toBeInTheDocument();
+    expect(screen.getByText(/blåbär a m/i)).toBeInTheDocument();
     expect(screen.getByText(/kim säfsten/i)).toBeInTheDocument();
     expect(screen.getByText("Buster")).toBeInTheDocument();
     expect(screen.getByText("Rex")).toBeInTheDocument();

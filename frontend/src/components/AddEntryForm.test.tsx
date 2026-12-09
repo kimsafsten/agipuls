@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import AddEntryForm, { ClassOptionDto } from "./AddEntryForm";
+import AddEntryForm, { ClassOptionDto, classLabel } from "./AddEntryForm";
 
 const classes: ClassOptionDto[] = [
   { id: "c-1-m", type: 0, level: 0, customLevelName: "", sizeCategory: 2 },
@@ -9,6 +9,18 @@ const classes: ClassOptionDto[] = [
   { id: "c-2-m", type: 1, level: 1, customLevelName: "", sizeCategory: 2 },
   { id: "c-2-l", type: 1, level: 1, customLevelName: "", sizeCategory: 3 },
 ];
+
+describe("classLabel", () => {
+  it("writes level, type and size, e.g. 'Blåbär A XS'", () => {
+    expect(classLabel({ id: "c", type: 0, level: 0, customLevelName: "", sizeCategory: 0 })).toBe("Blåbär A XS");
+  });
+
+  it("uses the custom level name for the Annat level", () => {
+    expect(classLabel({ id: "c", type: 2, level: 4, customLevelName: "Veteran", sizeCategory: 3 })).toBe(
+      "Veteran C L",
+    );
+  });
+});
 
 describe("AddEntryForm", () => {
   it("shows a validation error when required fields, size, or a class selection are missing", async () => {

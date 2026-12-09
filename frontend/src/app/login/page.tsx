@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
-import { setSession } from "@/lib/auth";
+import { homePathForRole, setSession } from "@/lib/auth";
 
 type LoginResponse = { token: string; role: string };
 
@@ -25,7 +25,7 @@ export default function LoginPage() {
         body: JSON.stringify({ identifier, password }),
       });
       setSession(response.token, response.role);
-      router.push("/admin");
+      router.push(homePathForRole(response.role));
     } catch {
       setError("Fel e-post/användarnamn eller lösenord.");
     } finally {

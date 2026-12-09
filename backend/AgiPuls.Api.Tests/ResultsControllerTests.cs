@@ -1,0 +1,445 @@
+using System.Security.Claims;
+using AgiPuls.Api.Controllers;
+using AgiPuls.Api.Data;
+using AgiPuls.Api.Models;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace AgiPuls.Api.Tests;
+
+public class ResultsControllerTests
+{
+    private static AgiPulsDbContext CreateDb() => CreateDb(Guid.NewGuid().ToString());
+
+    // Contexts created with the same name share one in-memory database, which lets a test
+    // play the part of a second device.
+    private static AgiPulsDbContext CreateDb(string name, params IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<AgiPulsDbContext>()
+            .UseInMemoryDatabase(name)
+            .AddInterceptors(interceptors)
+            .Options);
+
+    // Runs an action just before the first SaveChanges of the context it is attached to, i.e.
+    // after the controller has loaded its data but before it writes.
+    private sealed class BeforeFirstSaveInterceptor(Func<Task> action) : SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done)
+            {
+                _done = true;
+                await action();
+            }
+
+            return result;
+        }
+    }
+
+    private static ResultsController CreateController(AgiPulsDbContext db, Guid organizerId)
+    {
+        var controller = new ResultsController(db);
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.Role, "Secretary"),
+            new Claim("OrganizerId", organizerId.ToString()),
+        ]));
+
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = user },
+        };
+
+        return controller;
+    }
+
+    // Seeds a competition, a class (with its own RuleSet) and one entry with a Result.
+    private record Seeded(Guid OrganizerId, Guid ClassId, Guid EntryId);
+
+    private static async Task<Seeded> SeedAsync(
+        AgiPulsDbContext db,
+        ClassStatus status = ClassStatus.Started,
+        bool refusalCounts = true,
+        int? maxRefusalsBeforeDq = 3,
+        bool withResult = true)
+    {
+        var organizerId = Guid.NewGuid();
+        var competition = new Competition
+        {
+            OrganizerId = organizerId,
+            Name = "Club Championship",
+            Location = "Malmö",
+            Date = new DateOnly(2027, 5, 1),
+            ContactEmail = "admin@example.com",
+        };
+        var ruleSet = new RuleSet
+        {
+            Name = "Test rules",
+            RefusalCounts = refusalCounts,
+            MaxRefusalsBeforeDQ = maxRefusalsBeforeDq,
+        };
+        var classEntity = new Class
+        {
+            CompetitionId = competition.Id,
+            RuleSetId = ruleSet.Id,
+            Type = ClassType.A,
+            Level = ClassLevel.Blabar,
+            SizeCategory = SizeCategory.M,
+            Status = status,
+            CourseLength = 120,
+            ReferenceTime = 35.5m,
+        };
+        var handler = new Handler { Name = "Anna Andersson", Email = "anna@example.com" };
+        var dog = new Dog
+        {
+            Name = "Rex", Breed = "Border Collie", DateOfBirth = new DateOnly(2022, 6, 5), HandlerId = handler.Id,
+        };
+        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = 1 };
+
+        db.Competitions.Add(competition);
+        db.RuleSets.Add(ruleSet);
+        db.Classes.Add(classEntity);
+        db.Handlers.Add(handler);
+        db.Dogs.Add(dog);
+        db.Entries.Add(entry);
+        if (withResult)
+        {
+            db.Results.Add(new Result { EntryId = entry.Id });
+        }
+
+        await db.SaveChangesAsync();
+
+        return new Seeded(organizerId, classEntity.Id, entry.Id);
+    }
+
+    private static async Task<string> RowVersionAsync(AgiPulsDbContext db, Guid entryId) =>
+        Convert.ToBase64String((await db.Results.AsNoTracking().SingleAsync(r => r.EntryId == entryId)).RowVersion);
+
+    // --- GetClassResults ---
+
+    [Fact]
+    public async Task GetClassResults_ReturnsClassInfoRuleSetFlagsAndEntriesInStartOrder()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, refusalCounts: false, maxRefusalsBeforeDq: null);
+
+        var result = await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        var dto = Assert.IsType<ResultsController.ClassResultsDto>(result.Value);
+        Assert.Equal(ClassStatus.Started, dto.ClassInfo.Status);
+        Assert.Equal("Club Championship", dto.ClassInfo.CompetitionName);
+        Assert.False(dto.ClassInfo.RefusalCounts);
+        Assert.Null(dto.ClassInfo.MaxRefusalsBeforeDQ);
+        var entry = Assert.Single(dto.Entries);
+        Assert.Equal("Rex", entry.DogName);
+        Assert.Equal("Anna Andersson", entry.HandlerName);
+        Assert.NotNull(entry.Result);
+    }
+
+    [Fact]
+    public async Task GetClassResults_BeforeStart_ReturnsEntriesWithoutResult()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, status: ClassStatus.StartListPublished, withResult: false);
+
+        var result = await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        var dto = Assert.IsType<ResultsController.ClassResultsDto>(result.Value);
+        Assert.Null(Assert.Single(dto.Entries).Result);
+    }
+
+    [Fact]
+    public async Task GetClassResults_ForAnotherOrganizersClass_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, Guid.NewGuid()).GetClassResults(seeded.ClassId);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    // --- Counters (refusals and 5-fel / course faults) ---
+
+    [Fact]
+    public async Task AdjustRefusals_IncrementsAndDecrements()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        await controller.AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+        var second = await controller.AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+        Assert.Equal(2, second.Value!.Refusals);
+
+        var third = await controller.AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(-1));
+        Assert.Equal(1, third.Value!.Refusals);
+        Assert.Equal(1, (await db.Results.SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task AdjustCourseFaults_IncrementsWithoutTouchingRefusals()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustCourseFaults(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.Equal(1, result.Value!.CourseFaults);
+        Assert.Equal(0, result.Value.Refusals);
+    }
+
+    [Fact]
+    public async Task AdjustRefusals_BelowZero_ReturnsConflictAndLeavesCountUnchanged()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(-1));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(0, (await db.Results.SingleAsync()).Refusals);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(-5)]
+    public async Task AdjustRefusals_WithDeltaOtherThanPlusMinusOne_ReturnsBadRequest(int delta)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(delta));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    // --- Disqualified / time / attendance ---
+
+    [Fact]
+    public async Task SetDisqualified_SetsAndUnsets()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var set = await controller.SetDisqualified(seeded.EntryId,
+            new ResultsController.SetDisqualifiedRequest(true, await RowVersionAsync(db, seeded.EntryId)));
+        Assert.True(set.Value!.IsDisqualified);
+
+        var unset = await controller.SetDisqualified(seeded.EntryId,
+            new ResultsController.SetDisqualifiedRequest(false, set.Value.RowVersion));
+        Assert.False(unset.Value!.IsDisqualified);
+    }
+
+    [Fact]
+    public async Task SetTime_StoresTimeAndNullClearsIt()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var set = await controller.SetTime(seeded.EntryId,
+            new ResultsController.SetTimeRequest(32.45m, await RowVersionAsync(db, seeded.EntryId)));
+        Assert.Equal(32.45m, set.Value!.TimeSeconds);
+
+        var cleared = await controller.SetTime(seeded.EntryId,
+            new ResultsController.SetTimeRequest(null, set.Value.RowVersion));
+        Assert.Null(cleared.Value!.TimeSeconds);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1.5)]
+    [InlineData(10000)]
+    [InlineData(32.456)]
+    public async Task SetTime_WithInvalidValue_ReturnsBadRequest(double seconds)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, seeded.OrganizerId).SetTime(seeded.EntryId,
+            new ResultsController.SetTimeRequest((decimal)seconds, await RowVersionAsync(db, seeded.EntryId)));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Null((await db.Results.SingleAsync()).TimeSeconds);
+    }
+
+    [Fact]
+    public async Task SetAttendance_MarksNotArrivedAndBack()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var notArrived = await controller.SetAttendance(seeded.EntryId,
+            new ResultsController.SetAttendanceRequest(
+                AttendanceStatus.NotArrived, await RowVersionAsync(db, seeded.EntryId)));
+        Assert.Equal(AttendanceStatus.NotArrived, notArrived.Value!.AttendanceStatus);
+
+        var present = await controller.SetAttendance(seeded.EntryId,
+            new ResultsController.SetAttendanceRequest(AttendanceStatus.Present, notArrived.Value.RowVersion));
+        Assert.Equal(AttendanceStatus.Present, present.Value!.AttendanceStatus);
+    }
+
+    [Fact]
+    public async Task SetAttendance_WithUndefinedValue_ReturnsBadRequest()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, seeded.OrganizerId).SetAttendance(seeded.EntryId,
+            new ResultsController.SetAttendanceRequest(
+                (AttendanceStatus)99, await RowVersionAsync(db, seeded.EntryId)));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    // --- RowVersion ---
+
+    [Fact]
+    public async Task Setters_WithStaleRowVersion_ReturnConflictAndLeaveResultUnchanged()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        var controller = CreateController(db, seeded.OrganizerId);
+        var staleVersion = await RowVersionAsync(db, seeded.EntryId);
+
+        // Another tab changes the result first, which regenerates RowVersion.
+        await controller.AdjustCourseFaults(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        var result = await controller.SetDisqualified(seeded.EntryId,
+            new ResultsController.SetDisqualifiedRequest(true, staleVersion));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.False((await db.Results.SingleAsync()).IsDisqualified);
+    }
+
+    [Fact]
+    public async Task Counters_WhenAnotherRequestSavesFirst_RetryAndBothTapsCount()
+    {
+        var name = Guid.NewGuid().ToString();
+        using var seedDb = CreateDb(name);
+        var seeded = await SeedAsync(seedDb);
+
+        // A second device taps "+" after our request has loaded the result but before it saves.
+        using var otherDb = CreateDb(name);
+        var otherDevice = new BeforeFirstSaveInterceptor(async () =>
+            await CreateController(otherDb, seeded.OrganizerId)
+                .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1)));
+
+        using var db = CreateDb(name, otherDevice);
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.Equal(2, result.Value!.Refusals);
+        Assert.Equal(2, (await seedDb.Results.AsNoTracking().SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task Actions_WhenClassIsFinishedBetweenLoadAndSave_ReturnConflictAndSaveNothing()
+    {
+        var name = Guid.NewGuid().ToString();
+        using var seedDb = CreateDb(name);
+        var seeded = await SeedAsync(seedDb);
+
+        using var otherDb = CreateDb(name);
+        var finishClass = new BeforeFirstSaveInterceptor(async () =>
+        {
+            (await otherDb.Classes.SingleAsync()).Status = ClassStatus.Finished;
+            await otherDb.SaveChangesAsync();
+        });
+
+        using var db = CreateDb(name, finishClass);
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(0, (await seedDb.Results.AsNoTracking().SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task Setters_WhenClassIsFinishedBetweenLoadAndSave_ReturnConflictAndSaveNothing()
+    {
+        var name = Guid.NewGuid().ToString();
+        using var seedDb = CreateDb(name);
+        var seeded = await SeedAsync(seedDb);
+        var rowVersion = await RowVersionAsync(seedDb, seeded.EntryId);
+
+        using var otherDb = CreateDb(name);
+        var finishClass = new BeforeFirstSaveInterceptor(async () =>
+        {
+            (await otherDb.Classes.SingleAsync()).Status = ClassStatus.Finished;
+            await otherDb.SaveChangesAsync();
+        });
+
+        using var db = CreateDb(name, finishClass);
+        var result = await CreateController(db, seeded.OrganizerId)
+            .SetDisqualified(seeded.EntryId, new ResultsController.SetDisqualifiedRequest(true, rowVersion));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.False((await seedDb.Results.AsNoTracking().SingleAsync()).IsDisqualified);
+    }
+
+    [Fact]
+    public async Task Setters_WithMalformedRowVersion_ReturnBadRequest()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, seeded.OrganizerId).SetDisqualified(seeded.EntryId,
+            new ResultsController.SetDisqualifiedRequest(true, "not base64!"));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    // --- Guards shared by every action ---
+
+    [Theory]
+    [InlineData(ClassStatus.Draft)]
+    [InlineData(ClassStatus.StartListPublished)]
+    [InlineData(ClassStatus.Finished)]
+    public async Task Actions_WhenClassIsNotStarted_ReturnConflict(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, status: status, withResult: status == ClassStatus.Finished);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var result = await controller.AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Actions_ForAnotherOrganizersEntry_ReturnNotFound()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, Guid.NewGuid())
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.IsType<NotFoundResult>(result.Result);
+        Assert.Equal(0, (await db.Results.SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task Actions_ForUnknownEntry_ReturnNotFound()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(Guid.NewGuid(), new ResultsController.DeltaRequest(1));
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+}
