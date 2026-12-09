@@ -11,18 +11,25 @@ vi.mock("@/lib/api", async () => {
 
 function renderButton(props: Partial<React.ComponentProps<typeof FinishClassButton>> = {}) {
   const onFinished = props.onFinished ?? vi.fn();
-  render(
-    <FinishClassButton
-      classId="class-1"
-      unscoredCount={0}
-      notArrivedCount={0}
-      hasUnsavedTime={false}
-      disabled={false}
-      onFinished={onFinished}
-      {...props}
-    />,
-  );
-  return { onFinished };
+  const onConflict = props.onConflict ?? vi.fn();
+  const allProps = {
+    classId: "class-1",
+    unscoredCount: 0,
+    notArrivedCount: 0,
+    hasUnsavedTime: false,
+    disabled: false,
+    ...props,
+    onFinished,
+    onConflict,
+  };
+  const { rerender } = render(<FinishClassButton {...allProps} />);
+  return {
+    onFinished,
+    onConflict,
+    // Re-renders with changed props, keeping the component's own state (e.g. an open confirmation).
+    update: (changed: Partial<React.ComponentProps<typeof FinishClassButton>>) =>
+      rerender(<FinishClassButton {...allProps} {...changed} />),
+  };
 }
 
 describe("FinishClassButton", () => {
@@ -126,27 +133,81 @@ describe("FinishClassButton", () => {
     expect(screen.getByRole("button", { name: "Avbryt" })).toBeDisabled();
   });
 
-  it("explains a 409 and returns to the button", async () => {
+  it("explains a 409, asks for a refresh and returns to the button", async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(409, "Conflict"));
     const user = userEvent.setup();
-    const { onFinished } = renderButton();
+    const { onFinished, onConflict } = renderButton();
 
     await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
     await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/kan inte avslutas just nu/i);
     expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
+    expect(onConflict).toHaveBeenCalledTimes(1);
     expect(onFinished).not.toHaveBeenCalled();
   });
 
-  it("shows a generic error for other failures", async () => {
+  it("shows a generic error for other failures without refreshing", async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new Error("boom"));
     const user = userEvent.setup();
-    renderButton();
+    const { onConflict } = renderButton();
 
     await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
     await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte avsluta klassen/i);
+    expect(onConflict).not.toHaveBeenCalled();
+  });
+
+  it("disables the confirm button when a time becomes unsaved while the confirmation is open", async () => {
+    const user = userEvent.setup();
+    const { update } = renderButton();
+
+    await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+    expect(screen.getByRole("button", { name: "Ja, avsluta klassen" })).toBeEnabled();
+
+    update({ hasUnsavedTime: true });
+
+    expect(screen.getByRole("button", { name: "Ja, avsluta klassen" })).toBeDisabled();
+    expect(screen.getByText(/spara eller rensa den osparade tiden först/i)).toBeInTheDocument();
+  });
+
+  describe("focus", () => {
+    it("moves to the confirmation heading when the confirmation opens", async () => {
+      const user = userEvent.setup();
+      renderButton();
+
+      await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+
+      expect(screen.getByRole("heading", { name: "Avsluta klassen?" })).toHaveFocus();
+    });
+
+    it("returns to the button when the confirmation is cancelled", async () => {
+      const user = userEvent.setup();
+      renderButton();
+
+      await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+      await user.click(screen.getByRole("button", { name: "Avbryt" }));
+
+      expect(screen.getByRole("button", { name: "Avsluta klassen" })).toHaveFocus();
+    });
+
+    it("returns to the button after a failed attempt", async () => {
+      vi.mocked(apiFetch).mockRejectedValueOnce(new Error("boom"));
+      const user = userEvent.setup();
+      renderButton();
+
+      await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+      await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+      await screen.findByRole("alert");
+      expect(screen.getByRole("button", { name: "Avsluta klassen" })).toHaveFocus();
+    });
+
+    it("does not take focus on first render", () => {
+      renderButton();
+
+      expect(screen.getByRole("button", { name: "Avsluta klassen" })).not.toHaveFocus();
+    });
   });
 });

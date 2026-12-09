@@ -43,6 +43,7 @@ export type ResultClassInfoDto = {
   competitionName: string;
   refusalCounts: boolean;
   maxRefusalsBeforeDQ: number | null;
+  allowNoTimeResults: boolean;
 };
 
 export type ClassResultsDto = { classInfo: ResultClassInfoDto; entries: ResultEntryDto[] };

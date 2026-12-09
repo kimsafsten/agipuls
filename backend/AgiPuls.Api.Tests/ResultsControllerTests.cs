@@ -65,7 +65,8 @@ public class ResultsControllerTests
         ClassStatus status = ClassStatus.Started,
         bool refusalCounts = true,
         int? maxRefusalsBeforeDq = 3,
-        bool withResult = true)
+        bool withResult = true,
+        bool allowNoTimeResults = false)
     {
         var organizerId = Guid.NewGuid();
         var competition = new Competition
@@ -81,6 +82,7 @@ public class ResultsControllerTests
             Name = "Test rules",
             RefusalCounts = refusalCounts,
             MaxRefusalsBeforeDQ = maxRefusalsBeforeDq,
+            AllowNoTimeResults = allowNoTimeResults,
         };
         var classEntity = new Class
         {
@@ -138,6 +140,20 @@ public class ResultsControllerTests
         Assert.Equal("Rex", entry.DogName);
         Assert.Equal("Anna Andersson", entry.HandlerName);
         Assert.NotNull(entry.Result);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetClassResults_ReturnsWhetherTheRuleSetAllowsResultsWithoutTime(bool allowNoTimeResults)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, allowNoTimeResults: allowNoTimeResults);
+
+        var result = await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        var dto = Assert.IsType<ResultsController.ClassResultsDto>(result.Value);
+        Assert.Equal(allowNoTimeResults, dto.ClassInfo.AllowNoTimeResults);
     }
 
     [Fact]

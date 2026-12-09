@@ -23,7 +23,13 @@ const baseResult: ResultDto = {
 };
 
 function makeData(
-  options: { status?: number; refusalCounts?: boolean; first?: Partial<ResultDto>; second?: Partial<ResultDto> } = {},
+  options: {
+    status?: number;
+    refusalCounts?: boolean;
+    allowNoTimeResults?: boolean;
+    first?: Partial<ResultDto>;
+    second?: Partial<ResultDto>;
+  } = {},
 ): ClassResultsDto {
   return {
     classInfo: {
@@ -39,6 +45,7 @@ function makeData(
       competitionName: "Club Championship",
       refusalCounts: options.refusalCounts ?? true,
       maxRefusalsBeforeDQ: 3,
+      allowNoTimeResults: options.allowNoTimeResults ?? false,
     },
     entries: [
       {
@@ -363,6 +370,38 @@ describe("ResultEntry", () => {
       await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
 
       expect(screen.getByText("1 start saknar resultat.")).toBeInTheDocument();
+    });
+
+    it("offers to finish a started class that has no entries", async () => {
+      mockApi({ ...makeData(), entries: [] });
+
+      renderResultEntry();
+
+      expect(await screen.findByText(/inga anmälningar i den här klassen/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
+    });
+
+    it("does not warn about missing results when the rule set allows results without time", async () => {
+      // Neither dog has a time, which is normal for a clear round.
+      mockApi(makeData({ allowNoTimeResults: true }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
+
+      expect(screen.getByText(/avsluta klassen\?/i)).toBeInTheDocument();
+      expect(screen.queryByText(/saknar resultat/i)).not.toBeInTheDocument();
+    });
+
+    it("fetches the class again when finishing it is rejected with a conflict", async () => {
+      mockApi(makeData(), new ApiError(409, "Conflict"));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
+      await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+      await waitFor(() => expect(getCalls()).toHaveLength(2));
     });
 
     it("is disabled while a time has been typed but not saved", async () => {

@@ -148,6 +148,28 @@ export default function ResultEntry({ classId }: { classId: string }) {
     </p>
   );
 
+  // Built before the empty-class return below: a started class without entries must still be
+  // possible to finish.
+  const finishButton = classInfo.status === CLASS_STATUS.Started && (
+    <FinishClassButton
+      classId={classId}
+      // Without times there is no way to tell an unrun dog from a clear round, so don't warn.
+      unscoredCount={classInfo.allowNoTimeResults ? 0 : entries.filter(isUnscored).length}
+      notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
+      hasUnsavedTime={anyUnsavedTime}
+      disabled={busy}
+      // Refetching returns the class as Finished (so the screen locks) and without the entries
+      // that didn't show up.
+      onFinished={async () => {
+        await mutate();
+      }}
+      // A 409 means the class was already finished (or changed) elsewhere; show its current state.
+      onConflict={async () => {
+        await mutate();
+      }}
+    />
+  );
+
   // A finished class leaves out the entries that didn't show up, so it can end up empty even
   // though it had entries.
   if (entries.length === 0) {
@@ -157,6 +179,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
         <p className="text-gray-600">
           {locked ? "Inga ankomna anmälningar i den här klassen." : "Inga anmälningar i den här klassen."}
         </p>
+        {finishButton}
       </div>
     );
   }
@@ -205,20 +228,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
         )}
       </div>
 
-      {classInfo.status === CLASS_STATUS.Started && (
-        <FinishClassButton
-          classId={classId}
-          unscoredCount={entries.filter(isUnscored).length}
-          notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
-          hasUnsavedTime={anyUnsavedTime}
-          disabled={busy}
-          onFinished={async () => {
-            // Refetching returns the class as Finished (so the screen locks) and without the
-            // entries that didn't show up.
-            await mutate();
-          }}
-        />
-      )}
+      {finishButton}
     </div>
   );
 }
