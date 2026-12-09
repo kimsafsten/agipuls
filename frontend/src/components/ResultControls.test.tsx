@@ -31,7 +31,7 @@ function renderControls(
   render(
     <ResultControls
       entry={makeEntry()}
-      refusalCounts={true}
+      showRefusals={true}
       locked={false}
       busy={false}
       error={null}
@@ -60,7 +60,7 @@ describe("ResultControls", () => {
   });
 
   it("hides the refusal counter when the rule set does not count refusals", () => {
-    renderControls({ refusalCounts: false });
+    renderControls({ showRefusals: false });
 
     expect(screen.queryByRole("group", { name: "Vägringar" })).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "5-fel" })).toBeInTheDocument();
@@ -173,7 +173,7 @@ describe("ResultControls", () => {
     const { rerender } = render(
       <ResultControls
         entry={makeEntry()}
-        refusalCounts={true}
+        showRefusals={true}
         locked={false}
         busy={false}
         error={null}
@@ -188,7 +188,7 @@ describe("ResultControls", () => {
     rerender(
       <ResultControls
         entry={makeEntry()}
-        refusalCounts={true}
+        showRefusals={true}
         locked={false}
         busy={false}
         error={null}

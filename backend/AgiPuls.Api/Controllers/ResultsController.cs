@@ -87,8 +87,15 @@ namespace AgiPuls.Api.Controllers
         }
 
         [HttpPost("entries/{entryId}/result/refusals")]
-        public Task<ActionResult<ResultDto>> AdjustRefusals(Guid entryId, DeltaRequest request) =>
-            ApplyDeltaAsync(entryId, request, r => r.Refusals, (r, value) => r.Refusals = value);
+        public async Task<ActionResult<ResultDto>> AdjustRefusals(Guid entryId, DeltaRequest request)
+        {
+            // The class's RuleSet decides the threshold; null means refusals never disqualify.
+            var maxRefusals = await GetMaxRefusalsBeforeDqAsync(entryId);
+
+            return await ApplyDeltaAsync(
+                entryId, request, r => r.Refusals, (r, value) => r.Refusals = value,
+                (r, oldCount, newCount) => ApplyAutoDisqualification(r, maxRefusals, oldCount, newCount));
+        }
 
         [HttpPost("entries/{entryId}/result/course-faults")]
         public Task<ActionResult<ResultDto>> AdjustCourseFaults(Guid entryId, DeltaRequest request) =>
@@ -149,7 +156,8 @@ namespace AgiPuls.Api.Controllers
         // is a concurrency token, so our UPDATE would affect 0 rows) the delta is re-applied to
         // the fresh value. That way two devices tapping "+" at the same moment both count.
         private async Task<ActionResult<ResultDto>> ApplyDeltaAsync(
-            Guid entryId, DeltaRequest request, Func<Result, int> get, Action<Result, int> set)
+            Guid entryId, DeltaRequest request, Func<Result, int> get, Action<Result, int> set,
+            Action<Result, int, int>? afterChange = null)
         {
             if (request.Delta is not (1 or -1))
             {
@@ -170,7 +178,9 @@ namespace AgiPuls.Api.Controllers
                     return Conflict("The count cannot go below zero.");
                 }
 
+                var previous = get(result!);
                 set(result!, updated);
+                afterChange?.Invoke(result!, previous, updated);
                 if (await TrySaveAsync())
                 {
                     return ResultDto.FromModel(result!);
@@ -182,6 +192,33 @@ namespace AgiPuls.Api.Controllers
 
             return Conflict(ChangedByOthersMessage);
         }
+
+        // Reaching the threshold sets IsDisqualified. Dropping back below it (an undone tap)
+        // clears it again. IsDisqualified is a single flag, so a manual disqualification on a
+        // dog sitting exactly at the threshold is cleared by that same "-" tap too.
+        private static void ApplyAutoDisqualification(Result result, int? maxRefusals, int oldCount, int newCount)
+        {
+            if (maxRefusals is not { } max)
+            {
+                return;
+            }
+
+            if (newCount >= max)
+            {
+                result.IsDisqualified = true;
+            }
+            else if (oldCount >= max)
+            {
+                result.IsDisqualified = false;
+            }
+        }
+
+        private Task<int?> GetMaxRefusalsBeforeDqAsync(Guid entryId) =>
+            (from e in Db.Entries
+             where e.Id == entryId
+             join c in Db.Classes on e.ClassId equals c.Id
+             join r in Db.RuleSets on c.RuleSetId equals r.Id
+             select r.MaxRefusalsBeforeDQ).SingleOrDefaultAsync();
 
         // Returns the tracked Result, or the error to send back: 404 if the entry isn't in one
         // of this organizer's classes, 409 if the class isn't Started (not started yet, or
