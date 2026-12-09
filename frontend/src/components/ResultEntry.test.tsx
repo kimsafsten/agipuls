@@ -379,6 +379,26 @@ describe("ResultEntry", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("5-fel 1"));
       expect(getCalls()).toHaveLength(1);
     });
+
+    it("shows the disqualification as soon as a refusal tap reaches the limit, without refetching", async () => {
+      // The server disqualifies automatically; the response to the tap already carries it.
+      mockApi(makeData({ first: { refusals: 2 } }), {
+        ...baseResult,
+        refusals: 3,
+        isDisqualified: true,
+        rowVersion: "v2",
+      });
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Öka Vägringar" }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("DiskvalificeradVägringar 3"),
+      );
+      expect(screen.getByText("Diskvalificerad", { selector: "p" })).toBeInTheDocument();
+      expect(getCalls()).toHaveLength(1);
+    });
   });
 
   describe("unsaved time", () => {

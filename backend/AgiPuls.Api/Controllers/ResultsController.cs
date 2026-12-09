@@ -87,15 +87,11 @@ namespace AgiPuls.Api.Controllers
         }
 
         [HttpPost("entries/{entryId}/result/refusals")]
-        public async Task<ActionResult<ResultDto>> AdjustRefusals(Guid entryId, DeltaRequest request)
-        {
-            // The class's RuleSet decides the threshold; null means refusals never disqualify.
-            var maxRefusals = await GetMaxRefusalsBeforeDqAsync(entryId);
-
-            return await ApplyDeltaAsync(
+        public Task<ActionResult<ResultDto>> AdjustRefusals(Guid entryId, DeltaRequest request) =>
+            ApplyDeltaAsync(
                 entryId, request, r => r.Refusals, (r, value) => r.Refusals = value,
-                (r, oldCount, newCount) => ApplyAutoDisqualification(r, maxRefusals, oldCount, newCount));
-        }
+                (r, ruleSet, oldCount, newCount) =>
+                    ApplyAutoDisqualification(r, ruleSet.MaxRefusalsBeforeDQ, oldCount, newCount));
 
         [HttpPost("entries/{entryId}/result/course-faults")]
         public Task<ActionResult<ResultDto>> AdjustCourseFaults(Guid entryId, DeltaRequest request) =>
@@ -104,7 +100,7 @@ namespace AgiPuls.Api.Controllers
         [HttpPut("entries/{entryId}/result/disqualified")]
         public async Task<ActionResult<ResultDto>> SetDisqualified(Guid entryId, SetDisqualifiedRequest request)
         {
-            var (result, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
+            var (result, _, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
             if (error is not null)
             {
                 return error;
@@ -123,7 +119,7 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("TimeSeconds must be positive, at most 9999.99, with at most two decimals.");
             }
 
-            var (result, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
+            var (result, _, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
             if (error is not null)
             {
                 return error;
@@ -141,7 +137,7 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("Unknown AttendanceStatus.");
             }
 
-            var (result, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
+            var (result, _, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
             if (error is not null)
             {
                 return error;
@@ -157,7 +153,7 @@ namespace AgiPuls.Api.Controllers
         // the fresh value. That way two devices tapping "+" at the same moment both count.
         private async Task<ActionResult<ResultDto>> ApplyDeltaAsync(
             Guid entryId, DeltaRequest request, Func<Result, int> get, Action<Result, int> set,
-            Action<Result, int, int>? afterChange = null)
+            Action<Result, RuleSet, int, int>? afterChange = null)
         {
             if (request.Delta is not (1 or -1))
             {
@@ -166,21 +162,21 @@ namespace AgiPuls.Api.Controllers
 
             for (var attempt = 1; attempt <= MaxDeltaAttempts; attempt++)
             {
-                var (result, error) = await LoadEditableResultAsync(entryId);
+                var (result, ruleSet, error) = await LoadEditableResultAsync(entryId);
                 if (error is not null)
                 {
                     return error;
                 }
 
-                var updated = get(result!) + request.Delta;
+                var previous = get(result!);
+                var updated = previous + request.Delta;
                 if (updated < 0)
                 {
                     return Conflict("The count cannot go below zero.");
                 }
 
-                var previous = get(result!);
                 set(result!, updated);
-                afterChange?.Invoke(result!, previous, updated);
+                afterChange?.Invoke(result!, ruleSet!, previous, updated);
                 if (await TrySaveAsync())
                 {
                     return ResultDto.FromModel(result!);
@@ -213,35 +209,30 @@ namespace AgiPuls.Api.Controllers
             }
         }
 
-        private Task<int?> GetMaxRefusalsBeforeDqAsync(Guid entryId) =>
-            (from e in Db.Entries
-             where e.Id == entryId
-             join c in Db.Classes on e.ClassId equals c.Id
-             join r in Db.RuleSets on c.RuleSetId equals r.Id
-             select r.MaxRefusalsBeforeDQ).SingleOrDefaultAsync();
-
-        // Returns the tracked Result, or the error to send back: 404 if the entry isn't in one
+        // Returns the tracked Result and the class's RuleSet, or the error to send back: 404 if the entry isn't in one
         // of this organizer's classes, 409 if the class isn't Started (not started yet, or
         // Finished and locked), 400/409 for a malformed/stale RowVersion when one is required.
-        private async Task<(Result? Result, ActionResult? Error)> LoadEditableResultAsync(
+        private async Task<(Result? Result, RuleSet? RuleSet, ActionResult? Error)> LoadEditableResultAsync(
             Guid entryId, string? expectedRowVersion = null)
         {
             var organizerId = GetOrganizerId();
-            var classEntity = await (
+            var loaded = await (
                 from e in Db.Entries
                 where e.Id == entryId
                 join c in Db.Classes on e.ClassId equals c.Id
                 join comp in Db.Competitions on c.CompetitionId equals comp.Id
+                join rs in Db.RuleSets on c.RuleSetId equals rs.Id
                 where comp.OrganizerId == organizerId
-                select c).SingleOrDefaultAsync();
+                select new { Class = c, RuleSet = rs }).SingleOrDefaultAsync();
+            var classEntity = loaded?.Class;
             if (classEntity is null)
             {
-                return (null, NotFound());
+                return (null, null, NotFound());
             }
 
             if (classEntity.Status != ClassStatus.Started)
             {
-                return (null, Conflict("Results can only be edited while the class is started."));
+                return (null, null, Conflict("Results can only be edited while the class is started."));
             }
 
             // Class.Status is a concurrency token. Marking it modified (to the same value) makes
@@ -252,7 +243,7 @@ namespace AgiPuls.Api.Controllers
             var result = await Db.Results.SingleOrDefaultAsync(r => r.EntryId == entryId);
             if (result is null)
             {
-                return (null, NotFound());
+                return (null, null, NotFound());
             }
 
             if (expectedRowVersion is not null)
@@ -264,16 +255,16 @@ namespace AgiPuls.Api.Controllers
                 }
                 catch (FormatException)
                 {
-                    return (null, BadRequest("RowVersion is not valid base64."));
+                    return (null, null, BadRequest("RowVersion is not valid base64."));
                 }
 
                 if (!expected.AsSpan().SequenceEqual(result.RowVersion))
                 {
-                    return (null, Conflict(ChangedByOthersMessage));
+                    return (null, null, Conflict(ChangedByOthersMessage));
                 }
             }
 
-            return (result, null);
+            return (result, loaded!.RuleSet, null);
         }
 
         private async Task<ActionResult<ResultDto>> SaveAsync(Result result) =>
