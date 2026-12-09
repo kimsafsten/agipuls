@@ -163,6 +163,65 @@ public class ResultsControllerTests
         Assert.IsType<NotFoundResult>(result.Result);
     }
 
+    // Marks the seeded entry (Rex) as not arrived and adds a second entry (Buster) that is present.
+    private static async Task AddNotArrivedRexAndPresentBusterAsync(AgiPulsDbContext db, Seeded seeded)
+    {
+        (await db.Results.SingleAsync(r => r.EntryId == seeded.EntryId)).AttendanceStatus = AttendanceStatus.NotArrived;
+
+        var handler = new Handler { Name = "Erik Eriksson", Email = "erik@example.com" };
+        var dog = new Dog
+        {
+            Name = "Buster", Breed = "Shetland Sheepdog", DateOfBirth = new DateOnly(2021, 3, 2), HandlerId = handler.Id,
+        };
+        var entry = new Entry { DogId = dog.Id, ClassId = seeded.ClassId, StartNumber = 2 };
+
+        db.Handlers.Add(handler);
+        db.Dogs.Add(dog);
+        db.Entries.Add(entry);
+        db.Results.Add(new Result { EntryId = entry.Id });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task GetClassResults_WhenClassIsFinished_OmitsNotArrivedEntries()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, status: ClassStatus.Finished);
+        await AddNotArrivedRexAndPresentBusterAsync(db, seeded);
+
+        var result = await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        var dto = Assert.IsType<ResultsController.ClassResultsDto>(result.Value);
+        Assert.Equal("Buster", Assert.Single(dto.Entries).DogName);
+    }
+
+    [Fact]
+    public async Task GetClassResults_WhenClassIsStarted_StillListsNotArrivedEntries()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, status: ClassStatus.Started);
+        await AddNotArrivedRexAndPresentBusterAsync(db, seeded);
+
+        var result = await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        var dto = Assert.IsType<ResultsController.ClassResultsDto>(result.Value);
+        Assert.Equal(["Rex", "Buster"], dto.Entries.Select(e => e.DogName));
+    }
+
+    [Fact]
+    public async Task GetClassResults_WhenClassIsFinished_KeepsNotArrivedRowsInDatabase()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, status: ClassStatus.Finished);
+        await AddNotArrivedRexAndPresentBusterAsync(db, seeded);
+
+        await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        Assert.Equal(2, await db.Entries.CountAsync(e => e.ClassId == seeded.ClassId));
+        Assert.Equal(2, await db.Results.CountAsync());
+        Assert.Equal(1, await db.Results.CountAsync(r => r.AttendanceStatus == AttendanceStatus.NotArrived));
+    }
+
     // --- Counters (refusals and 5-fel / course faults) ---
 
     [Fact]

@@ -49,5 +49,38 @@ namespace AgiPuls.Api.Controllers
 
             return ClassesController.ClassDto.FromModel(classEntity);
         }
+
+        // Finishing only moves Class.Status to Finished. That is what locks the Results: every
+        // result-editing endpoint rejects a class that isn't Started. No Result is touched or
+        // deleted, NotArrived ones included.
+        [HttpPost("classes/{classId}/finish")]
+        public async Task<ActionResult<ClassesController.ClassDto>> Finish(Guid classId)
+        {
+            var classEntity = await GetOwnedClassAsync(classId);
+            if (classEntity is null)
+            {
+                return NotFound();
+            }
+
+            if (classEntity.Status != ClassStatus.Started)
+            {
+                return Conflict("The class can only be finished while it is started.");
+            }
+
+            classEntity.Status = ClassStatus.Finished;
+
+            try
+            {
+                await Db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A concurrent request already finished this class between our status check and
+                // this save (Class.Status is a concurrency token, so the UPDATE affected 0 rows).
+                return Conflict("The class can only be finished while it is started.");
+            }
+
+            return ClassesController.ClassDto.FromModel(classEntity);
+        }
     }
 }

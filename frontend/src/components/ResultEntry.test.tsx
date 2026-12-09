@@ -312,6 +312,95 @@ describe("ResultEntry", () => {
     expect(await screen.findByText(/inga anmälningar i den här klassen/i)).toBeInTheDocument();
   });
 
+  it("still says the class is finished when nobody who arrived is left to list", async () => {
+    const data = makeData({ status: 3 });
+    mockApi({ ...data, entries: [] });
+
+    renderResultEntry();
+
+    expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
+    expect(screen.getByText(/inga ankomna anmälningar i den här klassen/i)).toBeInTheDocument();
+  });
+
+  describe("finishing the class", () => {
+    it("offers to finish a started class", async () => {
+      mockApi(makeData());
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
+    });
+
+    it.each([
+      ["not started", 1],
+      ["finished", 3],
+    ])("does not offer to finish a class that is %s", async (_label, status) => {
+      mockApi(makeData({ status }));
+
+      renderResultEntry();
+
+      await screen.findByRole("button", { name: /buster/i });
+      expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
+    });
+
+    it("says how many entries that did not arrive will be struck, without a missing-result warning", async () => {
+      // Buster is scored and Rex is not arrived, so nothing is left unscored.
+      mockApi(makeData({ first: { timeSeconds: 32.5 }, second: { attendanceStatus: 1 } }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
+
+      expect(screen.getByText(/ej ankomna anmälningar \(1\) stryks från resultatlistan/i)).toBeInTheDocument();
+      expect(screen.queryByText(/saknar resultat/i)).not.toBeInTheDocument();
+    });
+
+    it("warns about entries that have no result yet", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.5 } }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
+
+      expect(screen.getByText("1 start saknar resultat.")).toBeInTheDocument();
+    });
+
+    it("is disabled while a time has been typed but not saved", async () => {
+      mockApi(makeData());
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+
+      expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+    });
+
+    it("locks the screen and drops the entries that did not arrive once the class is finished", async () => {
+      let finished = false;
+      const started = makeData({ first: { timeSeconds: 32.5 }, second: { attendanceStatus: 1 } });
+      const finishedData: ClassResultsDto = {
+        classInfo: { ...started.classInfo, status: 3 },
+        entries: [started.entries[0]],
+      };
+      vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+        if (path === RESULTS_PATH) return finished ? finishedData : started;
+        finished = true;
+        return {};
+      });
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
+      await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+      expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /rex/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
+      expect(actionCalls()).toEqual([["/api/classes/class-1/finish", { method: "POST" }]]);
+    });
+  });
+
   describe("faults in the list", () => {
     it("shows refusals and 5-fel under the time", async () => {
       mockApi(makeData({ first: { timeSeconds: 32.45, refusals: 2, courseFaults: 1 } }));

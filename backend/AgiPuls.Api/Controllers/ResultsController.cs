@@ -76,7 +76,13 @@ namespace AgiPuls.Api.Controllers
                 classEntity.CompetitionId, classEntity.Competition!.Name,
                 ruleSet.RefusalCounts, ruleSet.MaxRefusalsBeforeDQ);
 
-            var entryDtos = entries
+            // A finished class no longer lists the entries that didn't show up. Their rows stay in
+            // the database; they are only left out of what is returned.
+            var visibleEntries = classEntity.Status == ClassStatus.Finished
+                ? entries.Where(e => e.Result?.AttendanceStatus != AttendanceStatus.NotArrived)
+                : entries;
+
+            var entryDtos = visibleEntries
                 .OrderBy(e => e.StartNumber ?? int.MaxValue)
                 .Select(e => new ResultEntryDto(
                     e.Id, e.StartNumber, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name,
