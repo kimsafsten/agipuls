@@ -5,15 +5,36 @@ using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace AgiPuls.Api.Tests;
 
 public class ClassLifecycleControllerTests
 {
-    private static AgiPulsDbContext CreateDb(string? dbName = null) =>
+    private static AgiPulsDbContext CreateDb(string? dbName = null, params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<AgiPulsDbContext>()
             .UseInMemoryDatabase(dbName ?? Guid.NewGuid().ToString())
+            .AddInterceptors(interceptors)
             .Options);
+
+    // Runs an action just before the first SaveChanges of the context it is attached to, i.e.
+    // after the controller has loaded its data but before it writes.
+    private sealed class BeforeFirstSaveInterceptor(Func<Task> action) : SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done)
+            {
+                _done = true;
+                await action();
+            }
+
+            return result;
+        }
+    }
 
     private static ClassLifecycleController CreateController(AgiPulsDbContext db, Guid organizerId)
     {
@@ -232,6 +253,124 @@ public class ClassLifecycleControllerTests
 
         var controller = CreateController(db, organizerId);
         var result = await controller.Start(Guid.NewGuid(), new ClassLifecycleController.StartClassRequest(120, 35.5m));
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    // --- Finish ---
+
+    [Fact]
+    public async Task Finish_SetsStatusToFinished()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Started);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Finish(classId);
+
+        var dto = Assert.IsType<ClassesController.ClassDto>(result.Value);
+        Assert.Equal(ClassStatus.Finished, dto.Status);
+        Assert.Equal(ClassStatus.Finished, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task Finish_LeavesEveryResultUntouchedIncludingNotArrived()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Started);
+        var rexId = await SeedEntryAsync(db, classId, "Rex", startNumber: 1);
+        var busterId = await SeedEntryAsync(db, classId, "Buster", startNumber: 2);
+        db.Results.Add(new Result { EntryId = rexId, AttendanceStatus = AttendanceStatus.Present, CourseFaults = 2, TimeSeconds = 31.25m });
+        db.Results.Add(new Result { EntryId = busterId, AttendanceStatus = AttendanceStatus.NotArrived });
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db, organizerId);
+        await controller.Finish(classId);
+
+        var results = await db.Results.ToListAsync();
+        Assert.Equal(2, results.Count);
+
+        var rex = Assert.Single(results, r => r.EntryId == rexId);
+        Assert.Equal(AttendanceStatus.Present, rex.AttendanceStatus);
+        Assert.Equal(2, rex.CourseFaults);
+        Assert.Equal(31.25m, rex.TimeSeconds);
+
+        var buster = Assert.Single(results, r => r.EntryId == busterId);
+        Assert.Equal(AttendanceStatus.NotArrived, buster.AttendanceStatus);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Draft)]
+    [InlineData(ClassStatus.StartListPublished)]
+    [InlineData(ClassStatus.Finished)]
+    public async Task Finish_WhenClassIsNotStarted_ReturnsConflict(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, status);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Finish(classId);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(status, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task Finish_WhenClassIsFinishedBetweenLoadAndSave_ReturnsConflict()
+    {
+        var name = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+
+        Guid classId;
+        using (var setupDb = CreateDb(name))
+        {
+            var competitionId = await SeedCompetitionAsync(setupDb, organizerId);
+            classId = await SeedClassAsync(setupDb, competitionId, ClassStatus.Started);
+        }
+
+        // A second device finishes the class after our controller has loaded it but before it saves.
+        var finishElsewhere = new BeforeFirstSaveInterceptor(async () =>
+        {
+            using var otherDb = CreateDb(name);
+            (await otherDb.Classes.SingleAsync()).Status = ClassStatus.Finished;
+            await otherDb.SaveChangesAsync();
+        });
+
+        using var db = CreateDb(name, finishElsewhere);
+        var result = await CreateController(db, organizerId).Finish(classId);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Finish_WhenOrganizerDoesNotOwnCompetition_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var competitionId = await SeedCompetitionAsync(db, Guid.NewGuid());
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Started);
+
+        var controller = CreateController(db, Guid.NewGuid());
+        var result = await controller.Finish(classId);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+        Assert.Equal(ClassStatus.Started, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task Finish_WhenClassDoesNotExist_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        await SeedCompetitionAsync(db, organizerId);
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Finish(Guid.NewGuid());
 
         Assert.IsType<NotFoundResult>(result.Result);
     }

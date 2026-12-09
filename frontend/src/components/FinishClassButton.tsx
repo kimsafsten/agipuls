@@ -1,0 +1,127 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ApiError, apiFetch } from "@/lib/api";
+
+export default function FinishClassButton({
+  classId,
+  unscoredCount,
+  notArrivedCount,
+  hasUnsavedTime,
+  disabled,
+  onFinished,
+  onConflict,
+}: {
+  classId: string;
+  unscoredCount: number;
+  notArrivedCount: number;
+  hasUnsavedTime: boolean;
+  disabled: boolean;
+  onFinished: () => void | Promise<void>;
+  onConflict: () => void | Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const hasOpened = useRef(false);
+
+  // The button and the confirmation replace each other, so focus has to be moved by hand or it
+  // would fall back to the page: into the confirmation's heading, and back to the button when the
+  // confirmation is closed again (cancelled, or after an error).
+  useEffect(() => {
+    if (confirming) {
+      hasOpened.current = true;
+      headingRef.current?.focus();
+    } else if (hasOpened.current) {
+      buttonRef.current?.focus();
+    }
+  }, [confirming]);
+
+  // A typed time lives only in the page, so finishing (which locks every result) would lose it.
+  const blocked = hasUnsavedTime || disabled;
+
+  async function handleConfirm() {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/classes/${classId}/finish`, { method: "POST" });
+      await onFinished();
+    } catch (err) {
+      setConfirming(false);
+      if (err instanceof ApiError && err.status === 409) {
+        setError("Klassen kan inte avslutas just nu. Uppdaterar…");
+        await onConflict();
+      } else {
+        setError("Kunde inte avsluta klassen. Försök igen.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (confirming) {
+    return (
+      <div role="group" aria-labelledby="confirm-finish-heading" className="max-w-md space-y-4 rounded border p-4">
+        <h2
+          id="confirm-finish-heading"
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-heading text-xl font-extrabold text-navy outline-none"
+        >
+          Avsluta klassen?
+        </h2>
+        <p>Resultaten låses och det går inte att ångra.</p>
+        {unscoredCount > 0 && (
+          <p className="font-medium">
+            {unscoredCount} {unscoredCount === 1 ? "start saknar" : "starter saknar"} resultat.
+          </p>
+        )}
+        {notArrivedCount > 0 && <p>Ej ankomna anmälningar ({notArrivedCount}) stryks från resultatlistan.</p>}
+        {hasUnsavedTime && <p className="text-sm text-red-600">Spara eller rensa den osparade tiden först.</p>}
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={submitting || hasUnsavedTime}
+            className="min-h-11 rounded bg-purple px-6 py-2 font-medium text-white disabled:opacity-50"
+          >
+            {submitting ? "Avslutar…" : "Ja, avsluta klassen"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            disabled={submitting}
+            className="min-h-11 rounded border px-6 py-2 font-medium disabled:opacity-50"
+          >
+            Avbryt
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-6 space-y-2">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => {
+          setError(null);
+          setConfirming(true);
+        }}
+        disabled={blocked}
+        className="min-h-11 rounded border border-navy px-6 py-2 font-medium text-navy disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Avsluta klassen
+      </button>
+      {hasUnsavedTime && <p className="text-sm text-gray-700">Spara eller rensa den osparade tiden först.</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

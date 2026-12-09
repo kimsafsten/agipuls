@@ -38,6 +38,7 @@ function resultsWithStatus(status: number) {
       competitionName: "Club Championship",
       refusalCounts: true,
       maxRefusalsBeforeDQ: 3,
+      allowNoTimeResults: false,
     },
     entries: [
       { entryId: "e1", startNumber: 1, dogName: "Buster", dogBreed: "", handlerName: "Erik Eriksson", result: resultFor(status) },

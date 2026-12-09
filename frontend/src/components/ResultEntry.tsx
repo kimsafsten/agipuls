@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import useSWR from "swr";
-import ResultControls, { type ResultAction } from "@/components/ResultControls";
+import FinishClassButton from "@/components/FinishClassButton";
+import ResultControls,{ type ResultAction } from "@/components/ResultControls";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
@@ -146,15 +147,51 @@ export default function ResultEntry({ classId }: { classId: string }) {
     }
   }
 
-  if (entries.length === 0) return <p className="text-gray-600">Inga anmälningar i den här klassen.</p>;
+  const lockedNotice = locked && (
+    <p className="mb-4 rounded border border-gray-400 bg-gray-100 px-4 py-2 font-medium">
+      Klassen är avslutad. Resultaten är låsta.
+    </p>
+  );
+
+  // Built before the empty-class return below: a started class without entries must still be
+  // possible to finish.
+  const finishButton = classInfo.status === CLASS_STATUS.Started && (
+    <FinishClassButton
+      classId={classId}
+      // Without times there is no way to tell an unrun dog from a clear round, so don't warn.
+      unscoredCount={classInfo.allowNoTimeResults ? 0 : entries.filter(isUnscored).length}
+      notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
+      hasUnsavedTime={anyUnsavedTime}
+      disabled={busy}
+      // Refetching returns the class as Finished (so the screen locks) and without the entries
+      // that didn't show up.
+      onFinished={async () => {
+        await mutate();
+      }}
+      // A 409 means the class was already finished (or changed) elsewhere; show its current state.
+      onConflict={async () => {
+        await mutate();
+      }}
+    />
+  );
+
+  // A finished class leaves out the entries that didn't show up, so it can end up empty even
+  // though it had entries.
+  if (entries.length === 0) {
+    return (
+      <div>
+        {lockedNotice}
+        <p className="text-gray-600">
+          {locked ? "Inga ankomna anmälningar i den här klassen." : "Inga anmälningar i den här klassen."}
+        </p>
+        {finishButton}
+      </div>
+    );
+  }
 
   return (
     <div>
-      {locked && (
-        <p className="mb-4 rounded border border-gray-400 bg-gray-100 px-4 py-2 font-medium">
-          Klassen är avslutad. Resultaten är låsta.
-        </p>
-      )}
+      {lockedNotice}
 
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <ul className="divide-y rounded border">
@@ -195,6 +232,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
           />
         )}
       </div>
+
+      {finishButton}
     </div>
   );
 }

@@ -24,7 +24,8 @@ namespace AgiPuls.Api.Controllers
             Guid CompetitionId,
             string CompetitionName,
             bool RefusalCounts,
-            int? MaxRefusalsBeforeDQ);
+            int? MaxRefusalsBeforeDQ,
+            bool AllowNoTimeResults);
 
         public record ResultDto(
             int Refusals,
@@ -74,9 +75,15 @@ namespace AgiPuls.Api.Controllers
                 classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
                 classEntity.JudgeName, classEntity.Status, classEntity.CourseLength, classEntity.ReferenceTime,
                 classEntity.CompetitionId, classEntity.Competition!.Name,
-                ruleSet.RefusalCounts, ruleSet.MaxRefusalsBeforeDQ);
+                ruleSet.RefusalCounts, ruleSet.MaxRefusalsBeforeDQ, ruleSet.AllowNoTimeResults);
 
-            var entryDtos = entries
+            // A finished class no longer lists the entries that didn't show up. Their rows stay in
+            // the database; they are only left out of what is returned.
+            var visibleEntries = classEntity.Status == ClassStatus.Finished
+                ? entries.Where(e => e.Result?.AttendanceStatus != AttendanceStatus.NotArrived)
+                : entries;
+
+            var entryDtos = visibleEntries
                 .OrderBy(e => e.StartNumber ?? int.MaxValue)
                 .Select(e => new ResultEntryDto(
                     e.Id, e.StartNumber, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name,
