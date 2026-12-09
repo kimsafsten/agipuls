@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import ResultEntry from "./ResultEntry";
 import { ApiError, apiFetch } from "@/lib/api";
-import type { ClassResultsDto, ResultDto } from "@/lib/secretary";
+import type { ClassResultsDto, ResultDto, ScoreDto } from "@/lib/secretary";
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -18,6 +18,7 @@ const baseResult: ResultDto = {
   courseFaults: 0,
   timeSeconds: null,
   isDisqualified: false,
+  isCompleted: false,
   attendanceStatus: 0,
   rowVersion: "v1",
 };
@@ -30,8 +31,14 @@ function makeData(
     allowNoTimeResults?: boolean;
     first?: Partial<ResultDto>;
     second?: Partial<ResultDto>;
+    firstScore?: ScoreDto;
   } = {},
 ): ClassResultsDto {
+  // Saving a time completes the run, as it does on the server.
+  const completed = (r: Partial<ResultDto> = {}): Partial<ResultDto> => ({
+    isCompleted: r.timeSeconds != null,
+    ...r,
+  });
   return {
     classInfo: {
       type: 0,
@@ -55,7 +62,8 @@ function makeData(
         dogName: "Buster",
         dogBreed: "",
         handlerName: "Erik Eriksson",
-        result: { ...baseResult, ...options.first },
+        result: { ...baseResult, ...completed(options.first) },
+        score: options.firstScore ?? null,
       },
       {
         entryId: "e2",
@@ -63,17 +71,25 @@ function makeData(
         dogName: "Rex",
         dogBreed: "Border Collie",
         handlerName: "Anna Andersson",
-        result: { ...baseResult, ...options.second },
+        result: { ...baseResult, ...completed(options.second) },
+        score: null,
       },
     ],
   };
 }
 
 // Serves the results GET, and answers every action with `actionResponse` (or rejects with it).
+// The served class follows the saved result, so a refetch after an action shows it, as the server would.
 function mockApi(data: ClassResultsDto, actionResponse: ResultDto | Error | Promise<never> = baseResult) {
+  let served = data;
   vi.mocked(apiFetch).mockImplementation(async (path: string) => {
-    if (path === RESULTS_PATH) return data;
+    if (path === RESULTS_PATH) return served;
     if (actionResponse instanceof Error) throw actionResponse;
+    const entryId = /^\/api\/entries\/([^/]+)\//.exec(path)?.[1];
+    if (entryId && !(actionResponse instanceof Promise)) {
+      const saved = actionResponse;
+      served = { ...served, entries: served.entries.map((e) => (e.entryId === entryId ? { ...e, result: saved } : e)) };
+    }
     return actionResponse;
   });
 }
@@ -154,7 +170,7 @@ describe("ResultEntry", () => {
     expect(rexRow).toHaveAttribute("aria-current", "true");
   });
 
-  it("adds a refusal and updates the count without refetching the class", async () => {
+  it("adds a refusal, updates the count and refetches the class so placements stay current", async () => {
     mockApi(makeData(), { ...baseResult, refusals: 1, rowVersion: "v2" });
     const user = userEvent.setup();
     renderResultEntry();
@@ -165,7 +181,7 @@ describe("ResultEntry", () => {
     expect(actionCalls()).toEqual([
       ["/api/entries/e1/result/refusals", { method: "POST", body: JSON.stringify({ delta: 1 }) }],
     ]);
-    expect(getCalls()).toHaveLength(1);
+    await waitFor(() => expect(getCalls()).toHaveLength(2));
   });
 
   it("adds a 5-fel", async () => {
@@ -232,7 +248,7 @@ describe("ResultEntry", () => {
   });
 
   it("saves a time typed with a decimal comma and shows it in the list", async () => {
-    mockApi(makeData(), { ...baseResult, timeSeconds: 32.45, rowVersion: "v2" });
+    mockApi(makeData(), { ...baseResult, timeSeconds: 32.45, isCompleted: true, rowVersion: "v2" });
     const user = userEvent.setup();
     renderResultEntry();
 
@@ -391,9 +407,19 @@ describe("ResultEntry", () => {
       expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
     });
 
-    it("does not warn about missing results when the rule set allows results without time", async () => {
-      // Neither dog has a time, which is normal for a clear round.
+    it("warns about runs that are not completed when the rule set takes no time", async () => {
+      // Neither dog is marked completed, so both are still to be done.
       mockApi(makeData({ allowNoTimeResults: true }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
+
+      expect(screen.getByText("2 starter saknar resultat.")).toBeInTheDocument();
+    });
+
+    it("does not warn when every run is completed under a rule set that takes no time", async () => {
+      mockApi(makeData({ allowNoTimeResults: true, first: { isCompleted: true }, second: { isCompleted: true } }));
       const user = userEvent.setup();
       renderResultEntry();
 
@@ -498,7 +524,7 @@ describe("ResultEntry", () => {
       expect(await screen.findByRole("button", { name: /rex/i })).toHaveTextContent("DiskvalificeradVägringar 3");
     });
 
-    it("updates the row as soon as a fault is added, without refetching the class", async () => {
+    it("updates the row once a fault is added", async () => {
       mockApi(makeData(), { ...baseResult, courseFaults: 1, rowVersion: "v2" });
       const user = userEvent.setup();
       renderResultEntry();
@@ -506,10 +532,9 @@ describe("ResultEntry", () => {
       await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
 
       await waitFor(() => expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("5-fel 1"));
-      expect(getCalls()).toHaveLength(1);
     });
 
-    it("shows the disqualification as soon as a refusal tap reaches the limit, without refetching", async () => {
+    it("shows the disqualification once a refusal tap reaches the limit", async () => {
       // The server disqualifies automatically; the response to the tap already carries it.
       mockApi(makeData({ first: { refusals: 2 } }), {
         ...baseResult,
@@ -526,7 +551,59 @@ describe("ResultEntry", () => {
         expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("DiskvalificeradVägringar 3"),
       );
       expect(screen.getByText("Diskvalificerad", { selector: "p" })).toBeInTheDocument();
-      expect(getCalls()).toHaveLength(1);
+    });
+  });
+
+  describe("completed runs and placement", () => {
+    const ranked: ScoreDto = { courseFaultPoints: 5, timeFaults: 4.12, totalFaults: 9.12, placement: 1, state: 0 };
+
+    it("shows the placement and total faults of a ranked entry", async () => {
+      mockApi(makeData({ first: { timeSeconds: 39.62 }, firstScore: ranked }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: /buster/i })).toHaveTextContent("Plats 1 · 9,12 fel");
+    });
+
+    it("shows no placement for an entry that has none", async () => {
+      mockApi(makeData({ first: { timeSeconds: 39.62 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: /buster/i })).not.toHaveTextContent(/plats/i);
+    });
+
+    it("shows Klar for a completed run under a rule set that takes no time", async () => {
+      mockApi(makeData({ allowNoTimeResults: true, first: { isCompleted: true } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: /buster/i })).toHaveTextContent("1Buster · Erik ErikssonKlar");
+    });
+
+    it("selects the first run that is not completed when the rule set takes no time", async () => {
+      mockApi(makeData({ allowNoTimeResults: true, first: { isCompleted: true } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+      expect(screen.queryByLabelText("Tid (sekunder)")).not.toBeInTheDocument();
+    });
+
+    it("marks a run as completed using the RowVersion it last saw", async () => {
+      mockApi(makeData({ allowNoTimeResults: true }), { ...baseResult, isCompleted: true, rowVersion: "v2" });
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Markera som klar" }));
+
+      expect(await screen.findByRole("button", { name: "Ångra klar" })).toBeInTheDocument();
+      expect(actionCalls()).toEqual([
+        [
+          "/api/entries/e1/result/completed",
+          { method: "PUT", body: JSON.stringify({ isCompleted: true, rowVersion: "v1" }) },
+        ],
+      ]);
     });
   });
 
@@ -584,7 +661,7 @@ describe("ResultEntry", () => {
     });
 
     it("stops warning once the time has been saved", async () => {
-      mockApi(makeData(), { ...baseResult, timeSeconds: 31.5, rowVersion: "v2" });
+      mockApi(makeData(), { ...baseResult, timeSeconds: 31.5, isCompleted: true, rowVersion: "v2" });
       const user = userEvent.setup();
       renderResultEntry();
 

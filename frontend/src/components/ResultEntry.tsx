@@ -25,9 +25,10 @@ function hasUnsavedTime(entry: ResultEntryDto, drafts: Record<string, string>): 
   return parseDecimal(draft) !== saved;
 }
 
+// Still to be finished: not completed, not disqualified and actually there.
 function isUnscored(entry: ResultEntryDto): boolean {
   const r = entry.result;
-  return r !== null && r.timeSeconds === null && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
+  return r !== null && !r.isCompleted && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
 }
 
 function statusText(entry: ResultEntryDto, drafts: Record<string, string>): string {
@@ -36,7 +37,16 @@ function statusText(entry: ResultEntryDto, drafts: Record<string, string>): stri
   if (r?.isDisqualified) return "Diskvalificerad";
   if (r?.attendanceStatus === NOT_ARRIVED) return "Ej ankommen";
   if (r?.timeSeconds !== null && r?.timeSeconds !== undefined) return `${formatSeconds(r.timeSeconds)} s`;
+  // Rule sets that take no time have no time to show, only that the run is done.
+  if (r?.isCompleted) return "Klar";
   return "–";
+}
+
+// Only completed, non-disqualified entries are ranked by the backend.
+function placementText(entry: ResultEntryDto): string {
+  const score = entry.score;
+  if (!score || score.placement === null) return "";
+  return `Plats ${score.placement} · ${formatSeconds(score.totalFaults)} fel`;
 }
 
 // Refusals are tracked when they add faults or when reaching a limit disqualifies the dog.
@@ -69,6 +79,12 @@ function requestFor(entryId: string, result: ResultDto, action: ResultAction) {
         path: `${base}/disqualified`,
         method: "PUT",
         body: { isDisqualified: action.value, rowVersion: result.rowVersion },
+      };
+    case "completed":
+      return {
+        path: `${base}/completed`,
+        method: "PUT",
+        body: { isCompleted: action.value, rowVersion: result.rowVersion },
       };
     case "time":
       return {
@@ -120,6 +136,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
     setError(null);
     try {
       const updated = await apiFetch<ResultDto>(path, { method, body: JSON.stringify(body) });
+      // Show the saved result at once; placements depend on every entry in the class, so refetch
+      // in the background instead of keeping the controls locked until it returns.
       await mutate(
         (current) =>
           current && {
@@ -128,6 +146,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
           },
         { revalidate: false },
       );
+      void mutate();
       if (action.type === "time") {
         setTimeDrafts((drafts) => {
           const next = { ...drafts };
@@ -158,8 +177,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
   const finishButton = classInfo.status === CLASS_STATUS.Started && (
     <FinishClassButton
       classId={classId}
-      // Without times there is no way to tell an unrun dog from a clear round, so don't warn.
-      unscoredCount={classInfo.allowNoTimeResults ? 0 : entries.filter(isUnscored).length}
+      unscoredCount={entries.filter(isUnscored).length}
       notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
       hasUnsavedTime={anyUnsavedTime}
       disabled={busy}
@@ -213,6 +231,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
                 <span className="text-right text-sm text-gray-700">
                   <span className="block">{statusText(entry, timeDrafts)}</span>
                   <span className="block">{faultsText(entry, tracksRefusals(classInfo))}</span>
+                  <span className="block font-medium text-navy">{placementText(entry)}</span>
                 </span>
               </button>
             </li>
@@ -223,6 +242,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
           <ResultControls
             entry={selected}
             showRefusals={tracksRefusals(classInfo)}
+            showTime={!classInfo.allowNoTimeResults}
             locked={locked}
             busy={busy}
             error={error}

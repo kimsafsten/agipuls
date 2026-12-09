@@ -9,6 +9,7 @@ const baseResult: ResultDto = {
   courseFaults: 0,
   timeSeconds: null,
   isDisqualified: false,
+  isCompleted: false,
   attendanceStatus: 0,
   rowVersion: "v1",
 };
@@ -21,6 +22,7 @@ function makeEntry(result: Partial<ResultDto> | null = {}): ResultEntryDto {
     dogBreed: "Border Collie",
     handlerName: "Anna Andersson",
     result: result === null ? null : { ...baseResult, ...result },
+    score: null,
   };
 }
 
@@ -32,6 +34,7 @@ function renderControls(
     <ResultControls
       entry={makeEntry()}
       showRefusals={true}
+      showTime={true}
       locked={false}
       busy={false}
       error={null}
@@ -174,6 +177,7 @@ describe("ResultControls", () => {
       <ResultControls
         entry={makeEntry()}
         showRefusals={true}
+        showTime={true}
         locked={false}
         busy={false}
         error={null}
@@ -189,6 +193,7 @@ describe("ResultControls", () => {
       <ResultControls
         entry={makeEntry()}
         showRefusals={true}
+        showTime={true}
         locked={false}
         busy={false}
         error={null}
@@ -230,5 +235,44 @@ describe("ResultControls", () => {
     renderControls({ entry: makeEntry(null) });
 
     expect(screen.getByText(/resultat saknas/i)).toBeInTheDocument();
+  });
+  describe("when the rule set takes no time", () => {
+    it("hides the time field and offers to mark the run as completed", async () => {
+      const user = userEvent.setup();
+      const onAction = renderControls({ showTime: false });
+
+      expect(screen.queryByLabelText("Tid (sekunder)")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Spara tid" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Markera som klar" }));
+
+      expect(onAction).toHaveBeenCalledWith({ type: "completed", value: true });
+    });
+
+    it("offers to undo a completed run", async () => {
+      const user = userEvent.setup();
+      const onAction = renderControls({ showTime: false, entry: makeEntry({ isCompleted: true }) });
+
+      await user.click(screen.getByRole("button", { name: "Ångra klar" }));
+
+      expect(onAction).toHaveBeenCalledWith({ type: "completed", value: false });
+    });
+
+    it("disables the completed button when locked", () => {
+      renderControls({ showTime: false, locked: true });
+
+      expect(screen.getByRole("button", { name: "Markera som klar" })).toBeDisabled();
+    });
+  });
+
+  it("does not offer a completed button when the rule set takes a time", () => {
+    renderControls();
+
+    expect(screen.queryByRole("button", { name: "Markera som klar" })).not.toBeInTheDocument();
+  });
+
+  it("says when the run is completed", () => {
+    renderControls({ entry: makeEntry({ isCompleted: true }) });
+
+    expect(screen.getByText("Klar")).toBeInTheDocument();
   });
 });
