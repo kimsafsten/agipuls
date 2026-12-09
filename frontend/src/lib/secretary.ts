@@ -17,8 +17,18 @@ export type ResultDto = {
   courseFaults: number;
   timeSeconds: number | null;
   isDisqualified: boolean;
+  isCompleted: boolean; // the run is finished and may be ranked
   attendanceStatus: number; // 0 = Present, 1 = NotArrived
   rowVersion: string;
+};
+
+// Calculated by the backend from the class's rule set on every read.
+export type ScoreDto = {
+  courseFaultPoints: number;
+  timeFaults: number;
+  totalFaults: number;
+  placement: number | null; // only set for ranked (completed, not disqualified) entries
+  state: number;
 };
 
 export type ResultEntryDto = {
@@ -28,6 +38,7 @@ export type ResultEntryDto = {
   dogBreed: string;
   handlerName: string;
   result: ResultDto | null; // null until the class has been started
+  score: ScoreDto | null;
 };
 
 export type ResultClassInfoDto = {

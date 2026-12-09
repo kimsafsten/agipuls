@@ -10,6 +10,7 @@ const MAX_TIME_SECONDS = 9999.99; // matches the backend's decimal(6,2) column
 export type ResultAction =
   | { type: "refusals" | "courseFaults"; delta: 1 | -1 }
   | { type: "disqualified"; value: boolean }
+  | { type: "completed"; value: boolean }
   | { type: "time"; seconds: number | null }
   | { type: "attendance"; notArrived: boolean };
 
@@ -55,6 +56,7 @@ function Counter({
 export default function ResultControls({
   entry,
   showRefusals,
+  showTime,
   locked,
   busy,
   error,
@@ -64,6 +66,7 @@ export default function ResultControls({
 }: {
   entry: ResultEntryDto;
   showRefusals: boolean;
+  showTime: boolean; // false for rule sets that take no time: the run is marked completed instead
   locked: boolean;
   busy: boolean;
   error: string | null;
@@ -109,6 +112,7 @@ export default function ResultControls({
         </h2>
         <p className="text-gray-700">{entry.handlerName}</p>
         {result.isDisqualified && <p className="mt-1 font-bold text-red-700">Diskvalificerad</p>}
+        {result.isCompleted && !result.isDisqualified && <p className="mt-1 font-bold text-green-700">Klar</p>}
         {notArrived && <p className="mt-1 font-bold text-gray-700">Ej ankommen</p>}
       </div>
 
@@ -127,30 +131,41 @@ export default function ResultControls({
         onChange={(delta) => onAction({ type: "courseFaults", delta })}
       />
 
-      <form onSubmit={handleSaveTime} noValidate className="flex flex-wrap items-start gap-3">
-        <div>
-          <label className="block">
-            <span className="block text-sm font-medium">Tid (sekunder)</span>
-            <input
-              inputMode="decimal"
-              className="mt-1 min-h-14 w-40 rounded border px-3 py-2 text-xl"
-              value={timeText}
-              onChange={(e) => onTimeTextChange(e.target.value)}
-              disabled={disabled}
-              aria-invalid={Boolean(timeError)}
-              aria-describedby={timeError ? "time-error" : undefined}
-            />
-          </label>
-          {timeError && (
-            <span id="time-error" className="mt-1 block max-w-xs text-sm text-red-600">
-              {timeError}
-            </span>
-          )}
-        </div>
-        <button type="submit" disabled={disabled} className={`${actionButtonClass} mt-6 bg-purple text-white`}>
-          Spara tid
+      {showTime ? (
+        <form onSubmit={handleSaveTime} noValidate className="flex flex-wrap items-start gap-3">
+          <div>
+            <label className="block">
+              <span className="block text-sm font-medium">Tid (sekunder)</span>
+              <input
+                inputMode="decimal"
+                className="mt-1 min-h-14 w-40 rounded border px-3 py-2 text-xl"
+                value={timeText}
+                onChange={(e) => onTimeTextChange(e.target.value)}
+                disabled={disabled}
+                aria-invalid={Boolean(timeError)}
+                aria-describedby={timeError ? "time-error" : undefined}
+              />
+            </label>
+            {timeError && (
+              <span id="time-error" className="mt-1 block max-w-xs text-sm text-red-600">
+                {timeError}
+              </span>
+            )}
+          </div>
+          <button type="submit" disabled={disabled} className={`${actionButtonClass} mt-6 bg-purple text-white`}>
+            Spara tid
+          </button>
+        </form>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onAction({ type: "completed", value: !result.isCompleted })}
+          className={`${actionButtonClass} ${result.isCompleted ? "" : "bg-purple text-white"}`}
+        >
+          {result.isCompleted ? "Ångra klar" : "Markera som klar"}
         </button>
-      </form>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <button

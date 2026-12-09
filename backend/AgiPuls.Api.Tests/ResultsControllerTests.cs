@@ -157,6 +157,33 @@ public class ResultsControllerTests
     }
 
     [Fact]
+    public async Task GetClassResults_ReturnsTheScoreCalculatedFromTheRuleSet()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        var ruleSet = await db.RuleSets.SingleAsync();
+        ruleSet.TimeFaultsEnabled = true;
+        ruleSet.RefusalPenaltyValue = 5;
+        ruleSet.CourseFaultPenaltyValue = 5;
+        var result = await db.Results.SingleAsync();
+        result.Refusals = 1;
+        result.CourseFaults = 2;
+        result.TimeSeconds = 39.62m; // 4.12 over the reference time of 35.5
+        result.IsCompleted = true;
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        var score = Assert.Single(response.Value!.Entries).Score;
+        Assert.NotNull(score);
+        Assert.Equal(15m, score.CourseFaultPoints);
+        Assert.Equal(4.12m, score.TimeFaults);
+        Assert.Equal(19.12m, score.TotalFaults);
+        Assert.Equal(1, score.Placement);
+        Assert.Equal(Scoring.ScoreState.Ranked, score.State);
+    }
+
+    [Fact]
     public async Task GetClassResults_BeforeStart_ReturnsEntriesWithoutResult()
     {
         using var db = CreateDb();
@@ -485,6 +512,98 @@ public class ResultsControllerTests
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
         Assert.Null((await db.Results.SingleAsync()).TimeSeconds);
+    }
+
+    [Fact]
+    public async Task SetTime_MarksTheRunCompletedAndClearingItReopensTheRun()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var set = await controller.SetTime(seeded.EntryId,
+            new ResultsController.SetTimeRequest(32.45m, await RowVersionAsync(db, seeded.EntryId)));
+        Assert.True(set.Value!.IsCompleted);
+
+        var cleared = await controller.SetTime(seeded.EntryId,
+            new ResultsController.SetTimeRequest(null, set.Value.RowVersion));
+        Assert.False(cleared.Value!.IsCompleted);
+    }
+
+    [Fact]
+    public async Task SetTime_WhenTheRuleSetTakesNoTime_DoesNotChangeCompleted()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, allowNoTimeResults: true);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var set = await controller.SetTime(seeded.EntryId,
+            new ResultsController.SetTimeRequest(32.45m, await RowVersionAsync(db, seeded.EntryId)));
+        Assert.False(set.Value!.IsCompleted);
+
+        var completed = await controller.SetCompleted(seeded.EntryId,
+            new ResultsController.SetCompletedRequest(true, set.Value.RowVersion));
+        var cleared = await controller.SetTime(seeded.EntryId,
+            new ResultsController.SetTimeRequest(null, completed.Value!.RowVersion));
+        Assert.True(cleared.Value!.IsCompleted);
+    }
+
+    [Fact]
+    public async Task SetCompleted_SetsAndUnsets()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, allowNoTimeResults: true);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var set = await controller.SetCompleted(seeded.EntryId,
+            new ResultsController.SetCompletedRequest(true, await RowVersionAsync(db, seeded.EntryId)));
+        Assert.True(set.Value!.IsCompleted);
+
+        var unset = await controller.SetCompleted(seeded.EntryId,
+            new ResultsController.SetCompletedRequest(false, set.Value.RowVersion));
+        Assert.False(unset.Value!.IsCompleted);
+    }
+
+    [Fact]
+    public async Task SetCompleted_WhenTheRuleSetRequiresATime_ReturnsBadRequestAndLeavesResultUnchanged()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, allowNoTimeResults: false);
+
+        var result = await CreateController(db, seeded.OrganizerId).SetCompleted(seeded.EntryId,
+            new ResultsController.SetCompletedRequest(true, await RowVersionAsync(db, seeded.EntryId)));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.False((await db.Results.SingleAsync()).IsCompleted);
+    }
+
+    [Fact]
+    public async Task SetCompleted_WithStaleRowVersion_ReturnsConflictAndLeavesResultUnchanged()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, allowNoTimeResults: true);
+        var controller = CreateController(db, seeded.OrganizerId);
+        var staleVersion = await RowVersionAsync(db, seeded.EntryId);
+        await controller.AdjustCourseFaults(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        var result = await controller.SetCompleted(seeded.EntryId,
+            new ResultsController.SetCompletedRequest(true, staleVersion));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.False((await db.Results.SingleAsync()).IsCompleted);
+    }
+
+    [Fact]
+    public async Task SetCompleted_WhenClassIsFinished_ReturnsConflict()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, status: ClassStatus.Finished);
+
+        var result = await CreateController(db, seeded.OrganizerId).SetCompleted(seeded.EntryId,
+            new ResultsController.SetCompletedRequest(true, await RowVersionAsync(db, seeded.EntryId)));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.False((await db.Results.SingleAsync()).IsCompleted);
     }
 
     [Fact]

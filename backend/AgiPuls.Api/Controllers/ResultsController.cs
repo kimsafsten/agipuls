@@ -1,5 +1,6 @@
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using AgiPuls.Api.Scoring;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,17 +33,27 @@ namespace AgiPuls.Api.Controllers
             int CourseFaults,
             decimal? TimeSeconds,
             bool IsDisqualified,
+            bool IsCompleted,
             AttendanceStatus AttendanceStatus,
             string RowVersion)
         {
             public static ResultDto FromModel(Result r) => new(
-                r.Refusals, r.CourseFaults, r.TimeSeconds, r.IsDisqualified,
+                r.Refusals, r.CourseFaults, r.TimeSeconds, r.IsDisqualified, r.IsCompleted,
                 r.AttendanceStatus, Convert.ToBase64String(r.RowVersion));
         }
 
-        // Result is null until the class has been started.
+        // Calculated from the class's RuleSet on every read, never stored.
+        public record ScoreDto(
+            decimal CourseFaultPoints, decimal TimeFaults, decimal TotalFaults, int? Placement, ScoreState State)
+        {
+            public static ScoreDto FromScore(EntryScore s) =>
+                new(s.CourseFaultPoints, s.TimeFaults, s.TotalFaults, s.Placement, s.State);
+        }
+
+        // Result and Score are null until the class has been started.
         public record ResultEntryDto(
-            Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName, ResultDto? Result);
+            Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName,
+            ResultDto? Result, ScoreDto? Score);
 
         public record ClassResultsDto(ResultClassInfoDto ClassInfo, IReadOnlyList<ResultEntryDto> Entries);
 
@@ -51,6 +62,8 @@ namespace AgiPuls.Api.Controllers
         public record SetDisqualifiedRequest(bool IsDisqualified, string RowVersion);
 
         public record SetTimeRequest(decimal? TimeSeconds, string RowVersion);
+
+        public record SetCompletedRequest(bool IsCompleted, string RowVersion);
 
         public record SetAttendanceRequest(AttendanceStatus AttendanceStatus, string RowVersion);
 
@@ -77,6 +90,8 @@ namespace AgiPuls.Api.Controllers
                 classEntity.CompetitionId, classEntity.Competition!.Name,
                 ruleSet.RefusalCounts, ruleSet.MaxRefusalsBeforeDQ, ruleSet.AllowNoTimeResults);
 
+            var scores = PlacementCalculator.Calculate(entries, ruleSet, classEntity.ReferenceTime);
+
             // A finished class no longer lists the entries that didn't show up. Their rows stay in
             // the database; they are only left out of what is returned.
             var visibleEntries = classEntity.Status == ClassStatus.Finished
@@ -87,7 +102,8 @@ namespace AgiPuls.Api.Controllers
                 .OrderBy(e => e.StartNumber ?? int.MaxValue)
                 .Select(e => new ResultEntryDto(
                     e.Id, e.StartNumber, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name,
-                    e.Result is null ? null : ResultDto.FromModel(e.Result)))
+                    e.Result is null ? null : ResultDto.FromModel(e.Result),
+                    scores.TryGetValue(e.Id, out var score) ? ScoreDto.FromScore(score) : null))
                 .ToList();
 
             return new ClassResultsDto(classInfo, entryDtos);
@@ -126,13 +142,42 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("TimeSeconds must be positive, at most 9999.99, with at most two decimals.");
             }
 
-            var (result, _, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
+            var (result, ruleSet, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
             if (error is not null)
             {
                 return error;
             }
 
             result!.TimeSeconds = request.TimeSeconds;
+
+            // Setting the time is the last thing done once the dog is over the finish line, so it
+            // marks the run as completed (and clearing it reopens it). Rule sets that take no time
+            // use SetCompleted instead, and a time entered there doesn't change the state.
+            if (!ruleSet!.AllowNoTimeResults)
+            {
+                result.IsCompleted = request.TimeSeconds is not null;
+            }
+
+            return await SaveAsync(result);
+        }
+
+        [HttpPut("entries/{entryId}/result/completed")]
+        public async Task<ActionResult<ResultDto>> SetCompleted(Guid entryId, SetCompletedRequest request)
+        {
+            var (result, ruleSet, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
+            if (error is not null)
+            {
+                return error;
+            }
+
+            // Rule sets that take a time complete the run by saving the time (see SetTime); letting
+            // this endpoint complete a run without a time would rank it first with zero faults.
+            if (!ruleSet!.AllowNoTimeResults)
+            {
+                return BadRequest("This rule set requires a time; the run is completed by saving the time.");
+            }
+
+            result!.IsCompleted = request.IsCompleted;
             return await SaveAsync(result);
         }
 
