@@ -16,7 +16,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203103459_InitialCreate";
+    public override string LastMigrationId => "20261209095503_ClearRoundRefusals";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -61,6 +61,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 b.Property<int>("Status")
+                    .IsConcurrencyToken()
                     .HasColumnType("integer");
 
                 b.Property<int>("Type")
@@ -284,8 +285,9 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                         AllowNoTimeResults = true,
                         CourseFaultPenaltyValue = 5,
                         IsSystem = true,
+                        MaxRefusalsBeforeDQ = 3,
                         Name = "Clear round",
-                        RefusalCounts = false,
+                        RefusalCounts = true,
                         RefusalPenaltyValue = 5,
                         TimeFaultsEnabled = false
                     },
@@ -355,7 +357,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("AgiPuls.Api.Models.Class", b =>
             {
-                b.HasOne("AgiPuls.Api.Models.Competition", null)
+                b.HasOne("AgiPuls.Api.Models.Competition", "Competition")
                     .WithMany()
                     .HasForeignKey("CompetitionId")
                     .OnDelete(DeleteBehavior.Cascade)
@@ -366,6 +368,8 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("RuleSetId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.Navigation("Competition");
 
                 b.Navigation("RuleSet");
             });

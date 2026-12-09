@@ -297,6 +297,145 @@ public class ResultsControllerTests
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
 
+    // --- Auto-disqualification (RuleSet.MaxRefusalsBeforeDQ) ---
+
+    private static async Task<ResultsController.ResultDto> TapRefusalsAsync(
+        ResultsController controller, Guid entryId, int taps, int delta = 1)
+    {
+        ResultsController.ResultDto? last = null;
+        for (var i = 0; i < taps; i++)
+        {
+            last = (await controller.AdjustRefusals(entryId, new ResultsController.DeltaRequest(delta))).Value;
+        }
+
+        return last!;
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    public async Task AdjustRefusals_DisqualifiesExactlyWhenReachingTheRuleSetThreshold(int threshold)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, maxRefusalsBeforeDq: threshold);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var below = await TapRefusalsAsync(controller, seeded.EntryId, threshold - 1);
+        Assert.False(below.IsDisqualified);
+
+        var atThreshold = await TapRefusalsAsync(controller, seeded.EntryId, 1);
+        Assert.Equal(threshold, atThreshold.Refusals);
+        Assert.True(atThreshold.IsDisqualified);
+        Assert.True((await db.Results.AsNoTracking().SingleAsync()).IsDisqualified);
+    }
+
+    [Fact]
+    public async Task AdjustRefusals_WithNoThreshold_NeverDisqualifies()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, maxRefusalsBeforeDq: null);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var result = await TapRefusalsAsync(controller, seeded.EntryId, 10);
+
+        Assert.Equal(10, result.Refusals);
+        Assert.False(result.IsDisqualified);
+    }
+
+    [Fact]
+    public async Task AdjustRefusals_DisqualifiesEvenWhenRefusalsDoNotCountAsFaults()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, refusalCounts: false, maxRefusalsBeforeDq: 3);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        var result = await TapRefusalsAsync(controller, seeded.EntryId, 3);
+
+        Assert.True(result.IsDisqualified);
+    }
+
+    [Fact]
+    public async Task AdjustRefusals_DroppingBackBelowTheThreshold_ClearsTheDisqualification()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, maxRefusalsBeforeDq: 3);
+        var controller = CreateController(db, seeded.OrganizerId);
+        await TapRefusalsAsync(controller, seeded.EntryId, 3);
+
+        var undone = await TapRefusalsAsync(controller, seeded.EntryId, 1, delta: -1);
+
+        Assert.Equal(2, undone.Refusals);
+        Assert.False(undone.IsDisqualified);
+    }
+
+    [Fact]
+    public async Task AdjustRefusals_BelowThreshold_LeavesAManualDisqualificationAlone()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, maxRefusalsBeforeDq: 3);
+        var controller = CreateController(db, seeded.OrganizerId);
+        await controller.SetDisqualified(seeded.EntryId,
+            new ResultsController.SetDisqualifiedRequest(true, await RowVersionAsync(db, seeded.EntryId)));
+
+        var result = await TapRefusalsAsync(controller, seeded.EntryId, 1);
+
+        Assert.Equal(1, result.Refusals);
+        Assert.True(result.IsDisqualified);
+    }
+
+    [Fact]
+    public async Task AdjustRefusals_AboveThreshold_StaysDisqualifiedWhileStillAtOrOverIt()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, maxRefusalsBeforeDq: 3);
+        var controller = CreateController(db, seeded.OrganizerId);
+        await TapRefusalsAsync(controller, seeded.EntryId, 4);
+
+        var result = await TapRefusalsAsync(controller, seeded.EntryId, 1, delta: -1);
+
+        Assert.Equal(3, result.Refusals);
+        Assert.True(result.IsDisqualified);
+    }
+
+    [Fact]
+    public async Task AdjustCourseFaults_NeverDisqualifies()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, maxRefusalsBeforeDq: 3);
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        ResultsController.ResultDto? result = null;
+        for (var i = 0; i < 5; i++)
+        {
+            result = (await controller.AdjustCourseFaults(seeded.EntryId, new ResultsController.DeltaRequest(1))).Value;
+        }
+
+        Assert.Equal(5, result!.CourseFaults);
+        Assert.False(result.IsDisqualified);
+    }
+
+    [Fact]
+    public async Task AdjustRefusals_WhenAnotherDeviceTapsAtTheSameTime_StillDisqualifiesAtTheThreshold()
+    {
+        var name = Guid.NewGuid().ToString();
+        using var seedDb = CreateDb(name);
+        var seeded = await SeedAsync(seedDb, maxRefusalsBeforeDq: 3);
+        await TapRefusalsAsync(CreateController(seedDb, seeded.OrganizerId), seeded.EntryId, 1);
+
+        // Two devices both tap "+" from 1 refusal: the retried request must see 3, not 2.
+        using var otherDb = CreateDb(name);
+        var otherDevice = new BeforeFirstSaveInterceptor(async () =>
+            await CreateController(otherDb, seeded.OrganizerId)
+                .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1)));
+
+        using var db = CreateDb(name, otherDevice);
+        var result = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.Equal(3, result.Value!.Refusals);
+        Assert.True(result.Value.IsDisqualified);
+    }
+
     // --- Disqualified / time / attendance ---
 
     [Fact]

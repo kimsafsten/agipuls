@@ -7,7 +7,7 @@ import ResultControls,{ type ResultAction } from "@/components/ResultControls";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
-import type { ClassResultsDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
+import type { ClassResultsDto, ResultClassInfoDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
 
 const NOT_ARRIVED = 1;
 
@@ -39,13 +39,18 @@ function statusText(entry: ResultEntryDto, drafts: Record<string, string>): stri
   return "–";
 }
 
+// Refusals are tracked when they add faults or when reaching a limit disqualifies the dog.
+function tracksRefusals(classInfo: ResultClassInfoDto): boolean {
+  return classInfo.refusalCounts || classInfo.maxRefusalsBeforeDQ !== null;
+}
+
 // Only non-zero counts are shown, so an untouched row stays quiet. Refusals are left out when
-// the class's rule set doesn't count them.
-function faultsText(entry: ResultEntryDto, refusalCounts: boolean): string {
+// the class's rule set neither counts nor limits them.
+function faultsText(entry: ResultEntryDto, showRefusals: boolean): string {
   const r = entry.result;
   if (!r) return "";
   const parts: string[] = [];
-  if (refusalCounts && r.refusals > 0) parts.push(`Vägringar ${r.refusals}`);
+  if (showRefusals && r.refusals > 0) parts.push(`Vägringar ${r.refusals}`);
   if (r.courseFaults > 0) parts.push(`5-fel ${r.courseFaults}`);
   return parts.join(" · ");
 }
@@ -207,7 +212,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
                 </span>
                 <span className="text-right text-sm text-gray-700">
                   <span className="block">{statusText(entry, timeDrafts)}</span>
-                  <span className="block">{faultsText(entry, classInfo.refusalCounts)}</span>
+                  <span className="block">{faultsText(entry, tracksRefusals(classInfo))}</span>
                 </span>
               </button>
             </li>
@@ -217,7 +222,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
         {selected && (
           <ResultControls
             entry={selected}
-            refusalCounts={classInfo.refusalCounts}
+            showRefusals={tracksRefusals(classInfo)}
             locked={locked}
             busy={busy}
             error={error}

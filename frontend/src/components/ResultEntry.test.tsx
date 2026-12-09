@@ -26,6 +26,7 @@ function makeData(
   options: {
     status?: number;
     refusalCounts?: boolean;
+    maxRefusalsBeforeDQ?: number | null;
     allowNoTimeResults?: boolean;
     first?: Partial<ResultDto>;
     second?: Partial<ResultDto>;
@@ -44,7 +45,7 @@ function makeData(
       competitionId: "comp-1",
       competitionName: "Club Championship",
       refusalCounts: options.refusalCounts ?? true,
-      maxRefusalsBeforeDQ: 3,
+      maxRefusalsBeforeDQ: options.maxRefusalsBeforeDQ === undefined ? 3 : options.maxRefusalsBeforeDQ,
       allowNoTimeResults: options.allowNoTimeResults ?? false,
     },
     entries: [
@@ -181,12 +182,21 @@ describe("ResultEntry", () => {
   });
 
   it("hides the refusal counter when the class's rule set does not count refusals", async () => {
-    mockApi(makeData({ refusalCounts: false }));
+    mockApi(makeData({ refusalCounts: false, maxRefusalsBeforeDQ: null }));
 
     renderResultEntry();
 
     expect(await screen.findByRole("group", { name: "5-fel" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Vägringar" })).not.toBeInTheDocument();
+  });
+
+  it("shows the refusal counter when refusals only disqualify and add no faults", async () => {
+    mockApi(makeData({ refusalCounts: false, maxRefusalsBeforeDQ: 3, first: { refusals: 2 } }));
+
+    renderResultEntry();
+
+    expect(await screen.findByRole("group", { name: "Vägringar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("Vägringar 2");
   });
 
   it("disqualifies an entry using the RowVersion it last saw", async () => {
@@ -471,7 +481,7 @@ describe("ResultEntry", () => {
     });
 
     it("leaves refusals out when the rule set does not count them", async () => {
-      mockApi(makeData({ refusalCounts: false, first: { refusals: 2, courseFaults: 1 } }));
+      mockApi(makeData({ refusalCounts: false, maxRefusalsBeforeDQ: null, first: { refusals: 2, courseFaults: 1 } }));
 
       renderResultEntry();
 
@@ -496,6 +506,26 @@ describe("ResultEntry", () => {
       await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
 
       await waitFor(() => expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("5-fel 1"));
+      expect(getCalls()).toHaveLength(1);
+    });
+
+    it("shows the disqualification as soon as a refusal tap reaches the limit, without refetching", async () => {
+      // The server disqualifies automatically; the response to the tap already carries it.
+      mockApi(makeData({ first: { refusals: 2 } }), {
+        ...baseResult,
+        refusals: 3,
+        isDisqualified: true,
+        rowVersion: "v2",
+      });
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Öka Vägringar" }));
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("DiskvalificeradVägringar 3"),
+      );
+      expect(screen.getByText("Diskvalificerad", { selector: "p" })).toBeInTheDocument();
       expect(getCalls()).toHaveLength(1);
     });
   });
