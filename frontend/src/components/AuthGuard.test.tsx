@@ -25,7 +25,7 @@ describe("AuthGuard", () => {
     vi.mocked(getRole).mockReturnValue(null);
 
     render(
-      <AuthGuard>
+      <AuthGuard role="Admin">
         <p>Secret</p>
       </AuthGuard>,
     );
@@ -34,12 +34,12 @@ describe("AuthGuard", () => {
     expect(screen.queryByText("Secret")).not.toBeInTheDocument();
   });
 
-  it("redirects to /login and renders nothing when the role is not Admin", () => {
+  it("redirects to /login and renders nothing when the role is unknown", () => {
     vi.mocked(getToken).mockReturnValue("abc123");
     vi.mocked(getRole).mockReturnValue("Domare");
 
     render(
-      <AuthGuard>
+      <AuthGuard role="Admin">
         <p>Secret</p>
       </AuthGuard>,
     );
@@ -53,7 +53,49 @@ describe("AuthGuard", () => {
     vi.mocked(getRole).mockReturnValue("Admin");
 
     render(
-      <AuthGuard>
+      <AuthGuard role="Admin">
+        <p>Secret</p>
+      </AuthGuard>,
+    );
+
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByText("Secret")).toBeInTheDocument();
+  });
+
+  it("redirects a Secretary away from an Admin-only guard", () => {
+    vi.mocked(getToken).mockReturnValue("abc123");
+    vi.mocked(getRole).mockReturnValue("Secretary");
+
+    render(
+      <AuthGuard role="Admin">
+        <p>Secret</p>
+      </AuthGuard>,
+    );
+
+    expect(replace).toHaveBeenCalledWith("/login");
+    expect(screen.queryByText("Secret")).not.toBeInTheDocument();
+  });
+
+  it("redirects an Admin away from a Secretary-only guard", () => {
+    vi.mocked(getToken).mockReturnValue("abc123");
+    vi.mocked(getRole).mockReturnValue("Admin");
+
+    render(
+      <AuthGuard role="Secretary">
+        <p>Secret</p>
+      </AuthGuard>,
+    );
+
+    expect(replace).toHaveBeenCalledWith("/login");
+    expect(screen.queryByText("Secret")).not.toBeInTheDocument();
+  });
+
+  it("renders children and does not redirect when authorized as Secretary", () => {
+    vi.mocked(getToken).mockReturnValue("abc123");
+    vi.mocked(getRole).mockReturnValue("Secretary");
+
+    render(
+      <AuthGuard role="Secretary">
         <p>Secret</p>
       </AuthGuard>,
     );

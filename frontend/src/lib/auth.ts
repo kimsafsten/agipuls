@@ -16,6 +16,10 @@ export function setSession(token: string, role: string): void {
   localStorage.setItem(ROLE_KEY, role);
 }
 
+export function homePathForRole(role: string): string {
+  return role === "Secretary" ? "/secretary" : "/admin";
+}
+
 export function clearSession(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(ROLE_KEY);

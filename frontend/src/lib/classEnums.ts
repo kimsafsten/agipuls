@@ -21,3 +21,12 @@ export const SIZE_CATEGORIES = [
   { value: 3, label: "L" },
   { value: 4, label: "XL" },
 ];
+
+export const CLASS_STATUSES = [
+  { value: 0, label: "Utkast" },
+  { value: 1, label: "Startlista publicerad" },
+  { value: 2, label: "Pågår" },
+  { value: 3, label: "Avslutad" },
+];
+
+export const CLASS_STATUS = { Draft: 0, StartListPublished: 1, Started: 2, Finished: 3 } as const;

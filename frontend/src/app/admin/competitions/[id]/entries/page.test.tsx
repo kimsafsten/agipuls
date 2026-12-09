@@ -40,7 +40,7 @@ vi.mock("@/components/AddEntryForm", () => ({
       stub-add-entry
     </button>
   ),
-  classLabel: () => "A · Blåbär · M",
+  classLabel: () => "Blåbär A M",
 }));
 
 const classes = [{ id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 2 }];
