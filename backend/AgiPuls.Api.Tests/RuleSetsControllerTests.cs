@@ -48,6 +48,36 @@ public class RuleSetsControllerTests
     }
 
     [Fact]
+    public async Task SeededSystemRuleSets_HaveTheExpectedRefusalThresholds()
+    {
+        using var db = new AgiPulsDbContext(new DbContextOptionsBuilder<AgiPulsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+        db.Database.EnsureCreated();
+
+        var thresholds = await db.RuleSets.ToDictionaryAsync(r => r.Name, r => r.MaxRefusalsBeforeDQ);
+
+        Assert.Equal(3, thresholds["Official rules"]);
+        Assert.Equal(3, thresholds["Clear round"]);
+        Assert.Equal(5, thresholds["5 refusals"]);
+        Assert.Null(thresholds["No refusals"]);
+    }
+
+    [Fact]
+    public async Task SeededClearRound_CountsRefusalsAndDisqualifiesAtThree()
+    {
+        using var db = new AgiPulsDbContext(new DbContextOptionsBuilder<AgiPulsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+        db.Database.EnsureCreated();
+
+        var clearRound = await db.RuleSets.SingleAsync(r => r.Name == "Clear round");
+
+        Assert.True(clearRound.RefusalCounts);
+        Assert.Equal(3, clearRound.MaxRefusalsBeforeDQ);
+    }
+
+    [Fact]
     public async Task List_DoesNotReturnNonSystemRuleSets()
     {
         var db = new AgiPulsDbContext(new DbContextOptionsBuilder<AgiPulsDbContext>()

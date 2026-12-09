@@ -104,8 +104,8 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
                 IsSystem = true,
                 TimeFaultsEnabled = false,
                 AllowNoTimeResults = true,
-                RefusalCounts = false,
-                MaxRefusalsBeforeDQ = null,
+                RefusalCounts = true,
+                MaxRefusalsBeforeDQ = 3,
                 RefusalPenaltyValue = 5,
                 CourseFaultPenaltyValue = 5
             },

@@ -54,7 +54,7 @@ function Counter({
 
 export default function ResultControls({
   entry,
-  refusalCounts,
+  showRefusals,
   locked,
   busy,
   error,
@@ -63,7 +63,7 @@ export default function ResultControls({
   onAction,
 }: {
   entry: ResultEntryDto;
-  refusalCounts: boolean;
+  showRefusals: boolean;
   locked: boolean;
   busy: boolean;
   error: string | null;
@@ -112,7 +112,7 @@ export default function ResultControls({
         {notArrived && <p className="mt-1 font-bold text-gray-700">Ej ankommen</p>}
       </div>
 
-      {refusalCounts && (
+      {showRefusals && (
         <Counter
           label="Vägringar"
           value={result.refusals}
