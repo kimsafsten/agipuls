@@ -42,8 +42,9 @@ namespace AgiPuls.Api.Controllers
             }
             catch (DbUpdateConcurrencyException)
             {
-                // A concurrent request already started this class between our status check and
-                // this save (Class.Status is a concurrency token, so the UPDATE affected 0 rows).
+                // Between our status check and this save, a concurrent request started this class
+                // or added an entry to it (Status and EntriesVersion are concurrency tokens, so the
+                // UPDATE affected 0 rows).
                 return Conflict("The class can only be started once its start list has been published.");
             }
 

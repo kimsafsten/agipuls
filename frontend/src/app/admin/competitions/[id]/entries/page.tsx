@@ -58,6 +58,11 @@ export function translateSkipReason(reason: string): string {
     return `Dubblett: hunden "${duplicate[1]}" är redan anmäld i "${duplicate[2]}"`;
   }
 
+  const finishedClass = /^Class is finished: '(.*)'$/.exec(reason);
+  if (finishedClass) {
+    return `Klassen är avslutad: "${finishedClass[1]}"`;
+  }
+
   return reason;
 }
 
@@ -95,8 +100,12 @@ export default function EntriesPage() {
       });
       setImportResult(result);
       await mutate();
-    } catch {
-      setImportError("Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil.");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setImportError("En klass ändrades under importen. Försök igen.");
+      } else {
+        setImportError("Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil.");
+      }
     } finally {
       setImporting(false);
     }

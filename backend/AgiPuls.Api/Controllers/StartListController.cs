@@ -90,7 +90,17 @@ namespace AgiPuls.Api.Controllers
             }
 
             classEntity.Status = ClassStatus.StartListPublished;
-            await Db.SaveChangesAsync();
+
+            try
+            {
+                await Db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // The class changed since it was loaded, e.g. a late entry that has no start
+                // number was added.
+                return Conflict("The class changed while the start list was being published. Try again.");
+            }
 
             return await BuildStartListDto(classEntity, entries);
         }

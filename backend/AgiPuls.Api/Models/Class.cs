@@ -17,4 +17,7 @@ public class Class
     public int? CourseLength { get; set; }
     public decimal? ReferenceTime { get; set; }
     public ClassStatus Status { get; set; } = ClassStatus.Draft;
+
+    // Changes whenever entries are added, so that saving a class loaded before that fails.
+    public Guid EntriesVersion { get; set; }
 }
