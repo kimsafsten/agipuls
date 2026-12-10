@@ -26,7 +26,7 @@ namespace AgiPuls.Api.Controllers
             string JudgeName, ClassStatus Status, int? CourseLength, decimal? ReferenceTime,
             Guid CompetitionId, string CompetitionName, bool TimeTaken);
 
-        // Time and faults are only set for ranked runs.
+        // Only ranked and disqualified runs are listed. Time and faults are only set for ranked ones.
         public record PublicResultEntryDto(
             Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName,
             ScoreState State, int? Placement, decimal? TimeSeconds,
@@ -91,11 +91,13 @@ namespace AgiPuls.Api.Controllers
             var timeTaken = !ruleSet.AllowNoTimeResults;
             var scores = PlacementCalculator.Calculate(entries, ruleSet, classEntity.ReferenceTime);
 
-            // ScoreState is declared in display order: ranked, disqualified, unscored.
+            // A run is public once it is over: dogs still waiting or running, and dogs that never
+            // arrived, are left out. ScoreState is declared in display order: ranked first.
             var rows = entries
-                .Where(e => scores.TryGetValue(e.Id, out var score) && score.State != ScoreState.NotArrived)
+                .Where(e => scores.TryGetValue(e.Id, out var score)
+                    && score.State is ScoreState.Ranked or ScoreState.Disqualified)
                 .Select(e => ToRow(e, scores[e.Id], timeTaken))
-                .OrderBy(r => r.State).ThenBy(r => r.Placement).ThenBy(r => r.StartNumber)
+                .OrderBy(r => r.State).ThenBy(r => r.Placement).ThenBy(r => r.StartNumber ?? int.MaxValue)
                 .ToList();
 
             var classInfo = new PublicClassInfoDto(

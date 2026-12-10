@@ -8,18 +8,18 @@ import ResultTable from "@/components/ResultTable";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds } from "@/lib/parseDecimal";
-import type { PublicClassResultsDto } from "@/lib/publicResults";
+import { publicSwrOptions, type PublicClassResultsDto } from "@/lib/publicResults";
 
 export default function ClassResultsPage() {
-  const { id, classId } = useParams<{ id: string; classId: string }>();
-  const { data, error, isLoading } = useSWR<PublicClassResultsDto>(
+  const { classId } = useParams<{ classId: string }>();
+  const { data, error } = useSWR<PublicClassResultsDto>(
     `/api/public/classes/${classId}/results`,
     apiFetch,
+    publicSwrOptions,
   );
 
-  if (isLoading) return <p>Laddar…</p>;
-  // Data that has already been shown stays up if a later refresh fails.
-  if (!data) {
+  // The error is checked first, so that it stays up while SWR retries.
+  if (!data && error) {
     return (
       <p className="text-red-700">
         {error instanceof ApiError && error.status === 404
@@ -28,13 +28,14 @@ export default function ClassResultsPage() {
       </p>
     );
   }
+  if (!data) return <p>Laddar…</p>;
 
   const { classInfo, entries } = data;
   const label = classLabel({ id: classId, ...classInfo });
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/competitions/${id}/results`} className="text-sm text-purple hover:underline">
+      <Link href={`/competitions/${classInfo.competitionId}/results`} className="text-sm text-purple hover:underline">
         ← Alla klasser
       </Link>
 
@@ -43,9 +44,19 @@ export default function ClassResultsPage() {
         {label}
         {classInfo.judgeName && <> · Domare: {classInfo.judgeName}</>}
       </p>
-      {classInfo.timeTaken && classInfo.referenceTime !== null && (
+      {classInfo.courseLength !== null && (
         <p className="text-gray-700">
-          Bana {classInfo.courseLength} m · Referenstid {formatSeconds(classInfo.referenceTime)} s
+          Bana {classInfo.courseLength} m
+          {classInfo.timeTaken && classInfo.referenceTime !== null && (
+            <> · Referenstid {formatSeconds(classInfo.referenceTime)} s</>
+          )}
+        </p>
+      )}
+
+      {/* Data already shown stays up if a later refresh fails, but is marked as possibly old. */}
+      {error && (
+        <p role="status" className="mt-4 text-red-700">
+          Kunde inte uppdatera. Resultaten kan vara inaktuella.
         </p>
       )}
 

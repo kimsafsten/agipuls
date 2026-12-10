@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import ClassResultsPage from "./page";
 import { ApiError, apiFetch } from "@/lib/api";
 
 vi.mock("next/navigation", () => ({
-  useParams: () => ({ id: "comp-1", classId: "class-1" }),
+  useParams: () => ({ id: "wrong-competition", classId: "class-1" }),
 }));
 
 vi.mock("@/lib/api", async () => {
@@ -13,9 +13,9 @@ vi.mock("@/lib/api", async () => {
   return { ...actual, apiFetch: vi.fn() };
 });
 
-function renderPage() {
+function renderPage(config = {}) {
   return render(
-    <SWRConfig value={{ provider: () => new Map() }}>
+    <SWRConfig value={{ provider: () => new Map(), ...config }}>
       <ClassResultsPage />
     </SWRConfig>,
   );
@@ -45,7 +45,6 @@ function results({ status = 3, timeTaken = true } = {}) {
         totalFaults: timeTaken ? 6.25 : 5,
       },
       { entryId: "e2", startNumber: 1, dogName: "Buster", dogBreed: "", handlerName: "Erik Eriksson", state: 1, ...noScore },
-      { entryId: "e3", startNumber: 3, dogName: "Bella", dogBreed: "", handlerName: "Bo Berg", state: 2, ...noScore },
     ],
   };
 }
@@ -66,13 +65,12 @@ describe("ClassResultsPage", () => {
     expect(row).toHaveTextContent("Banfel 5,00 · Tidsfel 1,25");
   });
 
-  it("labels disqualified and unfinished runs", async () => {
+  it("labels disqualified runs", async () => {
     vi.mocked(apiFetch).mockResolvedValue(results());
 
     renderPage();
 
     expect(await screen.findByRole("row", { name: /Buster/ })).toHaveTextContent("Diskvalificerad");
-    expect(screen.getByRole("row", { name: /Bella/ })).toHaveTextContent("Ej klar");
   });
 
   it("leaves out the time column when the class takes no time", async () => {
@@ -83,6 +81,7 @@ describe("ClassResultsPage", () => {
     await screen.findByRole("table");
     expect(screen.queryByRole("columnheader", { name: "Tid" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Referenstid/)).not.toBeInTheDocument();
+    expect(screen.getByText("Bana 120 m")).toBeInTheDocument();
   });
 
   it("warns that placements can change while the class is running", async () => {
@@ -91,6 +90,47 @@ describe("ClassResultsPage", () => {
     renderPage();
 
     expect(await screen.findByText("Klassen pågår. Placeringarna kan ändras.")).toBeInTheDocument();
+  });
+
+  it("links back to the competition the class belongs to", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(results());
+
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: /Alla klasser/ })).toHaveAttribute(
+      "href",
+      "/competitions/comp-1/results",
+    );
+  });
+
+  it("says so when shown results could not be updated", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+
+    renderPage({ fallback: { "/api/public/classes/class-1/results": results() } });
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Resultaten kan vara inaktuella");
+    expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  it("keeps showing the error while it retries", async () => {
+    vi.mocked(apiFetch)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockReturnValue(new Promise(() => {}));
+
+    renderPage({ errorRetryInterval: 1 });
+
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Kunde inte ladda resultaten.")).toBeInTheDocument();
+  });
+
+  it("does not keep asking for a class that has no results", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new ApiError(404, "Not Found"));
+
+    renderPage({ errorRetryInterval: 1 });
+
+    await screen.findByText("Det finns inga resultat för den här klassen än.");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(apiFetch).toHaveBeenCalledTimes(1);
   });
 
   it("explains that a class without results has none yet", async () => {

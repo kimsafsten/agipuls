@@ -6,14 +6,19 @@ import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUSES } from "@/lib/classEnums";
-import type { PublicCompetitionDetailsDto } from "@/lib/publicResults";
+import { publicSwrOptions, type PublicCompetitionDetailsDto } from "@/lib/publicResults";
 
 export default function CompetitionResultsPage() {
   const { id } = useParams<{ id: string }>();
-  const { data, isLoading } = useSWR<PublicCompetitionDetailsDto>(`/api/public/competitions/${id}`, apiFetch);
+  const { data, error } = useSWR<PublicCompetitionDetailsDto>(
+    `/api/public/competitions/${id}`,
+    apiFetch,
+    publicSwrOptions,
+  );
 
-  if (isLoading) return <p>Laddar…</p>;
-  if (!data) return <p className="text-red-700">Kunde inte ladda tävlingen.</p>;
+  // The error is checked first, so that it stays up while SWR retries.
+  if (!data && error) return <p className="text-red-700">Kunde inte ladda tävlingen.</p>;
+  if (!data) return <p>Laddar…</p>;
 
   const { competition, classes } = data;
 

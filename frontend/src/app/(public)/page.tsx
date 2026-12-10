@@ -12,7 +12,7 @@ export default function Home() {
     <div className="mx-auto max-w-2xl">
       <h1 className="font-heading text-3xl font-extrabold text-navy">Tävlingar</h1>
 
-      {isLoading && <p className="mt-6">Laddar…</p>}
+      {isLoading && !error && <p className="mt-6">Laddar…</p>}
       {error && !data && <p className="mt-6 text-red-700">Kunde inte ladda tävlingar.</p>}
       {data?.length === 0 && <p className="mt-6 text-gray-700">Inga tävlingar än.</p>}
 

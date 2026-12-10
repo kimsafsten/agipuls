@@ -57,7 +57,7 @@ public class PublicControllerTests
     }
 
     private static void AddEntry(
-        AgiPulsDbContext db, Class classEntity, int startNumber, string dogName, Result result)
+        AgiPulsDbContext db, Class classEntity, int? startNumber, string dogName, Result result)
     {
         var handler = new Handler { Name = $"{dogName}s förare", Email = "secret@example.com" };
         var dog = new Dog
@@ -148,7 +148,7 @@ public class PublicControllerTests
     }
 
     [Fact]
-    public async Task GetClassResults_orders_ranked_then_disqualified_then_unscored()
+    public async Task GetClassResults_orders_ranked_before_disqualified()
     {
         using var db = CreateDb();
         var competition = AddCompetition(db, "Club Championship", new DateOnly(2027, 5, 1));
@@ -160,28 +160,55 @@ public class PublicControllerTests
 
         var results = await GetResultsAsync(db, classEntity.Id);
 
-        Assert.Equal(["First", "Second", "Disqualified", "Unscored"], results.Entries.Select(e => e.DogName));
-        Assert.Equal([1, 2, null, null], results.Entries.Select(e => e.Placement));
+        Assert.Equal(["First", "Second", "Disqualified"], results.Entries.Select(e => e.DogName));
+        Assert.Equal([1, 2, null], results.Entries.Select(e => e.Placement));
     }
 
     [Fact]
-    public async Task GetClassResults_shows_no_numbers_for_runs_that_are_not_ranked()
+    public async Task GetClassResults_shows_no_numbers_for_disqualified_runs()
     {
         using var db = CreateDb();
         var competition = AddCompetition(db, "Club Championship", new DateOnly(2027, 5, 1));
         var classEntity = AddClass(db, competition, ClassStatus.Started);
-        AddEntry(db, classEntity, 1, "Unscored", new Result { CourseFaults = 1 });
         AddEntry(db, classEntity, 2, "Disqualified", new Result { IsDisqualified = true, TimeSeconds = 30 });
 
         var results = await GetResultsAsync(db, classEntity.Id);
 
-        Assert.All(results.Entries, e =>
-        {
-            Assert.Null(e.TimeSeconds);
-            Assert.Null(e.CourseFaultPoints);
-            Assert.Null(e.TimeFaults);
-            Assert.Null(e.TotalFaults);
-        });
+        var entry = Assert.Single(results.Entries);
+        Assert.Null(entry.TimeSeconds);
+        Assert.Null(entry.CourseFaultPoints);
+        Assert.Null(entry.TimeFaults);
+        Assert.Null(entry.TotalFaults);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Started)]
+    [InlineData(ClassStatus.Finished)]
+    public async Task GetClassResults_leaves_out_runs_that_are_not_finished(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", new DateOnly(2027, 5, 1));
+        var classEntity = AddClass(db, competition, status);
+        AddEntry(db, classEntity, 1, "Waiting", new Result());
+        AddEntry(db, classEntity, 2, "Running", new Result { CourseFaults = 1 });
+
+        var results = await GetResultsAsync(db, classEntity.Id);
+
+        Assert.Empty(results.Entries);
+    }
+
+    [Fact]
+    public async Task GetClassResults_lists_entries_without_a_start_number_last()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", new DateOnly(2027, 5, 1));
+        var classEntity = AddClass(db, competition, ClassStatus.Finished);
+        AddEntry(db, classEntity, null, "Unnumbered", new Result { IsDisqualified = true });
+        AddEntry(db, classEntity, 1, "Numbered", new Result { IsDisqualified = true });
+
+        var results = await GetResultsAsync(db, classEntity.Id);
+
+        Assert.Equal(["Numbered", "Unnumbered"], results.Entries.Select(e => e.DogName));
     }
 
     [Theory]

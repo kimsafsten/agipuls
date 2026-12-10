@@ -8,16 +8,12 @@ function faultBreakdown(entry: PublicResultEntryDto): string {
 }
 
 function ResultCells({ entry, timeTaken }: { entry: PublicResultEntryDto; timeTaken: boolean }) {
-  // Runs without a placement get one label across the time and fault columns. The label is
-  // text, so the colour is never the only thing that tells them apart.
-  if (entry.state !== SCORE_STATE.Ranked) {
-    const disqualified = entry.state === SCORE_STATE.Disqualified;
+  // A disqualified run gets one label across the time and fault columns. The label is text,
+  // so the colour is never the only thing that tells it apart.
+  if (entry.state === SCORE_STATE.Disqualified) {
     return (
-      <td
-        colSpan={timeTaken ? 2 : 1}
-        className={`py-2 text-right ${disqualified ? "font-medium text-red-700" : "text-gray-700"}`}
-      >
-        {disqualified ? "Diskvalificerad" : "Ej klar"}
+      <td colSpan={timeTaken ? 2 : 1} className="py-2 text-right font-medium text-red-700">
+        Diskvalificerad
       </td>
     );
   }

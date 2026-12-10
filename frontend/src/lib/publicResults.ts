@@ -1,4 +1,6 @@
-// Mirrors the records in PublicController.
+import { ApiError } from "@/lib/api";
+
+// The types mirror the records in PublicController.
 
 export type PublicCompetitionDto = {
   id: string;
@@ -23,7 +25,12 @@ export type PublicCompetitionDetailsDto = {
   classes: PublicClassDto[];
 };
 
-export const SCORE_STATE = { Ranked: 0, Disqualified: 1, Unscored: 2 } as const;
+// A 404 will not fix itself, so SWR should not keep asking. Other errors are retried.
+export const publicSwrOptions = {
+  shouldRetryOnError: (error: unknown) => !(error instanceof ApiError && error.status === 404),
+};
+
+export const SCORE_STATE = { Ranked: 0, Disqualified: 1 } as const;
 
 export type PublicResultEntryDto = {
   entryId: string;
