@@ -3,10 +3,12 @@ using AgiPuls.Api.Auth;
 using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace AgiPuls.Api.Tests;
 
@@ -136,13 +138,49 @@ public class SecretariesControllerTests
     [Fact]
     public async Task Create_WhenTheSaveHitsTheUniqueIndex_ReturnsConflict()
     {
-        var interceptor = new BeforeFirstSaveInterceptor(() => throw new DbUpdateException("Duplicate username."));
+        var interceptor = new BeforeFirstSaveInterceptor(() => throw new DbUpdateException(
+            "Duplicate username.",
+            new PostgresException("duplicate key", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation)));
         using var db = CreateDb(interceptor: interceptor);
         var controller = CreateController(db, Guid.NewGuid());
 
         var result = await controller.Create(new("anna", Password));
 
         Assert.IsType<ConflictObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Create_WhenTheSaveFailsForAnotherReason_DoesNotReportAConflict()
+    {
+        var interceptor = new BeforeFirstSaveInterceptor(() => throw new DbUpdateException("Connection lost."));
+        using var db = CreateDb(interceptor: interceptor);
+        var controller = CreateController(db, Guid.NewGuid());
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => controller.Create(new("anna", Password)));
+    }
+
+    [Fact]
+    public async Task CreateAndUpdate_LimitTheUsernameLength()
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+        var created = await CreateSecretary(controller, new string('a', 50));
+
+        var create = await controller.Create(new(new string('b', 51), Password));
+        var update = await controller.Update(created.Id, new(new string('c', 51)));
+
+        Assert.IsType<BadRequestObjectResult>(create.Result);
+        Assert.IsType<BadRequestObjectResult>(update.Result);
+        Assert.Equal(created.Username, Assert.Single(db.Secretaries).Username);
+    }
+
+    [Fact]
+    public void Controller_RequiresTheAdminRole()
+    {
+        var attribute = Assert.Single(
+            typeof(SecretariesController).GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+
+        Assert.Equal("Admin", ((AuthorizeAttribute)attribute).Roles);
     }
 
     [Fact]

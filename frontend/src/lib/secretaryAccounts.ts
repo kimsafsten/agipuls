@@ -2,7 +2,8 @@ import { ApiError } from "@/lib/api";
 
 export type SecretaryDto = { id: string; username: string };
 
-// Same minimum as SecretariesController on the backend.
+// Same limits as SecretariesController on the backend.
+export const MAX_USERNAME_LENGTH = 50;
 export const MIN_PASSWORD_LENGTH = 8;
 export const PASSWORD_TOO_SHORT_MESSAGE = `Lösenordet måste vara minst ${MIN_PASSWORD_LENGTH} tecken.`;
 

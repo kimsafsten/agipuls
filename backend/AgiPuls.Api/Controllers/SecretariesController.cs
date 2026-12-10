@@ -3,12 +3,14 @@ using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace AgiPuls.Api.Controllers
 {
     [Route("api/secretaries")]
     public class SecretariesController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
+        private const int MaxUsernameLength = 50;
         private const int MinPasswordLength = 8;
         private const string UsernameTakenMessage = "The username is already taken.";
 
@@ -38,9 +40,9 @@ namespace AgiPuls.Api.Controllers
         public async Task<ActionResult<SecretaryDto>> Create(CreateSecretaryRequest request)
         {
             var username = NormalizeUsername(request.Username);
-            if (username.Length == 0)
+            if (!IsValidUsername(username, out var usernameError))
             {
-                return BadRequest("Username is required.");
+                return BadRequest(usernameError);
             }
 
             if (!IsValidPassword(request.Password, out var passwordError))
@@ -74,9 +76,9 @@ namespace AgiPuls.Api.Controllers
         public async Task<ActionResult<SecretaryDto>> Update(Guid id, UpdateSecretaryRequest request)
         {
             var username = NormalizeUsername(request.Username);
-            if (username.Length == 0)
+            if (!IsValidUsername(username, out var usernameError))
             {
-                return BadRequest("Username is required.");
+                return BadRequest(usernameError);
             }
 
             var secretary = await GetOwnedSecretaryAsync(id);
@@ -137,6 +139,18 @@ namespace AgiPuls.Api.Controllers
             await Db.Secretaries.AnyAsync(s => s.Id != exceptSecretaryId && s.Username.ToLower() == username)
             || await Db.Organizers.AnyAsync(o => o.Email.ToLower() == username);
 
+        private static bool IsValidUsername(string username, out string? error)
+        {
+            error = username.Length switch
+            {
+                0 => "Username is required.",
+                > MaxUsernameLength => $"Username must be at most {MaxUsernameLength} characters.",
+                _ => null,
+            };
+
+            return error is null;
+        }
+
         private static bool IsValidPassword(string password, out string? error)
         {
             error = string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength
@@ -158,7 +172,8 @@ namespace AgiPuls.Api.Controllers
                 await Db.SaveChangesAsync();
                 return true;
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex)
+                when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
                 return false;
             }

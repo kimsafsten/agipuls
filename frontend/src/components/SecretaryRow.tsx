@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import ShowPasswordCheckbox from "@/components/ShowPasswordCheckbox";
 import {
   isValidPassword,
+  MAX_USERNAME_LENGTH,
   PASSWORD_TOO_SHORT_MESSAGE,
   saveErrorMessage,
   SecretaryDto,
@@ -21,6 +23,7 @@ export default function SecretaryRow({
 }) {
   const [mode, setMode] = useState<Mode>("view");
   const [value, setValue] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -30,6 +33,7 @@ export default function SecretaryRow({
     setValue(next === "rename" ? secretary.username : "");
     setError(null);
     setPasswordSaved(false);
+    setShowPassword(false);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -94,15 +98,18 @@ export default function SecretaryRow({
             </span>
             <input
               key={mode}
-              type={mode === "rename" ? "text" : "password"}
+              type={mode === "rename" || showPassword ? "text" : "password"}
               className="mt-1 w-full rounded border px-3 py-2"
               value={value}
               onChange={(e) => setValue(e.target.value)}
               autoComplete={mode === "rename" ? "off" : "new-password"}
               autoCapitalize="none"
+              maxLength={mode === "rename" ? MAX_USERNAME_LENGTH : undefined}
               autoFocus
             />
           </label>
+
+          {mode === "password" && <ShowPasswordCheckbox checked={showPassword} onChange={setShowPassword} />}
 
           {error && <p className="text-sm text-red-600">{error}</p>}
 

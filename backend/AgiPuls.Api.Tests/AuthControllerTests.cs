@@ -65,6 +65,17 @@ public class AuthControllerTests
     }
 
     [Fact]
+    public async Task Login_WithSpacesAroundTheIdentifier_Succeeds()
+    {
+        using var db = await SeedAsync();
+        var controller = new AuthController(db, CreateTokenService());
+
+        var result = await controller.Login(new AuthController.LoginRequest(" Sekreterare ", "SecPass123!"));
+
+        Assert.Equal("Secretary", result.Value?.Role);
+    }
+
+    [Fact]
     public async Task Login_WithWrongPassword_ReturnsUnauthorized()
     {
         using var db = await SeedAsync();

@@ -143,6 +143,46 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("Lösenordet har ändrats.")).not.toBeInTheDocument();
   });
 
+  it("can show the password when creating an account", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+    const password = screen.getByLabelText("Lösenord");
+    expect(password).toHaveAttribute("type", "password");
+
+    await user.click(screen.getByRole("checkbox", { name: "Visa lösenord" }));
+
+    expect(password).toHaveAttribute("type", "text");
+  });
+
+  it("hides a new password again when the reset form is reopened", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+    const open = await screen.findByRole("button", { name: "Återställ lösenord för anna" });
+
+    await user.click(open);
+    const [rowCheckbox] = screen.getAllByRole("checkbox", { name: "Visa lösenord" });
+    await user.click(rowCheckbox);
+    expect(screen.getByLabelText("Nytt lösenord")).toHaveAttribute("type", "text");
+
+    await user.click(screen.getByRole("button", { name: "Avbryt" }));
+    await user.click(open);
+
+    expect(screen.getByLabelText("Nytt lösenord")).toHaveAttribute("type", "password");
+  });
+
+  it("limits the length of a username", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Byt användarnamn för anna" }));
+
+    expect(screen.getByLabelText("Användarnamn")).toHaveAttribute("maxlength", "50");
+    expect(screen.getByLabelText("Nytt användarnamn")).toHaveAttribute("maxlength", "50");
+  });
+
   it("does not send a too short new password, and can be cancelled", async () => {
     mockApi();
     const user = userEvent.setup();

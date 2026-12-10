@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { isValidPassword, PASSWORD_TOO_SHORT_MESSAGE, saveErrorMessage } from "@/lib/secretaryAccounts";
+import ShowPasswordCheckbox from "@/components/ShowPasswordCheckbox";
+import {
+  isValidPassword,
+  MAX_USERNAME_LENGTH,
+  PASSWORD_TOO_SHORT_MESSAGE,
+  saveErrorMessage,
+} from "@/lib/secretaryAccounts";
 
 export default function SecretaryCreateForm({
   onSubmit,
@@ -10,6 +16,7 @@ export default function SecretaryCreateForm({
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -31,6 +38,7 @@ export default function SecretaryCreateForm({
       await onSubmit(username.trim(), password);
       setUsername("");
       setPassword("");
+      setShowPassword(false);
     } catch (err) {
       setError(saveErrorMessage(err));
     } finally {
@@ -48,19 +56,23 @@ export default function SecretaryCreateForm({
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="off"
           autoCapitalize="none"
+          maxLength={MAX_USERNAME_LENGTH}
         />
       </label>
 
       <label className="block">
         <span className="block text-sm font-medium">Lösenord</span>
         <input
-          type="password"
+          type={showPassword ? "text" : "password"}
           className="mt-1 w-full rounded border px-3 py-2"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="new-password"
+          autoCapitalize="none"
         />
       </label>
+
+      <ShowPasswordCheckbox checked={showPassword} onChange={setShowPassword} />
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
