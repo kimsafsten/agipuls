@@ -35,6 +35,7 @@ function renderControls(
       entry={makeEntry()}
       showRefusals={true}
       showTime={true}
+      maxRefusalsBeforeDQ={3}
       locked={false}
       busy={false}
       error={null}
@@ -113,6 +114,27 @@ describe("ResultControls", () => {
     expect(onAction).toHaveBeenCalledWith({ type: "disqualified", value: false });
   });
 
+  it("gives the refusal count as the reason when it has reached the limit", () => {
+    renderControls({ entry: makeEntry({ isDisqualified: true, refusals: 3 }) });
+
+    expect(screen.getByText("Diskvalificerad (3 vägringar)")).toBeInTheDocument();
+  });
+
+  it("gives no reason for a disqualification below the limit", () => {
+    renderControls({ entry: makeEntry({ isDisqualified: true, refusals: 2 }) });
+
+    expect(screen.getByText("Diskvalificerad")).toBeInTheDocument();
+  });
+
+  it("gives no reason when the rule set has no refusal limit", () => {
+    renderControls({
+      entry: makeEntry({ isDisqualified: true, refusals: 5 }),
+      maxRefusalsBeforeDQ: null,
+    });
+
+    expect(screen.getByText("Diskvalificerad")).toBeInTheDocument();
+  });
+
   it("toggles attendance", async () => {
     const user = userEvent.setup();
     const onAction = renderControls();
@@ -178,6 +200,7 @@ describe("ResultControls", () => {
         entry={makeEntry()}
         showRefusals={true}
         showTime={true}
+        maxRefusalsBeforeDQ={3}
         locked={false}
         busy={false}
         error={null}
@@ -194,6 +217,7 @@ describe("ResultControls", () => {
         entry={makeEntry()}
         showRefusals={true}
         showTime={true}
+        maxRefusalsBeforeDQ={3}
         locked={false}
         busy={false}
         error={null}

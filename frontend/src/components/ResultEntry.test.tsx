@@ -550,7 +550,7 @@ describe("ResultEntry", () => {
       await waitFor(() =>
         expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("DiskvalificeradVägringar 3"),
       );
-      expect(screen.getByText("Diskvalificerad", { selector: "p" })).toBeInTheDocument();
+      expect(screen.getByText("Diskvalificerad (3 vägringar)", { selector: "p" })).toBeInTheDocument();
     });
   });
 

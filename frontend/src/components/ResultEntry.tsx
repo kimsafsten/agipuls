@@ -243,6 +243,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
             entry={selected}
             showRefusals={tracksRefusals(classInfo)}
             showTime={!classInfo.allowNoTimeResults}
+            maxRefusalsBeforeDQ={classInfo.maxRefusalsBeforeDQ}
             locked={locked}
             busy={busy}
             error={error}
