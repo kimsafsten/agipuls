@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import AuthGuard from "./AuthGuard";
 import { getRole, getToken } from "@/lib/auth";
 
@@ -102,5 +103,26 @@ describe("AuthGuard", () => {
 
     expect(replace).not.toHaveBeenCalled();
     expect(screen.getByText("Secret")).toBeInTheDocument();
+  });
+
+  // A full page load renders on the server first and then hydrates, unlike the tests above.
+  it.each([
+    ["a signed-in admin", "abc123", "Admin", []],
+    ["a signed-out user", null, null, [["/login"]]],
+    ["a secretary", "abc123", "Secretary", [["/secretary"]]],
+  ])("redirects correctly on a full page load for %s", (_name, token, role, expected) => {
+    vi.mocked(getToken).mockReturnValue(token);
+    vi.mocked(getRole).mockReturnValue(role);
+    const ui = (
+      <AuthGuard role="Admin">
+        <p>Secret</p>
+      </AuthGuard>
+    );
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(ui);
+
+    render(ui, { container, hydrate: true });
+
+    expect(replace.mock.calls).toEqual(expected);
   });
 });
