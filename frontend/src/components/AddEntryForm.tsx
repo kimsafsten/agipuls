@@ -107,7 +107,7 @@ export default function AddEntryForm({
       setSizeCategory("");
       setGroupKeys([]);
     } catch {
-      setError("Kunde inte lägga till anmälan. Hunden kan redan vara anmäld i en av de valda klasserna.");
+      setError("Kunde inte lägga till anmälan. Hunden kan redan vara anmäld, eller så är en av klasserna avslutad.");
     } finally {
       setSubmitting(false);
     }

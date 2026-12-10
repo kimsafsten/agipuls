@@ -283,6 +283,10 @@ describe("EntriesPage", () => {
 });
 
 describe("translateSkipReason", () => {
+  it("translates a finished class", () => {
+    expect(translateSkipReason("Class is finished: 'Blåbär A'")).toBe('Klassen är avslutad: "Blåbär A"');
+  });
+
   it("translates a missing dog name", () => {
     expect(translateSkipReason("Missing dog name.")).toBe("Hundens namn saknas.");
   });

@@ -7,6 +7,8 @@ using ClosedXML.Excel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 
 namespace AgiPuls.Api.Tests;
 
@@ -18,9 +20,12 @@ public class EntriesControllerTests
         "Hundens ras (valfri):", "Född:", "Hundens storlek", "Klasser",
     ];
 
-    private static AgiPulsDbContext CreateDb() =>
+    private static AgiPulsDbContext CreateDb() => CreateDb(Guid.NewGuid().ToString());
+
+    private static AgiPulsDbContext CreateDb(string name, params IInterceptor[] interceptors) =>
         new(new DbContextOptionsBuilder<AgiPulsDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInMemoryDatabase(name)
+            .AddInterceptors(interceptors)
             .Options);
 
     private static EntriesController CreateController(AgiPulsDbContext db, Guid organizerId)
@@ -58,7 +63,8 @@ public class EntriesControllerTests
     }
 
     private static async Task<Guid> SeedClassAsync(
-        AgiPulsDbContext db, Guid competitionId, ClassType type, ClassLevel level, SizeCategory size, string customLevelName = "")
+        AgiPulsDbContext db, Guid competitionId, ClassType type, ClassLevel level, SizeCategory size, string customLevelName = "",
+        ClassStatus status = ClassStatus.Draft)
     {
         var classEntity = new Class
         {
@@ -68,6 +74,7 @@ public class EntriesControllerTests
             CustomLevelName = customLevelName,
             SizeCategory = size,
             RuleSetId = Guid.NewGuid(),
+            Status = status,
         };
 
         db.Classes.Add(classEntity);
@@ -77,11 +84,12 @@ public class EntriesControllerTests
     }
 
     private static async Task<(Guid EntryId, Guid DogId)> SeedEntryAsync(
-        AgiPulsDbContext db, Guid classId, string dogName, string handlerName = "Anna Andersson", string handlerEmail = "anna@example.com")
+        AgiPulsDbContext db, Guid classId, string dogName, string handlerName = "Anna Andersson", string handlerEmail = "anna@example.com",
+        int? startNumber = null)
     {
         var handler = new Handler { Name = handlerName, Email = handlerEmail };
         var dog = new Dog { Name = dogName, Breed = "Border Collie", DateOfBirth = new DateOnly(2022, 6, 5), HandlerId = handler.Id };
-        var entry = new Entry { DogId = dog.Id, ClassId = classId };
+        var entry = new Entry { DogId = dog.Id, ClassId = classId, StartNumber = startNumber };
 
         db.Handlers.Add(handler);
         db.Dogs.Add(dog);
@@ -670,5 +678,191 @@ public class EntriesControllerTests
         var result = await controller.Delete(Guid.NewGuid());
 
         Assert.IsType<NotFoundResult>(result);
+    }
+
+    private static EntriesController.AddEntryRequest LateEntry(params Guid[] classIds) =>
+        new("Anna Andersson", "anna@example.com", "Rex", "Border Collie", new DateOnly(2022, 6, 5), classIds);
+
+    private static string?[] RexRow() =>
+        ["Anna", "Andersson", "anna@example.com", "Rex", "Border Collie", "2022-06-05", "Medium", "Blåbär A"];
+
+    private static Task<Guid> SeedMediumClassAsync(AgiPulsDbContext db, Guid competitionId, ClassStatus status) =>
+        SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Blabar, SizeCategory.M, status: status);
+
+    [Fact]
+    public async Task AddManual_ToStartedClass_CreatesPresentResult()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.Started);
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        var result = Assert.Single(db.Results);
+        Assert.Equal(Assert.Single(db.Entries).Id, result.EntryId);
+        Assert.Equal(AttendanceStatus.Present, result.AttendanceStatus);
+        Assert.NotEmpty(result.RowVersion);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Draft)]
+    [InlineData(ClassStatus.StartListPublished)]
+    public async Task AddManual_BeforeTheClassHasStarted_CreatesNoResult(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, status);
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        Assert.Single(db.Entries);
+        Assert.Empty(db.Results);
+    }
+
+    [Fact]
+    public async Task AddManual_ToFinishedClass_ReturnsConflictAndAddsNothing()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.Finished);
+
+        var response = await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
+        Assert.Empty(db.Entries);
+        Assert.Empty(db.Dogs);
+        Assert.Empty(db.Handlers);
+    }
+
+    [Fact]
+    public async Task Import_ToStartedClass_CreatesResult()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        await SeedMediumClassAsync(db, competitionId, ClassStatus.Started);
+
+        await CreateController(db, organizerId).Import(competitionId, BuildXlsxFile([RexRow()]));
+
+        Assert.Equal(Assert.Single(db.Entries).Id, Assert.Single(db.Results).EntryId);
+    }
+
+    [Fact]
+    public async Task Import_ToFinishedClass_SkipsTheRow()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        await SeedMediumClassAsync(db, competitionId, ClassStatus.Finished);
+
+        var response = await CreateController(db, organizerId).Import(competitionId, BuildXlsxFile([RexRow()]));
+
+        Assert.Equal(0, response.Value!.ImportedCount);
+        Assert.Equal("Class is finished: 'Blåbär A'", Assert.Single(response.Value.SkippedRows).Reason);
+        Assert.Empty(db.Entries);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.StartListPublished)]
+    [InlineData(ClassStatus.Started)]
+    public async Task AddManual_AfterTheStartListIsPublished_GivesTheNextStartNumber(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, status);
+        await SeedEntryAsync(db, classId, "Fido", startNumber: 1);
+        await SeedEntryAsync(db, classId, "Bella", startNumber: 4);
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        var added = await db.Entries.SingleAsync(e => e.Dog!.Name == "Rex");
+        Assert.Equal(5, added.StartNumber);
+    }
+
+    [Fact]
+    public async Task AddManual_ToAnEmptyPublishedClass_GivesStartNumberOne()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.StartListPublished);
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        Assert.Equal(1, Assert.Single(db.Entries).StartNumber);
+    }
+
+    [Fact]
+    public async Task AddManual_BeforeTheStartListIsPublished_GivesNoStartNumber()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.Draft);
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        Assert.Null(Assert.Single(db.Entries).StartNumber);
+    }
+
+    [Fact]
+    public async Task Import_ToPublishedClass_NumbersTheRowsInOrder()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.StartListPublished);
+        await SeedEntryAsync(db, classId, "Fido", startNumber: 2);
+        string?[] bellaRow = ["Bo", "Berg", "bo@example.com", "Bella", "", "2021-01-01", "Medium", "Blåbär A"];
+
+        await CreateController(db, organizerId).Import(competitionId, BuildXlsxFile([RexRow(), bellaRow]));
+
+        var numbers = await db.Entries.ToDictionaryAsync(e => e.Dog!.Name, e => e.StartNumber);
+        Assert.Equal(3, numbers["Rex"]);
+        Assert.Equal(4, numbers["Bella"]);
+    }
+
+    // The in-memory database has no unique indexes, so the Postgres error is thrown by hand.
+    [Fact]
+    public async Task AddManual_WhenTheStartNumberIsTakenWhileAdding_ReturnsConflict()
+    {
+        var name = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+        using var seedDb = CreateDb(name);
+        var competitionId = await SeedCompetitionAsync(seedDb, organizerId);
+        var classId = await SeedMediumClassAsync(seedDb, competitionId, ClassStatus.StartListPublished);
+
+        using var db = CreateDb(name, new BeforeFirstSaveInterceptor(() => throw new DbUpdateException(
+            "Duplicate start number.",
+            new PostgresException("duplicate key", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation))));
+
+        var response = await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
+    }
+
+    [Fact]
+    public async Task AddManual_WhenTheClassStartsWhileAdding_ReturnsConflict()
+    {
+        var name = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+        using var seedDb = CreateDb(name);
+        var competitionId = await SeedCompetitionAsync(seedDb, organizerId);
+        var classId = await SeedMediumClassAsync(seedDb, competitionId, ClassStatus.StartListPublished);
+
+        using var db = CreateDb(name, new BeforeFirstSaveInterceptor(async () =>
+        {
+            using var otherDevice = CreateDb(name);
+            var classEntity = await otherDevice.Classes.SingleAsync(c => c.Id == classId);
+            classEntity.Status = ClassStatus.Started;
+            await otherDevice.SaveChangesAsync();
+        }));
+        var response = await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
     }
 }
