@@ -22,7 +22,8 @@ namespace AgiPuls.Api.Controllers
                 return Unauthorized();
             }
 
-            var identifier = request.Identifier.ToLowerInvariant();
+            // Usernames are stored trimmed, and tablet keyboards like to add a trailing space.
+            var identifier = request.Identifier.Trim().ToLowerInvariant();
 
             var organizer = await db.Organizers.SingleOrDefaultAsync(o => o.Email.ToLower() == identifier);
             if (organizer is not null && VerifyPassword(organizer, organizer.PasswordHash, request.Password))
