@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import type { StartListDto } from "@/lib/startList";
 
 // ClassStatus.Draft = 0 — the start list can only be (re)generated or published before it's published
@@ -15,6 +15,7 @@ export default function StartList({ classId }: { classId: string }) {
     apiFetch,
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const canEdit = data?.classInfo.status === DRAFT_STATUS;
   const isPublished = data !== undefined && !canEdit;
   const hasGeneratedStartOrder = data?.entries.every((entry) => entry.startNumber !== null) ?? false;
@@ -35,11 +36,20 @@ export default function StartList({ classId }: { classId: string }) {
 
   async function handlePublish() {
     setIsSubmitting(true);
+    setPublishError(null);
     try {
       const published = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/publish`, {
         method: "POST",
       });
       await mutate(published, { revalidate: false });
+    } catch (err) {
+      setPublishError(
+        err instanceof ApiError && err.status === 409
+          ? "Startlistan ändrades under publiceringen. Kontrollera den och försök igen."
+          : "Kunde inte publicera startlistan. Försök igen.",
+      );
+      // Shows what changed, e.g. a late entry that still needs a start number.
+      await mutate();
     } finally {
       setIsSubmitting(false);
     }
@@ -77,6 +87,11 @@ export default function StartList({ classId }: { classId: string }) {
         )}
       </div>
 
+      {publishError && (
+        <p role="alert" className="mt-2 text-sm text-red-600">
+          {publishError}
+        </p>
+      )}
       {isLoading && <p className="mt-2 text-sm">Laddar…</p>}
       {error && <p className="mt-2 text-sm text-red-600">Kunde inte ladda startlistan.</p>}
       {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}

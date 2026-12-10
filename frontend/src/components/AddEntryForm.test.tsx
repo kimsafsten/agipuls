@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import AddEntryForm, { ClassOptionDto, classLabel } from "./AddEntryForm";
+import AddEntryForm, { ClassOptionDto, classLabel, addErrorMessage } from "./AddEntryForm";
+import { ApiError } from "@/lib/api";
 
 const classes: ClassOptionDto[] = [
   { id: "c-1-m", type: 0, level: 0, customLevelName: "", sizeCategory: 2 },
@@ -83,5 +84,19 @@ describe("AddEntryForm", () => {
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ dogBreed: "Border Collie", classIds: ["c-1-l"] }),
     );
+  });
+});
+
+describe("addErrorMessage", () => {
+  it.each([
+    ["Dog 'Rex' is already entered in all of the selected classes.", "Hunden är redan anmäld i alla valda klasser."],
+    ["Entries can no longer be added to a finished class.", "Anmälningar kan inte läggas till i en avslutad klass."],
+    ["A class changed while the entries were being added. Try again.", "Klassen ändrades samtidigt. Försök igen."],
+  ])("translates the conflict %s", (body, expected) => {
+    expect(addErrorMessage(new ApiError(409, body))).toBe(expected);
+  });
+
+  it("falls back to a general message for other errors", () => {
+    expect(addErrorMessage(new Error("offline"))).toBe("Kunde inte lägga till anmälan. Försök igen.");
   });
 });

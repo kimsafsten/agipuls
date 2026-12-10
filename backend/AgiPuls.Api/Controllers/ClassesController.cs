@@ -8,6 +8,8 @@ namespace AgiPuls.Api.Controllers
     [Route("api")]
     public class ClassesController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
+        private const string ClassChangedMessage = "The class changed while it was being saved. Try again.";
+
         public record ClassDto(
             Guid Id,
             Guid CompetitionId,
@@ -129,7 +131,10 @@ namespace AgiPuls.Api.Controllers
             classEntity.RuleSetId = request.RuleSetId;
             classEntity.CustomLevelName = customLevelName;
 
-            await Db.SaveChangesAsync();
+            if (!await TrySaveClassesAsync())
+            {
+                return Conflict(ClassChangedMessage);
+            }
 
             return ClassDto.FromModel(classEntity);
         }
@@ -186,9 +191,25 @@ namespace AgiPuls.Api.Controllers
                 classEntity.CustomLevelName = customLevelName;
             }
 
-            await Db.SaveChangesAsync();
+            if (!await TrySaveClassesAsync())
+            {
+                return Conflict(ClassChangedMessage);
+            }
 
             return classes.Select(ClassDto.FromModel).ToList();
+        }
+
+        private async Task<bool> TrySaveClassesAsync()
+        {
+            try
+            {
+                await Db.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return false;
+            }
         }
 
         private static bool TryResolveCustomLevelName(ClassLevel level, string? requestedCustomLevelName, string currentCustomLevelName, out string customLevelName, out string? error)

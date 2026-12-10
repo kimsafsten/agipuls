@@ -5,6 +5,7 @@ using AgiPuls.Api.Models;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace AgiPuls.Api.Controllers
 {
@@ -12,6 +13,7 @@ namespace AgiPuls.Api.Controllers
     public class EntriesController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
         private const long MaxFileSizeBytes = 5 * 1024 * 1024;
+        private const string ClassChangedMessage = "A class changed while the entries were being added. Try again.";
 
         public record SkippedRow(int Row, string Reason);
 
@@ -142,6 +144,11 @@ namespace AgiPuls.Api.Controllers
                 return Conflict($"Dog '{dogName}' is already entered in all of the selected classes.");
             }
 
+            if (classesToEnter.Any(c => c.Status == ClassStatus.Finished))
+            {
+                return Conflict("Entries can no longer be added to a finished class.");
+            }
+
             var handler = new Handler
             {
                 Name = request.HandlerName.Trim(),
@@ -156,12 +163,16 @@ namespace AgiPuls.Api.Controllers
                 HandlerId = handler.Id,
             };
 
-            var entries = classesToEnter.Select(c => new Entry { DogId = dog.Id, ClassId = c.Id }).ToList();
+            var lastStartNumbers = await GetLastStartNumbersAsync(classIds);
+            var entries = classesToEnter.Select(c => CreateEntry(dog.Id, c, lastStartNumbers)).ToList();
 
             Db.Handlers.Add(handler);
             Db.Dogs.Add(dog);
             Db.Entries.AddRange(entries);
-            await Db.SaveChangesAsync();
+            if (!await TrySaveEntriesAsync())
+            {
+                return Conflict(ClassChangedMessage);
+            }
 
             return entries.Select(e =>
             {
@@ -170,6 +181,51 @@ namespace AgiPuls.Api.Controllers
                     e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
                     dog.Name, dog.Breed, dog.DateOfBirth, handler.Name, handler.Email, e.StartNumber);
             }).ToList();
+        }
+
+        // The highest start number in use per class. Classes without any numbered entry are
+        // either missing or 0.
+        private async Task<Dictionary<Guid, int>> GetLastStartNumbersAsync(List<Guid> classIds) =>
+            await Db.Entries
+                .Where(e => classIds.Contains(e.ClassId))
+                .GroupBy(e => e.ClassId)
+                .Select(g => new { ClassId = g.Key, Last = g.Max(e => e.StartNumber) })
+                .ToDictionaryAsync(x => x.ClassId, x => x.Last ?? 0);
+
+        // Publishing numbers the start list and starting a class creates the Results, both only
+        // for the entries that exist at that moment, so a late entry gets its own here: last in
+        // the start order. Changing EntriesVersion makes the save fail if the class has moved on
+        // since it was loaded, and makes a publish or start that missed this entry fail too.
+        private Entry CreateEntry(Guid dogId, Class classEntity, Dictionary<Guid, int> lastStartNumbers)
+        {
+            var entry = new Entry { DogId = dogId, ClassId = classEntity.Id };
+            if (classEntity.Status is ClassStatus.StartListPublished or ClassStatus.Started)
+            {
+                entry.StartNumber = lastStartNumbers.GetValueOrDefault(classEntity.Id) + 1;
+                lastStartNumbers[classEntity.Id] = entry.StartNumber.Value;
+            }
+
+            if (classEntity.Status == ClassStatus.Started)
+            {
+                entry.Result = new Result { EntryId = entry.Id, AttendanceStatus = AttendanceStatus.Present };
+            }
+
+            classEntity.EntriesVersion = Guid.NewGuid();
+            return entry;
+        }
+
+        private async Task<bool> TrySaveEntriesAsync()
+        {
+            try
+            {
+                await Db.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException
+                || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                return false;
+            }
         }
 
         private static bool TryValidate(AddEntryRequest request, out string? error)
@@ -305,6 +361,8 @@ namespace AgiPuls.Api.Controllers
                     .Select(x => (x.ClassId, DogName: x.DogName.Trim().ToUpperInvariant()))
                     .ToHashSet();
 
+                var lastStartNumbers = await GetLastStartNumbersAsync(classIds);
+
                 var newHandlers = new List<Handler>();
                 var newDogs = new List<Dog>();
                 var newEntries = new List<Entry>();
@@ -346,12 +404,20 @@ namespace AgiPuls.Api.Controllers
                             continue;
                         }
 
-                        if (!seenDogNamesByClass.Add((classEntity.Id, dogName.ToUpperInvariant())))
+                        var key = (classEntity.Id, dogName.ToUpperInvariant());
+                        if (seenDogNamesByClass.Contains(key))
                         {
                             skippedRows.Add(new SkippedRow(row.RowNumber(), $"Duplicate: dog '{dogName}' already entered in '{token}'"));
                             continue;
                         }
 
+                        if (classEntity.Status == ClassStatus.Finished)
+                        {
+                            skippedRows.Add(new SkippedRow(row.RowNumber(), $"Class is finished: '{token}'"));
+                            continue;
+                        }
+
+                        seenDogNamesByClass.Add(key);
                         matchedClasses.Add(classEntity);
                     }
 
@@ -376,13 +442,16 @@ namespace AgiPuls.Api.Controllers
 
                     newHandlers.Add(handler);
                     newDogs.Add(dog);
-                    newEntries.AddRange(matchedClasses.Select(c => new Entry { DogId = dog.Id, ClassId = c.Id }));
+                    newEntries.AddRange(matchedClasses.Select(c => CreateEntry(dog.Id, c, lastStartNumbers)));
                 }
 
                 Db.Handlers.AddRange(newHandlers);
                 Db.Dogs.AddRange(newDogs);
                 Db.Entries.AddRange(newEntries);
-                await Db.SaveChangesAsync();
+                if (!await TrySaveEntriesAsync())
+                {
+                    return Conflict(ClassChangedMessage);
+                }
 
                 return new ImportResultDto(newEntries.Count, skippedRows);
             }
