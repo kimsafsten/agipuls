@@ -550,6 +550,16 @@ describe("ResultEntry", () => {
       await waitFor(() =>
         expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("DiskvalificeradVägringar 3"),
       );
+      expect(screen.getByText("Diskvalificerad (3 vägringar)", { selector: "p" })).toBeInTheDocument();
+    });
+
+    it("gives no reason below the class's own limit, even at 3 refusals", async () => {
+      mockApi(makeData({ maxRefusalsBeforeDQ: 5, first: { isDisqualified: true, refusals: 3 } }));
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: /buster/i }));
+
       expect(screen.getByText("Diskvalificerad", { selector: "p" })).toBeInTheDocument();
     });
   });

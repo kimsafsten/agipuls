@@ -57,6 +57,7 @@ export default function ResultControls({
   entry,
   showRefusals,
   showTime,
+  maxRefusalsBeforeDQ,
   locked,
   busy,
   error,
@@ -67,6 +68,7 @@ export default function ResultControls({
   entry: ResultEntryDto;
   showRefusals: boolean;
   showTime: boolean; // false for rule sets that take no time: the run is marked completed instead
+  maxRefusalsBeforeDQ: number | null; // null when the rule set never disqualifies on refusals
   locked: boolean;
   busy: boolean;
   error: string | null;
@@ -81,6 +83,8 @@ export default function ResultControls({
 
   const disabled = locked || busy;
   const notArrived = result.attendanceStatus === NOT_ARRIVED;
+  // Only a flag is stored, so the reason is inferred: at or above the limit counts as refusals.
+  const atRefusalLimit = maxRefusalsBeforeDQ !== null && result.refusals >= maxRefusalsBeforeDQ;
   const actionButtonClass =
     "min-h-14 rounded border px-5 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -111,7 +115,11 @@ export default function ResultControls({
           {entry.startNumber ?? "–"} · {entry.dogName}
         </h2>
         <p className="text-gray-700">{entry.handlerName}</p>
-        {result.isDisqualified && <p className="mt-1 font-bold text-red-700">Diskvalificerad</p>}
+        {result.isDisqualified && (
+          <p className="mt-1 font-bold text-red-700">
+            Diskvalificerad{atRefusalLimit && ` (${result.refusals} vägringar)`}
+          </p>
+        )}
         {result.isCompleted && !result.isDisqualified && <p className="mt-1 font-bold text-green-700">Klar</p>}
         {notArrived && <p className="mt-1 font-bold text-gray-700">Ej ankommen</p>}
       </div>
