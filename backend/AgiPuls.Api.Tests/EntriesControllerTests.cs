@@ -765,6 +765,98 @@ public class EntriesControllerTests
         Assert.Empty(db.Entries);
     }
 
+    [Fact]
+    public async Task Import_ToFinishedClass_TwoRowsForTheSameDog_BothSayFinished()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        await SeedMediumClassAsync(db, competitionId, ClassStatus.Finished);
+
+        var response = await CreateController(db, organizerId)
+            .Import(competitionId, BuildXlsxFile([RexRow(), RexRow()]));
+
+        Assert.All(response.Value!.SkippedRows, row => Assert.Equal("Class is finished: 'Blåbär A'", row.Reason));
+        Assert.Equal(2, response.Value.SkippedRows.Count);
+    }
+
+    // A context that lets another device add a late entry just before its first save.
+    private static AgiPulsDbContext CreateDbWithLateEntry(string name, Guid organizerId, Guid competitionId, Guid classId) =>
+        CreateDb(name, new BeforeFirstSaveInterceptor(async () =>
+        {
+            using var otherDevice = CreateDb(name);
+            var response = await CreateController(otherDevice, organizerId).AddManual(competitionId, LateEntry(classId));
+            Assert.NotNull(response.Value);
+        }));
+
+    [Fact]
+    public async Task Publish_WhenAnEntryIsAddedWhilePublishing_ReturnsConflict()
+    {
+        var name = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+        using var seedDb = CreateDb(name);
+        var competitionId = await SeedCompetitionAsync(seedDb, organizerId);
+        var classId = await SeedMediumClassAsync(seedDb, competitionId, ClassStatus.Draft);
+        await SeedEntryAsync(seedDb, classId, "Fido", startNumber: 1);
+
+        using var db = CreateDbWithLateEntry(name, organizerId, competitionId, classId);
+        var controller = new StartListController(db)
+        {
+            ControllerContext = CreateController(db, organizerId).ControllerContext,
+        };
+
+        var response = await controller.Publish(classId);
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
+        using var checkDb = CreateDb(name);
+        Assert.Equal(ClassStatus.Draft, (await checkDb.Classes.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task Start_WhenAnEntryIsAddedWhileStarting_ReturnsConflict()
+    {
+        var name = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+        using var seedDb = CreateDb(name);
+        var competitionId = await SeedCompetitionAsync(seedDb, organizerId);
+        var classId = await SeedMediumClassAsync(seedDb, competitionId, ClassStatus.StartListPublished);
+
+        using var db = CreateDbWithLateEntry(name, organizerId, competitionId, classId);
+        var controller = new ClassLifecycleController(db)
+        {
+            ControllerContext = CreateController(db, organizerId).ControllerContext,
+        };
+
+        var response = await controller.Start(classId, new ClassLifecycleController.StartClassRequest(120, 35.5m));
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
+        using var checkDb = CreateDb(name);
+        Assert.Equal(ClassStatus.StartListPublished, (await checkDb.Classes.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task UpdateClass_WhenAnEntryIsAddedWhileSaving_ReturnsConflict()
+    {
+        var name = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+        using var seedDb = CreateDb(name);
+        var competitionId = await SeedCompetitionAsync(seedDb, organizerId);
+        var classId = await SeedMediumClassAsync(seedDb, competitionId, ClassStatus.Draft);
+        var ruleSet = new RuleSet { Name = "Official rules" };
+        seedDb.RuleSets.Add(ruleSet);
+        await seedDb.SaveChangesAsync();
+
+        using var db = CreateDbWithLateEntry(name, organizerId, competitionId, classId);
+        var controller = new ClassesController(db)
+        {
+            ControllerContext = CreateController(db, organizerId).ControllerContext,
+        };
+
+        var response = await controller.Update(classId, new ClassesController.UpdateClassRequest(ruleSet.Id, "New Judge", null));
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
+    }
+
     [Theory]
     [InlineData(ClassStatus.StartListPublished)]
     [InlineData(ClassStatus.Started)]

@@ -263,6 +263,23 @@ describe("EntriesPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks to retry when a class changed during the import", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === "/api/competitions/comp-1/import" && options?.method === "POST") {
+        throw new ApiError(409, "A class changed while the entries were being added. Try again.");
+      }
+      return [];
+    });
+
+    const user = userEvent.setup();
+    renderPage();
+
+    const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    await user.upload(input, new File(["dummy"], "entries.xlsx"));
+
+    expect(await screen.findByText("En klass ändrades under importen. Försök igen.")).toBeInTheDocument();
+  });
+
   it("shows a generic message when deletion fails for another reason", async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
       const method = options.method ?? "GET";

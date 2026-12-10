@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ApiError } from "@/lib/api";
 import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL } from "@/lib/classEnums";
 
 export type ClassOptionDto = {
@@ -44,6 +45,14 @@ export function classLabel(c: ClassOptionDto) {
   const levelLabel = c.level === ANNAT_LEVEL ? c.customLevelName : CLASS_LEVELS.find((l) => l.value === c.level)?.label;
   const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
   return `${levelLabel} ${typeLabel} ${sizeLabel}`;
+}
+
+// The backend answers 409 for three different reasons and says which one in the body.
+export function addErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError) || error.status !== 409) return "Kunde inte lägga till anmälan. Försök igen.";
+  if (error.message.includes("already entered")) return "Hunden är redan anmäld i alla valda klasser.";
+  if (error.message.includes("finished class")) return "Anmälningar kan inte läggas till i en avslutad klass.";
+  return "Klassen ändrades samtidigt. Försök igen.";
 }
 
 export default function AddEntryForm({
@@ -106,8 +115,8 @@ export default function AddEntryForm({
       setDateOfBirth("");
       setSizeCategory("");
       setGroupKeys([]);
-    } catch {
-      setError("Kunde inte lägga till anmälan. Hunden kan redan vara anmäld, eller så är en av klasserna avslutad.");
+    } catch (err) {
+      setError(addErrorMessage(err));
     } finally {
       setSubmitting(false);
     }

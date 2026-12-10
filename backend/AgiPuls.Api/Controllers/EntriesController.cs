@@ -194,8 +194,8 @@ namespace AgiPuls.Api.Controllers
 
         // Publishing numbers the start list and starting a class creates the Results, both only
         // for the entries that exist at that moment, so a late entry gets its own here: last in
-        // the start order. Marking Status as modified (to the same value) makes the save fail if
-        // the class has moved on since it was loaded.
+        // the start order. Changing EntriesVersion makes the save fail if the class has moved on
+        // since it was loaded, and makes a publish or start that missed this entry fail too.
         private Entry CreateEntry(Guid dogId, Class classEntity, Dictionary<Guid, int> lastStartNumbers)
         {
             var entry = new Entry { DogId = dogId, ClassId = classEntity.Id };
@@ -210,7 +210,7 @@ namespace AgiPuls.Api.Controllers
                 entry.Result = new Result { EntryId = entry.Id, AttendanceStatus = AttendanceStatus.Present };
             }
 
-            Db.Entry(classEntity).Property(c => c.Status).IsModified = true;
+            classEntity.EntriesVersion = Guid.NewGuid();
             return entry;
         }
 
@@ -404,7 +404,8 @@ namespace AgiPuls.Api.Controllers
                             continue;
                         }
 
-                        if (!seenDogNamesByClass.Add((classEntity.Id, dogName.ToUpperInvariant())))
+                        var key = (classEntity.Id, dogName.ToUpperInvariant());
+                        if (seenDogNamesByClass.Contains(key))
                         {
                             skippedRows.Add(new SkippedRow(row.RowNumber(), $"Duplicate: dog '{dogName}' already entered in '{token}'"));
                             continue;
@@ -416,6 +417,7 @@ namespace AgiPuls.Api.Controllers
                             continue;
                         }
 
+                        seenDogNamesByClass.Add(key);
                         matchedClasses.Add(classEntity);
                     }
 

@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import StartList from "./StartList";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 
 function renderStartList() {
   return render(
@@ -120,6 +120,20 @@ describe("StartList", () => {
       expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/publish", { method: "POST" }),
     );
     expect(await screen.findByRole("link", { name: /skriv ut startlista/i })).toBeInTheDocument();
+  });
+
+  it("explains why publishing failed when the class changed", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      if (options.method === "POST") throw new ApiError(409, "The class changed. Try again.");
+      return { classInfo, entries };
+    });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Startlistan ändrades under publiceringen.");
   });
 
   it("disables publish until the start order has been generated", async () => {
