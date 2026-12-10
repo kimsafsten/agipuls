@@ -9,8 +9,10 @@ function subscribe(callback: () => void) {
   return () => window.removeEventListener("storage", callback);
 }
 
+// Used on the server and during hydration, where localStorage hasn't been read yet.
+// undefined means "not known yet", while null from getToken means "signed out".
 function getServerSnapshot() {
-  return null;
+  return undefined;
 }
 
 type Role = "Admin" | "Secretary";
@@ -26,10 +28,10 @@ export default function AuthGuard({ role, children }: { role: Role; children: Re
   const redirectTo = token && hasKnownRole ? homePathForRole(currentRole) : "/login";
 
   useEffect(() => {
-    if (!isAuthorized) {
+    if (token !== undefined && !isAuthorized) {
       router.replace(redirectTo);
     }
-  }, [isAuthorized, redirectTo, router]);
+  }, [token, isAuthorized, redirectTo, router]);
 
   if (!isAuthorized) return null;
 
