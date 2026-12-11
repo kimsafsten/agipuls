@@ -12,14 +12,9 @@ export default function AdminHome() {
     <div>
       <div className="flex items-center justify-between">
         <h1 className="font-heading text-3xl font-extrabold text-navy">Tävlingar</h1>
-        <div className="flex items-center gap-4">
-          <Link href="/admin/settings" className="text-sm text-purple hover:underline">
-            Sekreterarkonton
-          </Link>
-          <Link href="/admin/competitions/new" className="rounded bg-purple px-4 py-2 font-medium text-white">
-            Ny tävling
-          </Link>
-        </div>
+        <Link href="/admin/competitions/new" className="rounded bg-purple px-4 py-2 font-medium text-white">
+          Ny tävling
+        </Link>
       </div>
 
       {isLoading && <p className="mt-6">Laddar…</p>}
