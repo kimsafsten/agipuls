@@ -32,7 +32,7 @@ export function useMoveEntry<T extends WithEntries>(path: string, data: T | unde
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 409
-          ? "Ordningen kunde inte ändras eftersom klassen har ändrats. Listan har uppdaterats."
+          ? "Ordningen kunde inte ändras. Klassen har ändrats eller så har hunden redan gått. Listan har uppdaterats."
           : "Kunde inte flytta. Försök igen.",
       );
       // Shows what the class looks like now.
