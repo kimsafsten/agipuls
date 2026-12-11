@@ -545,7 +545,8 @@ public class EntriesControllerTests
         Assert.Equal(classBId, dto.ClassId);
 
         Assert.Equal(2, db.Entries.Count());
-        Assert.Contains(db.Entries, e => e.ClassId == classBId && e.DogId != existingDogId);
+        Assert.Contains(db.Entries, e => e.ClassId == classBId && e.DogId == existingDogId);
+        Assert.Single(db.Dogs);
     }
 
     [Theory]
@@ -956,5 +957,191 @@ public class EntriesControllerTests
         var response = await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
 
         Assert.IsType<ConflictObjectResult>(response.Result);
+    }
+
+    // Reusing handlers and dogs.
+
+    private static string?[] Row(
+        string firstName = "Anna", string email = "anna@example.com", string dogName = "Rex",
+        string breed = "Border Collie", string classes = "Blåbär A", string dateOfBirth = "2022-06-05") =>
+        [firstName, "Andersson", email, dogName, breed, dateOfBirth, "Medium", classes];
+
+    private static async Task<(AgiPulsDbContext Db, Guid OrganizerId, Guid CompetitionId, Guid ClassId)> SeedBlabarAsync()
+    {
+        var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.Draft);
+
+        return (db, organizerId, competitionId, classId);
+    }
+
+    private static EntriesController.AddEntryRequest ManualEntry(
+        Guid classId, string handlerName = "Anna Andersson", string email = "anna@example.com", string dogName = "Rex",
+        string breed = "Border Collie") =>
+        new(handlerName, email, dogName, breed, new DateOnly(2022, 6, 5), [classId]);
+
+    [Fact]
+    public async Task Import_WithSameDogNameAndDifferentHandlers_EntersBothInTheClass()
+    {
+        var (db, organizerId, competitionId, _) = await SeedBlabarAsync();
+        using var _db = db;
+        var file = BuildXlsxFile([Row(), Row(firstName: "Berit", email: "berit@example.com")]);
+
+        var result = await CreateController(db, organizerId).Import(competitionId, file);
+
+        Assert.Equal(2, result.Value!.ImportedCount);
+        Assert.Empty(result.Value.SkippedRows);
+        Assert.Equal(2, db.Handlers.Count());
+        Assert.Equal(2, db.Dogs.Count());
+    }
+
+    [Fact]
+    public async Task AddManual_WithSameDogNameAndAnotherHandler_EntersTheDog()
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+        await SeedEntryAsync(db, classId, "Rex");
+
+        var result = await CreateController(db, organizerId).AddManual(
+            competitionId, ManualEntry(classId, "Berit Berg", "berit@example.com"));
+
+        Assert.Single(result.Value!);
+        Assert.Equal(2, db.Entries.Count());
+    }
+
+    [Fact]
+    public async Task Import_WithSharedEmailAndDifferentHandlerNames_KeepsTheHandlersApart()
+    {
+        var (db, organizerId, competitionId, _) = await SeedBlabarAsync();
+        using var _db = db;
+        var file = BuildXlsxFile([Row(), Row(firstName: "Berit")]);
+
+        var result = await CreateController(db, organizerId).Import(competitionId, file);
+
+        Assert.Equal(2, result.Value!.ImportedCount);
+        Assert.Equal(["Anna Andersson", "Berit Andersson"], db.Handlers.Select(h => h.Name).AsEnumerable().Order());
+    }
+
+    [Fact]
+    public async Task Import_IntoAnotherCompetition_ReusesTheHandlerAndDogRegardlessOfCasing()
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+        var (_, dogId) = await SeedEntryAsync(db, classId, "Rex");
+        var otherCompetitionId = await SeedCompetitionAsync(db, organizerId);
+        await SeedMediumClassAsync(db, otherCompetitionId, ClassStatus.Draft);
+        var file = BuildXlsxFile([Row(firstName: "ANNA", email: "Anna@Example.com", dogName: "rex")]);
+
+        var result = await CreateController(db, organizerId).Import(otherCompetitionId, file);
+
+        Assert.Equal(1, result.Value!.ImportedCount);
+        Assert.Single(db.Handlers);
+        Assert.Equal(dogId, Assert.Single(db.Dogs).Id);
+        Assert.All(db.Entries, e => Assert.Equal(dogId, e.DogId));
+    }
+
+    [Fact]
+    public async Task Import_WithTwoDogsForOneHandler_CreatesOneHandler()
+    {
+        var (db, organizerId, competitionId, _) = await SeedBlabarAsync();
+        using var _db = db;
+        var file = BuildXlsxFile([Row(), Row(dogName: "Bella")]);
+
+        await CreateController(db, organizerId).Import(competitionId, file);
+
+        var handler = Assert.Single(db.Handlers);
+        Assert.Equal(2, db.Dogs.Count(d => d.HandlerId == handler.Id));
+    }
+
+    [Fact]
+    public async Task Import_WithOneRowPerClass_SharesTheDog()
+    {
+        var (db, organizerId, competitionId, _) = await SeedBlabarAsync();
+        using var _db = db;
+        await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Hallon, SizeCategory.M);
+        var file = BuildXlsxFile([Row(), Row(classes: "Hallon A")]);
+
+        await CreateController(db, organizerId).Import(competitionId, file);
+
+        var dog = Assert.Single(db.Dogs);
+        Assert.Equal(2, db.Entries.Count(e => e.DogId == dog.Id));
+    }
+
+    [Fact]
+    public async Task AddManual_WhenTheDogIsAlreadyEnteredOnADuplicatedRow_ReturnsConflict()
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+        // The same person and dog twice, as rows created before they were reused.
+        var otherClassId = await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Hallon, SizeCategory.M);
+        await SeedEntryAsync(db, otherClassId, "Rex");
+        await SeedEntryAsync(db, classId, "Rex");
+
+        var result = await CreateController(db, organizerId).AddManual(competitionId, ManualEntry(classId));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(2, db.Dogs.Count());
+    }
+
+    [Fact]
+    public async Task AddManual_WithDuplicatedHandlerRows_FindsTheDogUnderEitherOne()
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+        var otherClassId = await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Hallon, SizeCategory.M);
+        var (_, rexId) = await SeedEntryAsync(db, otherClassId, "Rex");
+        var (_, bellaId) = await SeedEntryAsync(db, otherClassId, "Bella");
+        var controller = CreateController(db, organizerId);
+
+        await controller.AddManual(competitionId, ManualEntry(classId, dogName: "Rex"));
+        await controller.AddManual(competitionId, ManualEntry(classId, dogName: "Bella"));
+
+        Assert.Equal(2, db.Handlers.Count());
+        Assert.Equal(2, db.Dogs.Count());
+        Assert.Equal(
+            new[] { rexId, bellaId }.Order(),
+            db.Entries.Where(e => e.ClassId == classId).Select(e => e.DogId).AsEnumerable().Order());
+    }
+
+    [Theory]
+    [InlineData("Kelpie", "Kelpie")]
+    [InlineData("", "Border Collie")]
+    public async Task AddManual_ForAKnownDog_TakesTheLatestDetails(string breed, string expectedBreed)
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+        var otherClassId = await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Hallon, SizeCategory.M);
+        await SeedEntryAsync(db, otherClassId, "Rex");
+        var request = ManualEntry(classId, "anna andersson", dogName: "REX", breed: breed) with
+        {
+            DateOfBirth = new DateOnly(2021, 3, 4),
+        };
+
+        var result = await CreateController(db, organizerId).AddManual(competitionId, request);
+
+        var dto = Assert.Single(result.Value!);
+        var dog = Assert.Single(db.Dogs);
+        Assert.Equal(expectedBreed, dog.Breed);
+        Assert.Equal(new DateOnly(2021, 3, 4), dog.DateOfBirth);
+        Assert.Equal("REX", dog.Name);
+        Assert.Equal("anna andersson", Assert.Single(db.Handlers).Name);
+        Assert.Equal(expectedBreed, dto.DogBreed);
+    }
+
+    [Fact]
+    public async Task Import_WithoutAnEmail_NeverReusesAHandlerOrDog()
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+        var otherClassId = await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Hallon, SizeCategory.M);
+        await SeedEntryAsync(db, otherClassId, "Rex", handlerEmail: "");
+        var file = BuildXlsxFile([Row(email: "")]);
+
+        var result = await CreateController(db, organizerId).Import(competitionId, file);
+
+        Assert.Equal(1, result.Value!.ImportedCount);
+        Assert.Equal(2, db.Handlers.Count());
+        Assert.Equal(2, db.Dogs.Count());
     }
 }

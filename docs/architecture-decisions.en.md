@@ -24,7 +24,7 @@ A print view of the start list with empty columns for faults/time/status, intend
 
 ## Import with matching (find-or-create) against Handler/Dog
 
-The MVP creates a new `Handler` and `Dog` row for every imported row, even if the same handler/dog already exists in the system from before. The full version looks up an existing `Handler` by email and an existing `Dog` by name under that handler before creating a new row, so the same handler-dog pair isn't duplicated across multiple competitions. This becomes more important the more competitions are run through the system, and is a prerequisite for a future participant account to be able to correctly show "all my entries" without duplicates.
+**Implemented in sprint 2.2 (issue #72).** The MVP created a new `Handler` and `Dog` row for every imported row. Import and manual add now look up an existing `Handler` by email and name (case-insensitive, since a family often shares one email) and an existing `Dog` by name under that handler before creating new rows. A match takes the latest breed, date of birth and spelling, except that a blank breed does not erase a known one. Rows duplicated earlier are left as they are. This is still a prerequisite for a future participant account to show "all my entries" correctly.
 
 ## Full CI/CD pipeline
 
