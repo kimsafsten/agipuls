@@ -5,6 +5,7 @@ import { SWRConfig } from "swr";
 import ResultEntry from "./ResultEntry";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { ClassResultsDto, ResultDto, ScoreDto } from "@/lib/secretary";
+import { hasUnsavedChanges } from "@/lib/unsavedChanges";
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -629,6 +630,7 @@ describe("ResultEntry", () => {
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
+      expect(hasUnsavedChanges()).toBe(true);
     });
 
     it("does not warn when nothing has been typed", async () => {
@@ -684,6 +686,7 @@ describe("ResultEntry", () => {
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(false);
+      expect(hasUnsavedChanges()).toBe(false);
     });
 
     it("keeps a typed time when the secretary looks at another entry and comes back", async () => {

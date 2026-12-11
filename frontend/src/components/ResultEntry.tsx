@@ -8,6 +8,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ClassResultsDto, ResultClassInfoDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
+import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
 
 const NOT_ARRIVED = 1;
 
@@ -113,9 +114,16 @@ export default function ResultEntry({ classId }: { classId: string }) {
   // A typed time is the one input that can sit unsaved; warn before the page is left.
   useEffect(() => {
     if (!anyUnsavedTime) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    setUnsavedChanges(true);
+    // Checks the flag so that leaving is not questioned twice after the log out button has asked.
+    const warn = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges()) e.preventDefault();
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => {
+      setUnsavedChanges(false);
+      window.removeEventListener("beforeunload", warn);
+    };
   }, [anyUnsavedTime]);
 
   if (!data) return null;
