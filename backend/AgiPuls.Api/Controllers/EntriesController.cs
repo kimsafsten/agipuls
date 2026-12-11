@@ -145,8 +145,9 @@ namespace AgiPuls.Api.Controllers
                 return Conflict("Entries can no longer be added to a finished class.");
             }
 
-            var registry = await HandlerDogRegistry.LoadAsync(Db, [email]);
-            var dog = registry.FindOrAdd(handlerName, email, dogName, (request.DogBreed ?? "").Trim(), request.DateOfBirth);
+            var registry = await HandlerDogRegistry.LoadAsync(Db, competitionId);
+            var dog = registry.FindOrAdd(
+                new DogRegistration(handlerName, email, dogName, request.DogBreed ?? "", request.DateOfBirth));
 
             var lastStartNumbers = await GetLastStartNumbersAsync(classIds);
             var entries = classesToEnter.Select(c => CreateEntry(dog.Id, c, lastStartNumbers)).ToList();
@@ -350,8 +351,7 @@ namespace AgiPuls.Api.Controllers
                 // Rows processed below add to this set, so duplicates within the same file are
                 // caught too.
                 var entered = await GetEnteredDogsAsync(classIds);
-                var registry = await HandlerDogRegistry.LoadAsync(
-                    Db, worksheet.RowsUsed().Skip(1).Select(r => r.Cell(columns["Epost"]).GetString()));
+                var registry = await HandlerDogRegistry.LoadAsync(Db, competitionId);
 
                 var lastStartNumbers = await GetLastStartNumbersAsync(classIds);
 
@@ -375,7 +375,7 @@ namespace AgiPuls.Api.Controllers
                     }
 
                     var dateOfBirthCell = row.Cell(columns["Född"]);
-                    if (!TryParseDateOfBirth(dateOfBirthCell, out var dateOfBirth))
+                    if (!TryParseDateOfBirth(dateOfBirthCell, out var dateOfBirth, out var onlyBirthYear))
                     {
                         skippedRows.Add(new SkippedRow(row.RowNumber(), $"Unparseable date of birth: '{dateOfBirthCell.GetString().Trim()}'"));
                         continue;
@@ -421,7 +421,8 @@ namespace AgiPuls.Api.Controllers
                     }
 
                     var breed = row.Cell(columns["Hundens ras (valfri)"]).GetString().Trim();
-                    var dog = registry.FindOrAdd(handlerName, email, dogName, breed, dateOfBirth);
+                    var dog = registry.FindOrAdd(
+                        new DogRegistration(handlerName, email, dogName, breed, dateOfBirth, onlyBirthYear));
                     newEntries.AddRange(matchedClasses.Select(c => CreateEntry(dog.Id, c, lastStartNumbers)));
                 }
 
@@ -479,8 +480,10 @@ namespace AgiPuls.Api.Controllers
             return false;
         }
 
-        private static bool TryParseDateOfBirth(IXLCell cell, out DateOnly date)
+        private static bool TryParseDateOfBirth(IXLCell cell, out DateOnly date, out bool onlyYear)
         {
+            onlyYear = false;
+
             if (cell.DataType == XLDataType.DateTime)
             {
                 date = DateOnly.FromDateTime(cell.GetDateTime());
@@ -497,6 +500,7 @@ namespace AgiPuls.Api.Controllers
             if (text.Length == 4 && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var year))
             {
                 date = new DateOnly(year, 1, 1);
+                onlyYear = true;
                 return true;
             }
 
