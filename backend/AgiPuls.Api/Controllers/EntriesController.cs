@@ -127,18 +127,14 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("One or more ClassIds are unknown for this competition.");
             }
 
+            var handlerName = request.HandlerName.Trim();
+            var email = request.HandlerEmail.Trim();
             var dogName = request.DogName.Trim();
-            var normalizedDogName = dogName.ToUpperInvariant();
+            var identity = DogIdentity.From(email, handlerName, dogName);
             var classIds = classes.Select(c => c.Id).ToList();
 
-            var existingDogNamesByClass = (await Db.Entries
-                    .Where(e => classIds.Contains(e.ClassId))
-                    .Select(e => new { e.ClassId, DogName = e.Dog!.Name })
-                    .ToListAsync())
-                .Select(x => (x.ClassId, DogName: x.DogName.Trim().ToUpperInvariant()))
-                .ToHashSet();
-
-            var classesToEnter = classes.Where(c => !existingDogNamesByClass.Contains((c.Id, normalizedDogName))).ToList();
+            var entered = await GetEnteredDogsAsync(classIds);
+            var classesToEnter = classes.Where(c => !entered.Contains((c.Id, identity))).ToList();
             if (classesToEnter.Count == 0)
             {
                 return Conflict($"Dog '{dogName}' is already entered in all of the selected classes.");
@@ -149,25 +145,13 @@ namespace AgiPuls.Api.Controllers
                 return Conflict("Entries can no longer be added to a finished class.");
             }
 
-            var handler = new Handler
-            {
-                Name = request.HandlerName.Trim(),
-                Email = request.HandlerEmail.Trim(),
-            };
-
-            var dog = new Dog
-            {
-                Name = dogName,
-                Breed = (request.DogBreed ?? "").Trim(),
-                DateOfBirth = request.DateOfBirth,
-                HandlerId = handler.Id,
-            };
+            var registry = await HandlerDogRegistry.LoadAsync(Db, competitionId);
+            var dog = registry.FindOrAdd(
+                new DogRegistration(handlerName, email, dogName, request.DogBreed ?? "", request.DateOfBirth));
 
             var lastStartNumbers = await GetLastStartNumbersAsync(classIds);
             var entries = classesToEnter.Select(c => CreateEntry(dog.Id, c, lastStartNumbers)).ToList();
 
-            Db.Handlers.Add(handler);
-            Db.Dogs.Add(dog);
             Db.Entries.AddRange(entries);
             if (!await TrySaveEntriesAsync())
             {
@@ -179,8 +163,21 @@ namespace AgiPuls.Api.Controllers
                 var c = classes.First(x => x.Id == e.ClassId);
                 return new EntryDto(
                     e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
-                    dog.Name, dog.Breed, dog.DateOfBirth, handler.Name, handler.Email, e.StartNumber);
+                    dog.Name, dog.Breed, dog.DateOfBirth, dog.Handler!.Name, dog.Handler.Email, e.StartNumber);
             }).ToList();
+        }
+
+        // Which dogs each class already has.
+        private async Task<HashSet<(Guid ClassId, DogIdentity Dog)>> GetEnteredDogsAsync(List<Guid> classIds)
+        {
+            var entries = await Db.Entries
+                .Where(e => classIds.Contains(e.ClassId))
+                .Select(e => new { e.ClassId, e.Dog!.Handler!.Email, HandlerName = e.Dog.Handler.Name, DogName = e.Dog.Name })
+                .ToListAsync();
+
+            return entries
+                .Select(e => (e.ClassId, DogIdentity.From(e.Email, e.HandlerName, e.DogName)))
+                .ToHashSet();
         }
 
         // The highest start number in use per class. Classes without any numbered entry are
@@ -351,20 +348,13 @@ namespace AgiPuls.Api.Controllers
 
                 var classIds = classes.Select(c => c.Id).ToList();
 
-                // (ClassId, normalized dog name) pairs already entered, from earlier imports;
-                // rows processed below add to this set so duplicates within the same file are
+                // Rows processed below add to this set, so duplicates within the same file are
                 // caught too.
-                var seenDogNamesByClass = (await Db.Entries
-                        .Where(e => classIds.Contains(e.ClassId))
-                        .Select(e => new { e.ClassId, DogName = e.Dog!.Name })
-                        .ToListAsync())
-                    .Select(x => (x.ClassId, DogName: x.DogName.Trim().ToUpperInvariant()))
-                    .ToHashSet();
+                var entered = await GetEnteredDogsAsync(classIds);
+                var registry = await HandlerDogRegistry.LoadAsync(Db, competitionId);
 
                 var lastStartNumbers = await GetLastStartNumbersAsync(classIds);
 
-                var newHandlers = new List<Handler>();
-                var newDogs = new List<Dog>();
                 var newEntries = new List<Entry>();
                 var skippedRows = new List<SkippedRow>();
 
@@ -385,7 +375,7 @@ namespace AgiPuls.Api.Controllers
                     }
 
                     var dateOfBirthCell = row.Cell(columns["Född"]);
-                    if (!TryParseDateOfBirth(dateOfBirthCell, out var dateOfBirth))
+                    if (!TryParseDateOfBirth(dateOfBirthCell, out var dateOfBirth, out var onlyBirthYear))
                     {
                         skippedRows.Add(new SkippedRow(row.RowNumber(), $"Unparseable date of birth: '{dateOfBirthCell.GetString().Trim()}'"));
                         continue;
@@ -393,6 +383,10 @@ namespace AgiPuls.Api.Controllers
 
                     var classTokens = row.Cell(columns["Klasser"]).GetString()
                         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+                    var handlerName = $"{row.Cell(columns["Förarens förnamn"]).GetString().Trim()} {row.Cell(columns["Förarens efternamn"]).GetString().Trim()}".Trim();
+                    var email = row.Cell(columns["Epost"]).GetString().Trim();
+                    var identity = DogIdentity.From(email, handlerName, dogName);
 
                     var matchedClasses = new List<Class>();
 
@@ -404,8 +398,8 @@ namespace AgiPuls.Api.Controllers
                             continue;
                         }
 
-                        var key = (classEntity.Id, dogName.ToUpperInvariant());
-                        if (seenDogNamesByClass.Contains(key))
+                        var key = (classEntity.Id, identity);
+                        if (entered.Contains(key))
                         {
                             skippedRows.Add(new SkippedRow(row.RowNumber(), $"Duplicate: dog '{dogName}' already entered in '{token}'"));
                             continue;
@@ -417,7 +411,7 @@ namespace AgiPuls.Api.Controllers
                             continue;
                         }
 
-                        seenDogNamesByClass.Add(key);
+                        entered.Add(key);
                         matchedClasses.Add(classEntity);
                     }
 
@@ -426,27 +420,12 @@ namespace AgiPuls.Api.Controllers
                         continue;
                     }
 
-                    var handler = new Handler
-                    {
-                        Name = $"{row.Cell(columns["Förarens förnamn"]).GetString().Trim()} {row.Cell(columns["Förarens efternamn"]).GetString().Trim()}".Trim(),
-                        Email = row.Cell(columns["Epost"]).GetString().Trim(),
-                    };
-
-                    var dog = new Dog
-                    {
-                        Name = dogName,
-                        Breed = row.Cell(columns["Hundens ras (valfri)"]).GetString().Trim(),
-                        DateOfBirth = dateOfBirth,
-                        HandlerId = handler.Id,
-                    };
-
-                    newHandlers.Add(handler);
-                    newDogs.Add(dog);
+                    var breed = row.Cell(columns["Hundens ras (valfri)"]).GetString().Trim();
+                    var dog = registry.FindOrAdd(
+                        new DogRegistration(handlerName, email, dogName, breed, dateOfBirth, onlyBirthYear));
                     newEntries.AddRange(matchedClasses.Select(c => CreateEntry(dog.Id, c, lastStartNumbers)));
                 }
 
-                Db.Handlers.AddRange(newHandlers);
-                Db.Dogs.AddRange(newDogs);
                 Db.Entries.AddRange(newEntries);
                 if (!await TrySaveEntriesAsync())
                 {
@@ -501,8 +480,10 @@ namespace AgiPuls.Api.Controllers
             return false;
         }
 
-        private static bool TryParseDateOfBirth(IXLCell cell, out DateOnly date)
+        private static bool TryParseDateOfBirth(IXLCell cell, out DateOnly date, out bool onlyYear)
         {
+            onlyYear = false;
+
             if (cell.DataType == XLDataType.DateTime)
             {
                 date = DateOnly.FromDateTime(cell.GetDateTime());
@@ -519,6 +500,7 @@ namespace AgiPuls.Api.Controllers
             if (text.Length == 4 && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var year))
             {
                 date = new DateOnly(year, 1, 1);
+                onlyYear = true;
                 return true;
             }
 
