@@ -145,7 +145,8 @@ public class HandlerDogRegistry
 
     // All lowercase is read as not minding the capitals, so it matches a capitalised row.
     private static bool IsSameSpelling(string stored, string typed) =>
-        stored == typed || (typed == typed.ToLowerInvariant() && stored.ToLowerInvariant() == typed);
+        stored == typed
+        || (!typed.Any(char.IsUpper) && string.Equals(stored, typed, StringComparison.OrdinalIgnoreCase));
 
     private static (string Email, string Name) HandlerKey(string email, string name) =>
         (DogIdentity.Normalize(email), DogIdentity.Normalize(name));

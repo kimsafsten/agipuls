@@ -1210,6 +1210,52 @@ public class EntriesControllerTests
     }
 
     [Fact]
+    public async Task AddManual_WithABlankBreed_PrefersTheRowWithAKnownBreed()
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+        var otherClassId = await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Hallon, SizeCategory.M);
+        var handler = new Handler { Name = "Anna Andersson", Email = "anna@example.com" };
+        db.Handlers.Add(handler);
+
+        // The lowest id is looked at first, so without the preference the blank breed would win.
+        foreach (var (id, breed) in new[] { (1, ""), (2, "Border Collie") })
+        {
+            var dog = new Dog
+            {
+                Id = new Guid($"00000000-0000-0000-0000-00000000000{id}"),
+                Name = "Rex",
+                Breed = breed,
+                DateOfBirth = new DateOnly(2022, 6, 5),
+                HandlerId = handler.Id,
+            };
+            db.Dogs.Add(dog);
+            db.Entries.Add(new Entry { DogId = dog.Id, ClassId = otherClassId });
+        }
+
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId).AddManual(competitionId, ManualEntry(classId, breed: ""));
+
+        Assert.Equal("Border Collie", Assert.Single(result.Value!).DogBreed);
+    }
+
+    [Fact]
+    public async Task AddManual_WithAnotherSpellingOfTheHandler_AddsANewHandler()
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+        var otherClassId = await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Hallon, SizeCategory.M);
+        await SeedEntryAsync(db, otherClassId, "Rex");
+
+        var result = await CreateController(db, organizerId).AddManual(
+            competitionId, ManualEntry(classId, handlerName: "ANNA ANDERSSON", dogName: "Bella"));
+
+        Assert.Equal("ANNA ANDERSSON", Assert.Single(result.Value!).HandlerName);
+        Assert.Equal(2, db.Handlers.Count());
+    }
+
+    [Fact]
     public async Task Import_WithoutAnEmail_NeverReusesAHandlerOrDog()
     {
         var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
