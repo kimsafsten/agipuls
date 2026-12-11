@@ -10,7 +10,7 @@ export default function SiteShell({
 }) {
   return (
     <>
-      {/* The minimum height keeps the header from jumping when the menu appears. */}
+      {/* The minimum height keeps the header at one row's height until the menu appears. On narrow screens the menu wraps onto a second row, so the header can still grow then. */}
       <header className="print:hidden flex min-h-15 flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-navy px-6 py-2">
         <span className="font-heading text-xl font-extrabold text-white">
           {title}
