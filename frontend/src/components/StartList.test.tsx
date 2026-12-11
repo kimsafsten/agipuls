@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import StartList from "./StartList";
@@ -194,5 +194,110 @@ describe("StartList", () => {
 
     await screen.findByText(/buster/i);
     expect(screen.queryByRole("link", { name: /skriv ut startlista/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("StartList running order", () => {
+  const MOVE_PATH = "/api/classes/class-1/start-list/move";
+
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  // Serves the start list, and answers a move like the backend: Rex is moved first.
+  function mockMove({ status = 1, moveError }: { status?: number; moveError?: Error } = {}) {
+    let order = entries;
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      if (path === "/api/classes/class-1/start-list") return { classInfo: { ...classInfo, status }, entries: order };
+      if (path === MOVE_PATH) {
+        if (moveError) throw moveError;
+        order = [entries[1], entries[0]];
+        return { entryIds: order.map((e) => e.entryId) };
+      }
+      throw new Error(`Unexpected request: ${options.method ?? "GET"} ${path}`);
+    });
+  }
+
+  function dogsInOrder() {
+    return within(screen.getByRole("list")).getAllByRole("listitem").map((item) => item.textContent ?? "");
+  }
+
+  it("moves an entry up with the button and keeps its start number", async () => {
+    mockMove();
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+
+    await waitFor(() => expect(dogsInOrder()[0]).toMatch(/rex/i));
+    expect(apiFetch).toHaveBeenCalledWith(MOVE_PATH, {
+      method: "POST",
+      body: JSON.stringify({ entryId: "e2", newPosition: 1 }),
+    });
+    expect(dogsInOrder()[0]).toMatch(/^.*2.*Rex/);
+    expect(dogsInOrder()[1]).toMatch(/1.*Buster/);
+  });
+
+  it("moves an entry down with the button", async () => {
+    mockMove();
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Buster nedåt" }));
+
+    expect(apiFetch).toHaveBeenCalledWith(MOVE_PATH, {
+      method: "POST",
+      body: JSON.stringify({ entryId: "e1", newPosition: 2 }),
+    });
+  });
+
+  it("cannot move the first entry up or the last one down", async () => {
+    mockMove();
+    renderStartList();
+
+    expect(await screen.findByRole("button", { name: "Flytta Buster uppåt" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Flytta Rex nedåt" })).toBeDisabled();
+  });
+
+  it("offers a drag handle for every entry", async () => {
+    mockMove();
+    renderStartList();
+
+    expect(await screen.findByRole("button", { name: "Dra för att flytta Buster" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dra för att flytta Rex" })).toBeInTheDocument();
+  });
+
+  it("puts the old order back and says so when the move fails", async () => {
+    mockMove({ moveError: new Error("boom") });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Kunde inte flytta");
+    expect(dogsInOrder()[0]).toMatch(/buster/i);
+  });
+
+  it("explains that the class changed when the server answers 409", async () => {
+    mockMove({ moveError: new ApiError(409, "conflict") });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("klassen har ändrats");
+    expect(dogsInOrder()[0]).toMatch(/buster/i);
+  });
+
+  it.each([
+    [0, "a draft"],
+    [2, "a started class"],
+    [3, "a finished class"],
+  ])("offers no way to move entries in status %i (%s)", async (status) => {
+    mockMove({ status });
+    renderStartList();
+
+    await screen.findByText(/buster/i);
+    expect(screen.queryByRole("button", { name: /flytta|dra för att/i })).not.toBeInTheDocument();
   });
 });

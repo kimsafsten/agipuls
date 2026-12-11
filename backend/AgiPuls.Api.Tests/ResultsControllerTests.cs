@@ -81,7 +81,7 @@ public class ResultsControllerTests
         {
             Name = "Rex", Breed = "Border Collie", DateOfBirth = new DateOnly(2022, 6, 5), HandlerId = handler.Id,
         };
-        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = 1 };
+        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = 1, RunningOrder = 1 };
 
         db.Competitions.Add(competition);
         db.RuleSets.Add(ruleSet);
@@ -197,7 +197,7 @@ public class ResultsControllerTests
         {
             Name = "Buster", Breed = "Shetland Sheepdog", DateOfBirth = new DateOnly(2021, 3, 2), HandlerId = handler.Id,
         };
-        var entry = new Entry { DogId = dog.Id, ClassId = seeded.ClassId, StartNumber = 2 };
+        var entry = new Entry { DogId = dog.Id, ClassId = seeded.ClassId, StartNumber = 2, RunningOrder = 2 };
 
         db.Handlers.Add(handler);
         db.Dogs.Add(dog);

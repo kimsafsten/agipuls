@@ -105,6 +105,24 @@ public class StartListControllerTests
     }
 
     [Fact]
+    public async Task Generate_StartsTheRunningOrderOutEqualToTheStartNumbers()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        await SeedEntryAsync(db, classId, "Rex");
+        await SeedEntryAsync(db, classId, "Buster");
+        await SeedEntryAsync(db, classId, "Alfa");
+
+        var controller = CreateController(db, organizerId);
+        await controller.Generate(classId);
+
+        var entries = await db.Entries.Where(e => e.ClassId == classId).ToListAsync();
+        Assert.All(entries, e => Assert.Equal(e.StartNumber, e.RunningOrder));
+    }
+
+    [Fact]
     public async Task Generate_ReturnsEntriesOrderedByTheNewStartNumber()
     {
         using var db = CreateDb();
@@ -182,7 +200,7 @@ public class StartListControllerTests
     }
 
     [Fact]
-    public async Task Get_ReturnsEntriesOrderedByStartNumber()
+    public async Task Get_ReturnsEntriesInRunningOrderAndKeepsTheirStartNumbers()
     {
         using var db = CreateDb();
         var organizerId = Guid.NewGuid();
@@ -191,8 +209,10 @@ public class StartListControllerTests
         var rexId = await SeedEntryAsync(db, classId, "Rex");
         var busterId = await SeedEntryAsync(db, classId, "Buster");
 
-        (await db.Entries.SingleAsync(e => e.Id == rexId)).StartNumber = 2;
-        (await db.Entries.SingleAsync(e => e.Id == busterId)).StartNumber = 1;
+        var rex = await db.Entries.SingleAsync(e => e.Id == rexId);
+        var buster = await db.Entries.SingleAsync(e => e.Id == busterId);
+        (rex.StartNumber, rex.RunningOrder) = (1, 2);
+        (buster.StartNumber, buster.RunningOrder) = (2, 1);
         await db.SaveChangesAsync();
 
         var controller = CreateController(db, organizerId);
@@ -200,6 +220,7 @@ public class StartListControllerTests
 
         var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
         Assert.Equal(["Buster", "Rex"], dto.Entries.Select(e => e.DogName));
+        Assert.Equal([2, 1], dto.Entries.Select(e => e.StartNumber));
     }
 
     [Fact]

@@ -93,7 +93,7 @@ public class ClassLifecycleControllerTests
     {
         var handler = new Handler { Name = "Anna Andersson", Email = "anna@example.com" };
         var dog = new Dog { Name = dogName, Breed = "Border Collie", DateOfBirth = new DateOnly(2022, 6, 5), HandlerId = handler.Id };
-        var entry = new Entry { DogId = dog.Id, ClassId = classId, StartNumber = startNumber };
+        var entry = new Entry { DogId = dog.Id, ClassId = classId, StartNumber = startNumber, RunningOrder = startNumber };
 
         db.Handlers.Add(handler);
         db.Dogs.Add(dog);

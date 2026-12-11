@@ -3,8 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
+import SortableList from "@/components/SortableList";
 import { ApiError, apiFetch } from "@/lib/api";
+import { CLASS_STATUS } from "@/lib/classEnums";
 import type { StartListDto } from "@/lib/startList";
+import { useMoveEntry } from "@/lib/useMoveEntry";
 
 // ClassStatus.Draft = 0 — the start list can only be (re)generated or published before it's published
 const DRAFT_STATUS = 0;
@@ -18,6 +21,9 @@ export default function StartList({ classId }: { classId: string }) {
   const [publishError, setPublishError] = useState<string | null>(null);
   const canEdit = data?.classInfo.status === DRAFT_STATUS;
   const isPublished = data !== undefined && !canEdit;
+  // The admin moves entries between publishing and the start; from then on it is the secretary's.
+  const canReorder = data?.classInfo.status === CLASS_STATUS.StartListPublished;
+  const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/start-list/move`, data, mutate);
   const hasGeneratedStartOrder = data?.entries.every((entry) => entry.startNumber !== null) ?? false;
   const canGenerate = canEdit && !isSubmitting;
   const canPublish = canEdit && hasGeneratedStartOrder && !isSubmitting;
@@ -96,18 +102,36 @@ export default function StartList({ classId }: { classId: string }) {
       {error && <p className="mt-2 text-sm text-red-600">Kunde inte ladda startlistan.</p>}
       {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
 
+      {canReorder && (
+        <p className="mt-2 text-sm text-gray-600">
+          Dra i handtaget eller använd pilarna för att ändra löpordningen. Startnumren ändras inte.
+        </p>
+      )}
+      {moveError && (
+        <p role="alert" className="mt-2 text-sm text-red-600">
+          {moveError}
+        </p>
+      )}
+
       {data && data.entries.length > 0 && (
-        <ol className="mt-2 divide-y text-sm">
-          {data.entries.map((entry) => (
-            <li key={entry.entryId} className="flex gap-2 py-1">
+        <SortableList
+          items={data.entries}
+          getId={(entry) => entry.entryId}
+          getLabel={(entry) => entry.dogName}
+          reorderable={canReorder}
+          busy={moving}
+          onMove={move}
+          className="mt-2 divide-y text-sm"
+          renderItem={(entry) => (
+            <div className="flex gap-2 py-1">
               <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
               <span>
                 {entry.dogName}
                 {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>} · {entry.handlerName}
               </span>
-            </li>
-          ))}
-        </ol>
+            </div>
+          )}
+        />
       )}
     </div>
   );
