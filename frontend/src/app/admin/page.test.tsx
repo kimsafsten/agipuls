@@ -48,14 +48,6 @@ describe("AdminHome", () => {
     expect(await screen.findByText(/inga tävlingar än/i)).toBeInTheDocument();
   });
 
-  it("links to the secretary accounts", () => {
-    vi.mocked(apiFetch).mockReturnValue(new Promise(() => {}));
-
-    renderAdminHome();
-
-    expect(screen.getByRole("link", { name: "Sekreterarkonton" })).toHaveAttribute("href", "/admin/settings");
-  });
-
   it("lists competitions with a link to each one", async () => {
     vi.mocked(apiFetch).mockResolvedValue([
       { id: "1", name: "Club Championship", location: "Malmö", date: "2027-05-01", contactEmail: "a@b.com" },

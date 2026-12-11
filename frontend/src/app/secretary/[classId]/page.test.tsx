@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import SecretaryClassPage from "./page";
 import { apiFetch } from "@/lib/api";
+import { setUnsavedChanges } from "@/lib/unsavedChanges";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ classId: "class-1" }),
 }));
+
+vi.mock("next/link", () => import("@/test/nextLink"));
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -57,6 +61,20 @@ function resultFor(status: number) {
 describe("SecretaryClassPage", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
+    setUnsavedChanges(false);
+    vi.restoreAllMocks();
+  });
+
+  it("asks before the back link leaves with an unsaved time", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(resultsWithStatus(1));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderPage();
+    const link = await screen.findByRole("link", { name: /välj klass/i });
+    setUnsavedChanges(true);
+
+    await userEvent.setup().click(link);
+
+    expect(confirm).toHaveBeenCalledOnce();
   });
 
   it("shows a loading message while fetching", () => {

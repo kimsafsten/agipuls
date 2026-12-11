@@ -1,21 +1,11 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { clearSession, getToken } from "@/lib/auth";
+import { clearSession } from "@/lib/auth";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
-
-function subscribe(callback: () => void) {
-  window.addEventListener("storage", callback);
-  return () => window.removeEventListener("storage", callback);
-}
-
-// localStorage can't be read on the server, so the button appears after hydration.
-function getServerSnapshot() {
-  return null;
-}
+import { useSession } from "@/lib/useSession";
 
 export default function LogoutButton() {
-  const token = useSyncExternalStore(subscribe, getToken, getServerSnapshot);
+  const { token } = useSession();
 
   if (!token) return null;
 

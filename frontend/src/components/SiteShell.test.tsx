@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import SiteShell from "./SiteShell";
 import { setSession } from "@/lib/auth";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+}));
 
 describe("SiteShell", () => {
   afterEach(() => {
@@ -18,6 +22,16 @@ describe("SiteShell", () => {
     );
 
     expect(screen.getByRole("banner")).toContainElement(screen.getByRole("button", { name: "Logga ut" }));
+  });
+
+  it("has the main menu in the header", () => {
+    render(
+      <SiteShell title="AgiPuls">
+        <p>Content</p>
+      </SiteShell>,
+    );
+
+    expect(screen.getByRole("banner")).toContainElement(screen.getByRole("navigation", { name: "Huvudmeny" }));
   });
 
   it("renders the title and the children", () => {

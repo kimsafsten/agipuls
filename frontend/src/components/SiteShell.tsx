@@ -1,4 +1,5 @@
-import LogoutButton from "@/components/LogoutButton";
+import { Suspense } from "react";
+import NavMenu from "@/components/NavMenu";
 
 export default function SiteShell({
   title,
@@ -9,12 +10,15 @@ export default function SiteShell({
 }) {
   return (
     <>
-      {/* The minimum height keeps the header from jumping when the button appears. */}
-      <header className="print:hidden flex min-h-15 items-center justify-between gap-4 bg-navy px-6 py-2">
+      {/* The minimum height keeps the header from jumping when the menu appears. */}
+      <header className="print:hidden flex min-h-15 flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-navy px-6 py-2">
         <span className="font-heading text-xl font-extrabold text-white">
           {title}
         </span>
-        <LogoutButton />
+        {/* Required by the build: the menu reads the path, which is unknown when dynamic routes are prerendered. */}
+        <Suspense fallback={null}>
+          <NavMenu />
+        </Suspense>
       </header>
       <main className="flex-1 px-6 py-8">{children}</main>
     </>

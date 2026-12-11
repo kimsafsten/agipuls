@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import GuardedLink from "@/components/GuardedLink";
 import ResultEntry from "@/components/ResultEntry";
 import StartClassForm from "@/components/StartClassForm";
 import { apiFetch } from "@/lib/api";
@@ -21,9 +21,9 @@ export default function SecretaryClassPage() {
 
   return (
     <div>
-      <Link href="/secretary" className="text-sm text-purple hover:underline">
+      <GuardedLink href="/secretary" className="text-sm text-purple hover:underline">
         ← Välj klass
-      </Link>
+      </GuardedLink>
 
       <h1 className="mt-4 font-heading text-2xl font-extrabold text-navy">{classInfo.competitionName}</h1>
       <p className="mt-1 text-gray-700">
