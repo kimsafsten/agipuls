@@ -36,7 +36,7 @@ export default function LogoutButton() {
     <button
       type="button"
       onClick={logout}
-      className="min-h-11 rounded border border-white px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+      className="min-h-11 whitespace-nowrap rounded border border-white px-4 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
     >
       Logga ut
     </button>

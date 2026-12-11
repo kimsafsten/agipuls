@@ -5,7 +5,7 @@ import { SWRConfig } from "swr";
 import ResultEntry from "./ResultEntry";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { ClassResultsDto, ResultDto, ScoreDto } from "@/lib/secretary";
-import { hasUnsavedChanges } from "@/lib/unsavedChanges";
+import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -631,6 +631,20 @@ describe("ResultEntry", () => {
       window.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
       expect(hasUnsavedChanges()).toBe(true);
+    });
+
+    it("does not warn again once the log out button has confirmed leaving", async () => {
+      mockApi(makeData());
+      const user = userEvent.setup();
+      renderResultEntry();
+      await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+
+      // What LogoutButton does when the user confirms.
+      setUnsavedChanges(false);
+
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
     });
 
     it("does not warn when nothing has been typed", async () => {
