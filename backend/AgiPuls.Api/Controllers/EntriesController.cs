@@ -149,8 +149,8 @@ namespace AgiPuls.Api.Controllers
             var dog = registry.FindOrAdd(
                 new DogRegistration(handlerName, email, dogName, request.DogBreed ?? "", request.DateOfBirth));
 
-            var lastStartNumbers = await GetLastStartNumbersAsync(classIds);
-            var entries = classesToEnter.Select(c => CreateEntry(dog.Id, c, lastStartNumbers)).ToList();
+            var lastNumbers = await GetLastNumbersAsync(classIds);
+            var entries = classesToEnter.Select(c => CreateEntry(dog.Id, c, lastNumbers)).ToList();
 
             Db.Entries.AddRange(entries);
             if (!await TrySaveEntriesAsync())
@@ -180,26 +180,40 @@ namespace AgiPuls.Api.Controllers
                 .ToHashSet();
         }
 
-        // The highest start number in use per class. Classes without any numbered entry are
-        // either missing or 0.
-        private async Task<Dictionary<Guid, int>> GetLastStartNumbersAsync(List<Guid> classIds) =>
-            await Db.Entries
+        // The highest start number and running order in use per class. They can differ once an
+        // entry has been moved or deleted. Classes without any numbered entry are either missing
+        // or 0.
+        private async Task<Dictionary<Guid, (int StartNumber, int RunningOrder)>> GetLastNumbersAsync(
+            List<Guid> classIds)
+        {
+            var rows = await Db.Entries
                 .Where(e => classIds.Contains(e.ClassId))
                 .GroupBy(e => e.ClassId)
-                .Select(g => new { ClassId = g.Key, Last = g.Max(e => e.StartNumber) })
-                .ToDictionaryAsync(x => x.ClassId, x => x.Last ?? 0);
+                .Select(g => new
+                {
+                    ClassId = g.Key,
+                    LastStartNumber = g.Max(e => e.StartNumber),
+                    LastRunningOrder = g.Max(e => e.RunningOrder),
+                })
+                .ToListAsync();
+
+            return rows.ToDictionary(x => x.ClassId, x => (x.LastStartNumber ?? 0, x.LastRunningOrder ?? 0));
+        }
 
         // Publishing numbers the start list and starting a class creates the Results, both only
         // for the entries that exist at that moment, so a late entry gets its own here: last in
         // the start order. Changing EntriesVersion makes the save fail if the class has moved on
         // since it was loaded, and makes a publish or start that missed this entry fail too.
-        private Entry CreateEntry(Guid dogId, Class classEntity, Dictionary<Guid, int> lastStartNumbers)
+        private Entry CreateEntry(
+            Guid dogId, Class classEntity, Dictionary<Guid, (int StartNumber, int RunningOrder)> lastNumbers)
         {
             var entry = new Entry { DogId = dogId, ClassId = classEntity.Id };
             if (classEntity.Status is ClassStatus.StartListPublished or ClassStatus.Started)
             {
-                entry.StartNumber = lastStartNumbers.GetValueOrDefault(classEntity.Id) + 1;
-                lastStartNumbers[classEntity.Id] = entry.StartNumber.Value;
+                var (lastStartNumber, lastRunningOrder) = lastNumbers.GetValueOrDefault(classEntity.Id);
+                entry.StartNumber = lastStartNumber + 1;
+                entry.RunningOrder = lastRunningOrder + 1;
+                lastNumbers[classEntity.Id] = (entry.StartNumber.Value, entry.RunningOrder.Value);
             }
 
             if (classEntity.Status == ClassStatus.Started)
@@ -353,7 +367,7 @@ namespace AgiPuls.Api.Controllers
                 var entered = await GetEnteredDogsAsync(classIds);
                 var registry = await HandlerDogRegistry.LoadAsync(Db, competitionId);
 
-                var lastStartNumbers = await GetLastStartNumbersAsync(classIds);
+                var lastNumbers = await GetLastNumbersAsync(classIds);
 
                 var newEntries = new List<Entry>();
                 var skippedRows = new List<SkippedRow>();
@@ -423,7 +437,7 @@ namespace AgiPuls.Api.Controllers
                     var breed = row.Cell(columns["Hundens ras (valfri)"]).GetString().Trim();
                     var dog = registry.FindOrAdd(
                         new DogRegistration(handlerName, email, dogName, breed, dateOfBirth, onlyBirthYear));
-                    newEntries.AddRange(matchedClasses.Select(c => CreateEntry(dog.Id, c, lastStartNumbers)));
+                    newEntries.AddRange(matchedClasses.Select(c => CreateEntry(dog.Id, c, lastNumbers)));
                 }
 
                 Db.Entries.AddRange(newEntries);

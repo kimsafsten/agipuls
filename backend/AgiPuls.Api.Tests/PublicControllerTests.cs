@@ -67,7 +67,7 @@ public class PublicControllerTests
             DateOfBirth = new DateOnly(2022, 1, 1),
             HandlerId = handler.Id,
         };
-        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = startNumber };
+        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = startNumber, RunningOrder = startNumber };
         result.EntryId = entry.Id;
 
         db.Handlers.Add(handler);

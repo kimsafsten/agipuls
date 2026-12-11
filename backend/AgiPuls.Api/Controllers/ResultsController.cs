@@ -99,7 +99,7 @@ namespace AgiPuls.Api.Controllers
                 : entries;
 
             var entryDtos = visibleEntries
-                .OrderBy(e => e.StartNumber ?? int.MaxValue)
+                .OrderBy(e => e.RunningOrder ?? int.MaxValue)
                 .Select(e => new ResultEntryDto(
                     e.Id, e.StartNumber, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name,
                     e.Result is null ? null : ResultDto.FromModel(e.Result),

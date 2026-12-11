@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 import FinishClassButton from "@/components/FinishClassButton";
 import ResultControls,{ type ResultAction } from "@/components/ResultControls";
+import SortableList from "@/components/SortableList";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ClassResultsDto, ResultClassInfoDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
+import { useMoveEntry } from "@/lib/useMoveEntry";
 
 const NOT_ARRIVED = 1;
 
@@ -108,6 +110,11 @@ export default function ResultEntry({ classId }: { classId: string }) {
   const [timeDrafts, setTimeDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Once the class has started the secretary handles what happens on the day, including a dog
+  // that has to run later or earlier than planned.
+  const canReorder = data?.classInfo.status === CLASS_STATUS.Started;
+  const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/running-order/move`, data, mutate);
 
   const anyUnsavedTime = data?.entries.some((e) => hasUnsavedTime(e, timeDrafts)) ?? false;
 
@@ -219,32 +226,54 @@ export default function ResultEntry({ classId }: { classId: string }) {
     <div>
       {lockedNotice}
 
+      {canReorder && (
+        <p className="mb-2 text-sm text-gray-600">
+          Dra i handtaget eller använd pilarna för att ändra löpordningen. Hundar som redan gått går inte att flytta.
+        </p>
+      )}
+      {moveError && (
+        <p role="alert" className="mb-2 text-sm text-red-600">
+          {moveError}
+        </p>
+      )}
+
       <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <ul className="divide-y rounded border">
-          {entries.map((entry) => (
-            <li key={entry.entryId}>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedId(entry.entryId);
-                  setError(null);
-                }}
-                aria-current={entry.entryId === selected?.entryId ? "true" : undefined}
-                className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium"
-              >
-                <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
-                <span className="flex-1">
-                  {entry.dogName} · {entry.handlerName}
-                </span>
-                <span className="text-right text-sm text-gray-700">
-                  <span className="block">{statusText(entry, timeDrafts)}</span>
-                  <span className="block">{faultsText(entry, tracksRefusals(classInfo))}</span>
-                  <span className="block font-medium text-navy">{placementText(entry)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <SortableList
+          items={entries}
+          getId={(entry) => entry.entryId}
+          getLabel={(entry) => entry.dogName}
+          isLocked={(entry) => entry.result?.isCompleted === true}
+          reorderable={canReorder}
+          busy={moving}
+          onMove={(entryId, newPosition) => {
+            // Without an explicit selection it is derived ("first unscored"), and a move can change
+            // who that is. Keep the panel on the dog being scored instead of jumping to another.
+            if (selected) setSelectedId(selected.entryId);
+            void move(entryId, newPosition);
+          }}
+          className="divide-y rounded border"
+          renderItem={(entry) => (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedId(entry.entryId);
+                setError(null);
+              }}
+              aria-current={entry.entryId === selected?.entryId ? "true" : undefined}
+              className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium"
+            >
+              <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
+              <span className="flex-1">
+                {entry.dogName} · {entry.handlerName}
+              </span>
+              <span className="text-right text-sm text-gray-700">
+                <span className="block">{statusText(entry, timeDrafts)}</span>
+                <span className="block">{faultsText(entry, tracksRefusals(classInfo))}</span>
+                <span className="block font-medium text-navy">{placementText(entry)}</span>
+              </span>
+            </button>
+          )}
+        />
 
         {selected && (
           <ResultControls

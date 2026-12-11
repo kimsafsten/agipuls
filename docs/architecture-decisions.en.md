@@ -16,7 +16,19 @@ When generating the start list: if the same handler has more than one dog in the
 
 ## Drag-and-drop of running order (RunningOrder)
 
-A separate `RunningOrder` field on `Entry`, distinct from the fixed `StartNumber`, that the secretariat could change via drag-and-drop during the competition day (e.g. if someone needs to swap places in the queue) without affecting the original start number. The MVP only has `StartNumber` and no reordering — if someone doesn't show up, the secretariat simply skips them in the order already set.
+**Implemented in sprint 2.2 (issue #64).** A separate `RunningOrder` field on `Entry`, distinct from the fixed `StartNumber`. It starts out equal to the start number, and a late entry is placed last. Moving an entry only changes the running order, never the start number, and results and placements are unaffected. The lists follow the running order, and the printed start list shows the original start numbers.
+
+The work is split by who knows what and when:
+
+* **Admin (competition leader), from publishing until the class starts.** Changes the competition leader hears about in advance.
+* **Secretary, while the class is started.** Only what happens on the day. A dog that has completed its run cannot be moved, and nothing can be placed before one, so the list never shows a dog as still to run when it already has a result. A dog that was skipped can still be moved past the ones that have run.
+* **Draft and finished classes** cannot be reordered.
+
+Both screens use one sortable list (dnd-kit). It is dragged by a handle, so scrolling with a finger doesn't move anything, and it works with a mouse, with touch and with the keyboard; each row also has move up and move down buttons. Not every club has a tablet, so the desktop mouse case matters as much as touch.
+
+The move endpoints renumber `RunningOrder` 1..n for the class in one save, and change `Class.EntriesVersion` so that a move that races with a start, a finish, a late entry or another move fails with 409 instead of leaving duplicate positions. There is no unique index on `RunningOrder`, since renumbering changes several rows at once.
+
+One known gap: the rule that nothing can be placed before a completed dog is checked when the move is loaded, not guarded by a concurrency token. Completing a result deliberately doesn't change the class (it would make two results saved at the same moment conflict), so a dog completed in the milliseconds between a move's load and its save can end up behind a dog that is still to run. Only the order is affected, never results or placements.
 
 ## Secretariat's printed form
 

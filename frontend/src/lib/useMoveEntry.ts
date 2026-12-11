@@ -1,0 +1,46 @@
+import { useState } from "react";
+import type { KeyedMutator } from "swr";
+import { arrayMove } from "@dnd-kit/sortable";
+import { ApiError, apiFetch } from "@/lib/api";
+
+type WithEntries = { entries: { entryId: string }[] };
+
+// Moves an entry in the running order: the list is reordered at once, the server is asked, and
+// the old order comes back if it says no. `data` is the SWR data of the screen, `path` the move
+// endpoint of the class (admin or secretary).
+export function useMoveEntry<T extends WithEntries>(path: string, data: T | undefined, mutate: KeyedMutator<T>) {
+  const [moving, setMoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function move(entryId: string, newPosition: number) {
+    if (!data) return;
+    const from = data.entries.findIndex((entry) => entry.entryId === entryId);
+    if (from === -1 || from === newPosition - 1) return;
+
+    const reordered: T = { ...data, entries: arrayMove(data.entries, from, newPosition - 1) };
+
+    setMoving(true);
+    setError(null);
+    try {
+      await mutate(
+        async () => {
+          await apiFetch(path, { method: "POST", body: JSON.stringify({ entryId, newPosition }) });
+          return reordered;
+        },
+        { optimisticData: reordered, rollbackOnError: true, revalidate: true },
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? "Ordningen kunde inte ändras. Klassen har ändrats eller så har hunden redan gått. Listan har uppdaterats."
+          : "Kunde inte flytta. Försök igen.",
+      );
+      // Shows what the class looks like now.
+      await mutate();
+    } finally {
+      setMoving(false);
+    }
+  }
+
+  return { move, moving, error };
+}

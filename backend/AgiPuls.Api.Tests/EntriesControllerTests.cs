@@ -89,7 +89,7 @@ public class EntriesControllerTests
     {
         var handler = new Handler { Name = handlerName, Email = handlerEmail };
         var dog = new Dog { Name = dogName, Breed = "Border Collie", DateOfBirth = new DateOnly(2022, 6, 5), HandlerId = handler.Id };
-        var entry = new Entry { DogId = dog.Id, ClassId = classId, StartNumber = startNumber };
+        var entry = new Entry { DogId = dog.Id, ClassId = classId, StartNumber = startNumber, RunningOrder = startNumber };
 
         db.Handlers.Add(handler);
         db.Dogs.Add(dog);
@@ -874,6 +874,44 @@ public class EntriesControllerTests
 
         var added = await db.Entries.SingleAsync(e => e.Dog!.Name == "Rex");
         Assert.Equal(5, added.StartNumber);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.StartListPublished)]
+    [InlineData(ClassStatus.Started)]
+    public async Task AddManual_AfterTheStartListIsPublished_PlacesTheEntryLastInTheRunningOrder(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, status);
+        await SeedEntryAsync(db, classId, "Fido", startNumber: 1);
+        var (bellaId, _) = await SeedEntryAsync(db, classId, "Bella", startNumber: 2);
+
+        // Bella has been moved to the front, so the highest running order (2) now belongs to
+        // Fido while the highest start number (2) belongs to Bella.
+        (await db.Entries.SingleAsync(e => e.Id == bellaId)).RunningOrder = 1;
+        (await db.Entries.SingleAsync(e => e.Dog!.Name == "Fido")).RunningOrder = 2;
+        await db.SaveChangesAsync();
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        var added = await db.Entries.SingleAsync(e => e.Dog!.Name == "Rex");
+        Assert.Equal(3, added.StartNumber);
+        Assert.Equal(3, added.RunningOrder);
+    }
+
+    [Fact]
+    public async Task AddManual_BeforeTheStartListIsPublished_GivesNoRunningOrder()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.Draft);
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        Assert.Null(Assert.Single(db.Entries).RunningOrder);
     }
 
     [Fact]

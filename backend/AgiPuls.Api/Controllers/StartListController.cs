@@ -1,5 +1,6 @@
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using AgiPuls.Api.Ordering;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -58,6 +59,7 @@ namespace AgiPuls.Api.Controllers
             for (var i = 0; i < shuffled.Count; i++)
             {
                 shuffled[i].StartNumber = i + 1;
+                shuffled[i].RunningOrder = i + 1;
             }
 
             await Db.SaveChangesAsync();
@@ -105,6 +107,22 @@ namespace AgiPuls.Api.Controllers
             return await BuildStartListDto(classEntity, entries);
         }
 
+        // The admin moves entries once the start list is published and until the class is
+        // started; the secretary takes over from there (RunningOrderController).
+        [HttpPost("classes/{classId}/start-list/move")]
+        public async Task<ActionResult<RunningOrderDto>> Move(Guid classId, MoveEntryRequest request)
+        {
+            var classEntity = await GetOwnedClassAsync(classId);
+            if (classEntity is null)
+            {
+                return NotFound();
+            }
+
+            return await MoveEntryAsync(
+                classEntity, request, ClassStatus.StartListPublished,
+                "Entries can only be moved after the start list has been published and before the class has started.");
+        }
+
         private async Task<StartListDto> BuildStartListDto(Class classEntity, List<Entry>? loadedEntries = null)
         {
             var entries = loadedEntries ?? await Db.Entries
@@ -119,10 +137,10 @@ namespace AgiPuls.Api.Controllers
             return new StartListDto(classInfo, ToOrderedDtos(entries));
         }
 
+        // In running order; the start numbers shown are the original ones.
         private static List<StartListEntryDto> ToOrderedDtos(IEnumerable<Entry> entries) =>
-            entries
+            RunningOrderMover.InRunningOrder(entries)
                 .Select(e => new StartListEntryDto(e.Id, e.StartNumber, e.Dog!.Name, e.Dog!.Breed, e.Dog!.Handler!.Name))
-                .OrderBy(d => d.StartNumber ?? int.MaxValue)
                 .ToList();
     }
 }

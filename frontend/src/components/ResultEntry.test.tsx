@@ -164,7 +164,7 @@ describe("ResultEntry", () => {
     const user = userEvent.setup();
     renderResultEntry();
 
-    const rexRow = await screen.findByRole("button", { name: /rex/i });
+    const rexRow = await screen.findByRole("button", { name: /rex ·/i });
     await user.click(rexRow);
 
     expect(screen.getByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
@@ -213,7 +213,7 @@ describe("ResultEntry", () => {
     renderResultEntry();
 
     expect(await screen.findByRole("group", { name: "Vägringar" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("Vägringar 2");
+    expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Vägringar 2");
   });
 
   it("disqualifies an entry using the RowVersion it last saw", async () => {
@@ -257,7 +257,7 @@ describe("ResultEntry", () => {
     await user.click(screen.getByRole("button", { name: "Spara tid" }));
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("32,45 s"),
+      expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("32,45 s"),
     );
     expect(actionCalls()).toEqual([
       ["/api/entries/e1/result/time", { method: "PUT", body: JSON.stringify({ timeSeconds: 32.45, rowVersion: "v1" }) }],
@@ -270,7 +270,7 @@ describe("ResultEntry", () => {
     const user = userEvent.setup();
     renderResultEntry();
 
-    await user.click(await screen.findByRole("button", { name: /buster/i }));
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
     await user.clear(screen.getByLabelText("Tid (sekunder)"));
     await user.click(screen.getByRole("button", { name: "Spara tid" }));
 
@@ -310,7 +310,7 @@ describe("ResultEntry", () => {
 
     await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
     await screen.findByRole("alert");
-    await user.click(screen.getByRole("button", { name: /rex/i }));
+    await user.click(screen.getByRole("button", { name: /rex ·/i }));
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -373,7 +373,7 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      await screen.findByRole("button", { name: /buster/i });
+      await screen.findByRole("button", { name: /buster ·/i });
       expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
     });
 
@@ -470,7 +470,7 @@ describe("ResultEntry", () => {
       await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
 
       expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /rex/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /rex ·/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
       expect(actionCalls()).toEqual([["/api/classes/class-1/finish", { method: "POST" }]]);
@@ -483,7 +483,7 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      const row = await screen.findByRole("button", { name: /buster/i });
+      const row = await screen.findByRole("button", { name: /buster ·/i });
       expect(row).toHaveTextContent("32,45 sVägringar 2 · 5-fel 1");
     });
 
@@ -492,7 +492,7 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      const row = await screen.findByRole("button", { name: /buster/i });
+      const row = await screen.findByRole("button", { name: /buster ·/i });
       expect(row).not.toHaveTextContent(/vägringar|5-fel/i);
     });
 
@@ -501,10 +501,10 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      expect(await screen.findByRole("button", { name: /buster/i })).toHaveTextContent("5-fel 1");
-      expect(screen.getByRole("button", { name: /buster/i })).not.toHaveTextContent(/vägringar/i);
-      expect(screen.getByRole("button", { name: /rex/i })).toHaveTextContent("Vägringar 3");
-      expect(screen.getByRole("button", { name: /rex/i })).not.toHaveTextContent(/5-fel/i);
+      expect(await screen.findByRole("button", { name: /buster ·/i })).toHaveTextContent("5-fel 1");
+      expect(screen.getByRole("button", { name: /buster ·/i })).not.toHaveTextContent(/vägringar/i);
+      expect(screen.getByRole("button", { name: /rex ·/i })).toHaveTextContent("Vägringar 3");
+      expect(screen.getByRole("button", { name: /rex ·/i })).not.toHaveTextContent(/5-fel/i);
     });
 
     it("leaves refusals out when the rule set does not count them", async () => {
@@ -512,7 +512,7 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      const row = await screen.findByRole("button", { name: /buster/i });
+      const row = await screen.findByRole("button", { name: /buster ·/i });
       expect(row).toHaveTextContent("5-fel 1");
       expect(row).not.toHaveTextContent(/vägringar/i);
     });
@@ -522,7 +522,7 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      expect(await screen.findByRole("button", { name: /rex/i })).toHaveTextContent("DiskvalificeradVägringar 3");
+      expect(await screen.findByRole("button", { name: /rex ·/i })).toHaveTextContent("DiskvalificeradVägringar 3");
     });
 
     it("updates the row once a fault is added", async () => {
@@ -532,7 +532,7 @@ describe("ResultEntry", () => {
 
       await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
 
-      await waitFor(() => expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("5-fel 1"));
+      await waitFor(() => expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("5-fel 1"));
     });
 
     it("shows the disqualification once a refusal tap reaches the limit", async () => {
@@ -549,7 +549,7 @@ describe("ResultEntry", () => {
       await user.click(await screen.findByRole("button", { name: "Öka Vägringar" }));
 
       await waitFor(() =>
-        expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("DiskvalificeradVägringar 3"),
+        expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("DiskvalificeradVägringar 3"),
       );
       expect(screen.getByText("Diskvalificerad (3 vägringar)", { selector: "p" })).toBeInTheDocument();
     });
@@ -559,7 +559,7 @@ describe("ResultEntry", () => {
       const user = userEvent.setup();
       renderResultEntry();
 
-      await user.click(await screen.findByRole("button", { name: /buster/i }));
+      await user.click(await screen.findByRole("button", { name: /buster ·/i }));
 
       expect(screen.getByText("Diskvalificerad", { selector: "p" })).toBeInTheDocument();
     });
@@ -573,7 +573,7 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      expect(await screen.findByRole("button", { name: /buster/i })).toHaveTextContent("Plats 1 · 9,12 fel");
+      expect(await screen.findByRole("button", { name: /buster ·/i })).toHaveTextContent("Plats 1 · 9,12 fel");
     });
 
     it("shows no placement for an entry that has none", async () => {
@@ -581,7 +581,7 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      expect(await screen.findByRole("button", { name: /buster/i })).not.toHaveTextContent(/plats/i);
+      expect(await screen.findByRole("button", { name: /buster ·/i })).not.toHaveTextContent(/plats/i);
     });
 
     it("shows Klar for a completed run under a rule set that takes no time", async () => {
@@ -589,7 +589,7 @@ describe("ResultEntry", () => {
 
       renderResultEntry();
 
-      expect(await screen.findByRole("button", { name: /buster/i })).toHaveTextContent("1Buster · Erik ErikssonKlar");
+      expect(await screen.findByRole("button", { name: /buster ·/i })).toHaveTextContent("1Buster · Erik ErikssonKlar");
     });
 
     it("selects the first run that is not completed when the rule set takes no time", async () => {
@@ -626,7 +626,7 @@ describe("ResultEntry", () => {
 
       await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
 
-      expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("Tid ej sparad");
+      expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Tid ej sparad");
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
@@ -664,12 +664,12 @@ describe("ResultEntry", () => {
       renderResultEntry();
 
       // Buster is already scored, so the first unscored dog (Rex) is selected by default.
-      await user.click(await screen.findByRole("button", { name: /buster/i }));
+      await user.click(await screen.findByRole("button", { name: /buster ·/i }));
       const input = screen.getByLabelText("Tid (sekunder)");
       await user.clear(input);
       await user.type(input, "32,5");
 
-      expect(screen.getByRole("button", { name: /buster/i })).not.toHaveTextContent("Tid ej sparad");
+      expect(screen.getByRole("button", { name: /buster ·/i })).not.toHaveTextContent("Tid ej sparad");
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(false);
@@ -680,10 +680,10 @@ describe("ResultEntry", () => {
       const user = userEvent.setup();
       renderResultEntry();
 
-      await user.click(await screen.findByRole("button", { name: /buster/i }));
+      await user.click(await screen.findByRole("button", { name: /buster ·/i }));
       await user.clear(screen.getByLabelText("Tid (sekunder)"));
 
-      expect(screen.getByRole("button", { name: /buster/i })).toHaveTextContent("Tid ej sparad");
+      expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Tid ej sparad");
     });
 
     it("stops warning once the time has been saved", async () => {
@@ -695,7 +695,7 @@ describe("ResultEntry", () => {
       await user.click(screen.getByRole("button", { name: "Spara tid" }));
 
       await waitFor(() =>
-        expect(screen.getByRole("button", { name: /buster/i })).not.toHaveTextContent("Tid ej sparad"),
+        expect(screen.getByRole("button", { name: /buster ·/i })).not.toHaveTextContent("Tid ej sparad"),
       );
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
@@ -709,11 +709,99 @@ describe("ResultEntry", () => {
       renderResultEntry();
 
       await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
-      await user.click(screen.getByRole("button", { name: /rex/i }));
+      await user.click(screen.getByRole("button", { name: /rex ·/i }));
       expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("");
-      await user.click(screen.getByRole("button", { name: /buster/i }));
+      await user.click(screen.getByRole("button", { name: /buster ·/i }));
 
       expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("31,5");
     });
+  });
+});
+
+describe("ResultEntry running order", () => {
+  const MOVE_PATH = "/api/classes/class-1/running-order/move";
+
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  // Serves the results, and answers a move like the backend: the second entry goes first.
+  function mockMove(data: ClassResultsDto, moveError?: Error) {
+    let served = data;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === RESULTS_PATH) return served;
+      if (path === MOVE_PATH) {
+        if (moveError) throw moveError;
+        served = { ...served, entries: [served.entries[1], served.entries[0]] };
+        return { entryIds: served.entries.map((e) => e.entryId) };
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+  }
+
+  async function dogsInOrder() {
+    const rows = await screen.findAllByRole("button", { name: /·.*(erik|anna)/i });
+    return rows.map((row) => row.textContent ?? "");
+  }
+
+  it("moves an entry that has not run with the button", async () => {
+    mockMove(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+
+    expect(apiFetch).toHaveBeenCalledWith(MOVE_PATH, {
+      method: "POST",
+      body: JSON.stringify({ entryId: "e2", newPosition: 1 }),
+    });
+    await waitFor(async () => expect((await dogsInOrder())[0]).toContain("Rex"));
+  });
+
+  it("keeps the result controls on the dog being scored when another dog is moved ahead of it", async () => {
+    mockMove(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    // Buster is the first dog not yet scored, so the controls start out on Buster.
+    expect(await screen.findByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Flytta Rex uppåt" }));
+
+    await waitFor(async () => expect((await dogsInOrder())[0]).toContain("Rex"));
+    expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+  });
+
+  it("offers neither a handle nor buttons for an entry that has completed its run", async () => {
+    mockMove(makeData({ first: { timeSeconds: 32.45 } }));
+    renderResultEntry();
+
+    await screen.findByRole("button", { name: /buster ·/i });
+    expect(screen.queryByRole("button", { name: /flytta buster|dra för att flytta buster/i })).not.toBeInTheDocument();
+  });
+
+  it("does not let an entry be moved before one that has completed its run", async () => {
+    mockMove(makeData({ first: { timeSeconds: 32.45 } }));
+    renderResultEntry();
+
+    expect(await screen.findByRole("button", { name: "Flytta Rex uppåt" })).toBeDisabled();
+  });
+
+  it("puts the old order back and says so when the class changed", async () => {
+    mockMove(makeData(), new ApiError(409, "conflict"));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Klassen har ändrats eller så har hunden redan gått");
+    expect((await dogsInOrder())[0]).toContain("Buster");
+  });
+
+  it("offers no way to move entries once the class is finished", async () => {
+    mockMove(makeData({ status: 3 }));
+    renderResultEntry();
+
+    await screen.findByRole("button", { name: /buster ·/i });
+    expect(screen.queryByRole("button", { name: /flytta|dra för att/i })).not.toBeInTheDocument();
   });
 });
