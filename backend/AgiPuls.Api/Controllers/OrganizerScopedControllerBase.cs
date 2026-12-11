@@ -24,6 +24,13 @@ namespace AgiPuls.Api.Controllers
         // class status they allow. Setting EntriesVersion makes the save fail if a late entry, a
         // start or finish, or another move got in between (Status and EntriesVersion are
         // concurrency tokens), so two moves can never leave duplicate positions.
+        //
+        // The "nothing before a completed dog" rule is checked against the Results loaded here and
+        // is not guarded by a token: completing a result doesn't touch the class, on purpose, since
+        // making it do so would make two results saved at the same moment conflict with each other.
+        // If a dog is completed between this load and the save, the move still goes through and the
+        // dog ends up ahead of one that has a result. The window is milliseconds, and only the
+        // order is affected (never results or placements); the next move or reload shows it.
         protected async Task<ActionResult<RunningOrderDto>> MoveEntryAsync(
             Class classEntity, MoveEntryRequest request, ClassStatus allowedStatus, string wrongStatusMessage)
         {

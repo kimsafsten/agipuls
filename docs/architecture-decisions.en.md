@@ -28,6 +28,8 @@ Both screens use one sortable list (dnd-kit). It is dragged by a handle, so scro
 
 The move endpoints renumber `RunningOrder` 1..n for the class in one save, and change `Class.EntriesVersion` so that a move that races with a start, a finish, a late entry or another move fails with 409 instead of leaving duplicate positions. There is no unique index on `RunningOrder`, since renumbering changes several rows at once.
 
+One known gap: the rule that nothing can be placed before a completed dog is checked when the move is loaded, not guarded by a concurrency token. Completing a result deliberately doesn't change the class (it would make two results saved at the same moment conflict), so a dog completed in the milliseconds between a move's load and its save can end up behind a dog that is still to run. Only the order is affected, never results or placements.
+
 ## Secretariat's printed form
 
 A print view of the start list with empty columns for faults/time/status, intended as a paper-based backup during the competition day in case the technology breaks down. Cut because the whole point of AgiPuls is to avoid the paper process — but worth reintroducing if secretariats in practice want a physical backup.
