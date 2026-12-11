@@ -285,7 +285,7 @@ describe("StartList running order", () => {
 
     await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("klassen har ändrats");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Klassen har ändrats eller så har hunden redan gått");
     expect(dogsInOrder()[0]).toMatch(/buster/i);
   });
 
