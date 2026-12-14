@@ -64,7 +64,7 @@ public static class PlacementCalculator
 
     // Time only counts when the rule set enables it and doesn't waive it (AllowNoTimeResults).
     private static decimal TimeFaults(Result result, RuleSet ruleSet, decimal? referenceTime) =>
-        ruleSet.TimeFaultsEnabled && !ruleSet.AllowNoTimeResults
+        ruleSet.UsesReferenceTime
             && result.TimeSeconds is { } time && referenceTime is { } reference
             ? Math.Max(0, time - reference)
             : 0;

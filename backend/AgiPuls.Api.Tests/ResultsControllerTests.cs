@@ -756,4 +756,76 @@ public class ResultsControllerTests
 
         Assert.IsType<NotFoundResult>(result.Result);
     }
+
+    // --- Reference time warning ---
+
+    private static async Task<Seeded> SeedTimedAsync(AgiPulsDbContext db)
+    {
+        var seeded = await SeedAsync(db);
+        (await db.RuleSets.SingleAsync()).TimeFaultsEnabled = true;
+        await db.SaveChangesAsync();
+        return seeded;
+    }
+
+    private static async Task AddRunsAsync(AgiPulsDbContext db, Seeded seeded, int count, Action<Result>? change = null)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var handler = new Handler { Name = "Erik Eriksson", Email = "erik@example.com" };
+            var dog = new Dog
+            {
+                Name = $"Dog {i}", Breed = "Collie", DateOfBirth = new DateOnly(2021, 3, 2), HandlerId = handler.Id,
+            };
+            var entry = new Entry { DogId = dog.Id, ClassId = seeded.ClassId };
+            var run = new Result { EntryId = entry.Id, TimeSeconds = 30m, IsCompleted = true };
+            change?.Invoke(run);
+            db.AddRange(handler, dog, entry, run);
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<bool> ReferenceTimeDueAsync(AgiPulsDbContext db, Seeded seeded) =>
+        (await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId))
+            .Value!.ClassInfo.ReferenceTimeDue;
+
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(5, true)]
+    public async Task GetClassResults_ReferenceTimeIsDueAtFiveRankedRuns(int runs, bool due)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedTimedAsync(db);
+        await AddRunsAsync(db, seeded, runs);
+
+        Assert.Equal(due, await ReferenceTimeDueAsync(db, seeded));
+    }
+
+    [Fact]
+    public async Task GetClassResults_UnrankedRunsDoNotMakeTheReferenceTimeDue()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedTimedAsync(db);
+        await AddRunsAsync(db, seeded, 4);
+        await AddRunsAsync(db, seeded, 1, r => r.IsDisqualified = true);
+        await AddRunsAsync(db, seeded, 1, r => r.AttendanceStatus = AttendanceStatus.NotArrived);
+        await AddRunsAsync(db, seeded, 1, r => r.IsCompleted = false);
+
+        Assert.False(await ReferenceTimeDueAsync(db, seeded));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task GetClassResults_ReferenceTimeIsNotDue_WhenConfirmedOrWithoutTimeFaults(
+        bool confirmed, bool allowNoTimeResults)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedTimedAsync(db);
+        (await db.Classes.SingleAsync()).ReferenceTimeConfirmed = confirmed;
+        (await db.RuleSets.SingleAsync()).AllowNoTimeResults = allowNoTimeResults;
+        await AddRunsAsync(db, seeded, 5);
+
+        Assert.False(await ReferenceTimeDueAsync(db, seeded));
+    }
 }

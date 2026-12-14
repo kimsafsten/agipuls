@@ -99,7 +99,10 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
             .Property(c => c.EntriesVersion)
             .IsConcurrencyToken();
 
-        modelBuilder.Entity<Class>().Property(c => c.ReferenceTime).HasPrecision(6, 2);
+        // Both are concurrency tokens, so that a confirmation can't land on a reference time that was
+        // changed in between, and a change can't overwrite a confirmed one.
+        modelBuilder.Entity<Class>().Property(c => c.ReferenceTime).HasPrecision(6, 2).IsConcurrencyToken();
+        modelBuilder.Entity<Class>().Property(c => c.ReferenceTimeConfirmed).IsConcurrencyToken();
         modelBuilder.Entity<Result>().Property(r => r.TimeSeconds).HasPrecision(6, 2);
 
         modelBuilder.Entity<RuleSet>().HasData(

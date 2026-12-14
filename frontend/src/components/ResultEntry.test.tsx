@@ -56,6 +56,9 @@ function makeData(
       refusalCounts: options.refusalCounts ?? true,
       maxRefusalsBeforeDQ: options.maxRefusalsBeforeDQ === undefined ? 3 : options.maxRefusalsBeforeDQ,
       allowNoTimeResults: options.allowNoTimeResults ?? false,
+      usesReferenceTime: !options.allowNoTimeResults,
+      referenceTimeConfirmed: true,
+      referenceTimeDue: false,
     },
     entries: [
       {
@@ -1228,5 +1231,86 @@ describe("ResultEntry layout", () => {
     await waitFor(() => expect(region).toHaveTextContent("Sparat: Buster. Nu: Rex."));
     expect(listItemOf(region!)).toBeNull();
     expect(listItemOf(screen.getByRole("heading", { name: "2 · Rex" }))).toBe(listItemOf(await rowOf("rex")));
+  });
+
+  it.each([
+    ["above the controls on a wide screen", false],
+    ["below the controls on a narrow screen", true],
+  ])("shows the reference time warning %s", async (_, narrow) => {
+    if (narrow) mockNarrowScreen();
+    const data = makeData();
+    mockApi({ ...data, classInfo: { ...data.classInfo, referenceTimeConfirmed: false, referenceTimeDue: true } });
+    renderResultEntry();
+
+    const confirm = await screen.findByRole("button", { name: "Fastställ referenstid" });
+    const heading = screen.getByRole("heading", { name: "1 · Buster" });
+    const position = confirm.compareDocumentPosition(heading);
+
+    // In the panel: with the selected dog on a narrow screen, outside the list on a wide one.
+    expect(listItemOf(confirm)).toBe(narrow ? listItemOf(await rowOf("buster")) : null);
+    expect(position).toBe(narrow ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
+describe("ResultEntry reference time", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])("shows the confirm button only when the time is due (%s)", async (referenceTimeDue, buttons) => {
+    const data = makeData();
+    mockApi({ ...data, classInfo: { ...data.classInfo, referenceTimeConfirmed: false, referenceTimeDue } });
+    renderResultEntry();
+
+    expect(await screen.findByText(/bana 120 m · referenstid 35,50 s/i)).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Fastställ referenstid" })).toHaveLength(buttons);
+  });
+
+  it.each([
+    ["an unconfirmed time", { referenceTimeConfirmed: false }, 1],
+    ["a confirmed time", { referenceTimeConfirmed: true }, 0],
+    ["a rule set without time faults", { referenceTimeConfirmed: false, usesReferenceTime: false }, 0],
+  ])("tells the finish dialog whether there is a time to confirm: %s", async (_, changes, mentions) => {
+    const data = makeData();
+    mockApi({ ...data, classInfo: { ...data.classInfo, ...changes } });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
+
+    expect(screen.queryAllByText(/referenstiden 35,50 s fastställs samtidigt/i)).toHaveLength(mentions);
+  });
+
+  it("shows the next dog together with a warning that the run made due", async () => {
+    const data = makeData();
+    const before: ClassResultsDto = { ...data, classInfo: { ...data.classInfo, referenceTimeConfirmed: false } };
+    const saved: ResultDto = { ...baseResult, isDisqualified: true, rowVersion: "v2" };
+    const after: ClassResultsDto = {
+      classInfo: { ...before.classInfo, referenceTimeDue: true },
+      entries: before.entries.map((e) => (e.entryId === "e1" ? { ...e, result: saved } : e)),
+    };
+    let finishRefetch!: (data: ClassResultsDto) => void;
+    let fetches = 0;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path !== RESULTS_PATH) return saved;
+      if (++fetches === 1) return before;
+      return new Promise<ClassResultsDto>((resolve) => (finishRefetch = resolve));
+    });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Diskvalificera" }));
+
+    // Still on the same dog while the refetch is on its way, so nothing shifts under the next one.
+    await waitFor(() => expect(finishRefetch).toBeDefined());
+    expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+
+    finishRefetch(after);
+
+    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fastställ referenstid" })).toBeInTheDocument();
   });
 });

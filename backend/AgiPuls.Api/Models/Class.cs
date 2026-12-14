@@ -16,6 +16,10 @@ public class Class
     public string JudgeName { get; set; } = "";
     public int? CourseLength { get; set; }
     public decimal? ReferenceTime { get; set; }
+
+    // Set by the secretary. A confirmed reference time can't be changed, and a class with time
+    // faults can't be finished without it.
+    public bool ReferenceTimeConfirmed { get; set; }
     public ClassStatus Status { get; set; } = ClassStatus.Draft;
 
     // Changes whenever entries are added, so that saving a class loaded before that fails.

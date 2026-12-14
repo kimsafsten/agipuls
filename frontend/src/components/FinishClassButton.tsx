@@ -2,23 +2,26 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
+import { formatSeconds } from "@/lib/parseDecimal";
 
 export default function FinishClassButton({
   classId,
   unscoredCount,
   notArrivedCount,
   hasUnsavedTime,
+  referenceTimeToConfirm,
   disabled,
   onFinished,
-  onConflict,
+  onFailed,
 }: {
   classId: string;
   unscoredCount: number;
   notArrivedCount: number;
   hasUnsavedTime: boolean;
+  referenceTimeToConfirm: number | null; // null when there is nothing left to confirm
   disabled: boolean;
   onFinished: () => void | Promise<void>;
-  onConflict: () => void | Promise<void>;
+  onFailed: () => void | Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -46,16 +49,23 @@ export default function FinishClassButton({
     setSubmitting(true);
     setError(null);
     try {
+      // Sends the time shown in the confirmation, so a value changed elsewhere is refused.
+      if (referenceTimeToConfirm !== null) {
+        await apiFetch(`/api/classes/${classId}/reference-time/confirm`, {
+          method: "POST",
+          body: JSON.stringify({ referenceTime: referenceTimeToConfirm }),
+        });
+      }
       await apiFetch(`/api/classes/${classId}/finish`, { method: "POST" });
       await onFinished();
     } catch (err) {
       setConfirming(false);
-      if (err instanceof ApiError && err.status === 409) {
-        setError("Klassen kan inte avslutas just nu. Uppdaterar…");
-        await onConflict();
-      } else {
-        setError("Kunde inte avsluta klassen. Försök igen.");
-      }
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? "Klassen kan inte avslutas just nu. Uppdaterar…"
+          : "Kunde inte avsluta klassen. Försök igen.",
+      );
+      await onFailed();
     } finally {
       setSubmitting(false);
     }
@@ -73,6 +83,12 @@ export default function FinishClassButton({
           Avsluta klassen?
         </h2>
         <p>Resultaten låses och det går inte att ångra.</p>
+        {referenceTimeToConfirm !== null && (
+          <p className="font-medium">
+            Referenstiden {formatSeconds(referenceTimeToConfirm)} s fastställs samtidigt. Är den fel, avbryt och ändra
+            den först.
+          </p>
+        )}
         {unscoredCount > 0 && (
           <p className="font-medium">
             {unscoredCount} {unscoredCount === 1 ? "start saknar" : "starter saknar"} resultat.

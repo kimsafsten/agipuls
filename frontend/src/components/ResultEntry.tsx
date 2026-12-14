@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import FinishClassButton from "@/components/FinishClassButton";
+import ReferenceTime, { REFERENCE_TIME_WARNING } from "@/components/ReferenceTime";
 import ResultControls,{ type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -200,8 +201,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
     setError(null);
     try {
       const updated = await apiFetch<ResultDto>(path, { method, body: JSON.stringify(body) });
-      // Show the saved result at once; placements depend on every entry in the class, so refetch
-      // in the background instead of keeping the controls locked until it returns.
+      // Show the saved result at once; placements depend on every entry in the class, so refetch,
+      // as a rule in the background instead of keeping the controls locked until it returns.
       await mutate(
         (current) =>
           current && {
@@ -210,10 +211,18 @@ export default function ResultEntry({ classId }: { classId: string }) {
           },
         { revalidate: false },
       );
-      void mutate();
+      const finishedRun = isUnscored(entry) && !isUnscored({ ...entry, result: updated });
+      // The reference time warning arrives with the refetch and takes room above the controls. While
+      // it can still appear, wait for it, so that it doesn't push them down under the next dog.
+      const { usesReferenceTime, referenceTimeConfirmed, referenceTimeDue } = data!.classInfo;
+      if (finishedRun && usesReferenceTime && !referenceTimeConfirmed && !referenceTimeDue) {
+        await mutate();
+      } else {
+        void mutate();
+      }
       // Move on only when this action finished the dog's run, so that correcting an entry that was
       // already scored (or undoing a disqualification) stays on it.
-      if (isUnscored(entry) && !isUnscored({ ...entry, result: updated })) {
+      if (finishedRun) {
         // A typed time that wasn't part of this save would be left behind, so stay with it.
         const leavesUnsavedTime = action.type !== "time" && hasUnsavedTime(entry, timeDrafts);
         const nextEntry = leavesUnsavedTime ? undefined : nextUnscored(entries, entry.entryId);
@@ -249,6 +258,14 @@ export default function ResultEntry({ classId }: { classId: string }) {
     </p>
   );
 
+  const referenceTimeProps = { classId, classInfo, onChanged: () => mutate() };
+  const referenceTimeLine = <ReferenceTime variant="line" {...referenceTimeProps} />;
+  // First in the panel on wide screens, where the panel stays in view while the list scrolls. Below
+  // the controls on narrow ones, which scroll to the top of the panel for each dog.
+  const referenceTimeBox = (
+    <ReferenceTime variant="box" announce={isWide} className={isWide ? "mb-4" : "mt-6"} {...referenceTimeProps} />
+  );
+
   // Built before the empty-class return below: a started class without entries must still be
   // possible to finish.
   const finishButton = classInfo.status === CLASS_STATUS.Started && (
@@ -257,14 +274,18 @@ export default function ResultEntry({ classId }: { classId: string }) {
       unscoredCount={entries.filter(isUnscored).length}
       notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
       hasUnsavedTime={anyUnsavedTime}
+      referenceTimeToConfirm={
+        classInfo.usesReferenceTime && !classInfo.referenceTimeConfirmed ? classInfo.referenceTime : null
+      }
       disabled={busy}
       // Refetching returns the class as Finished (so the screen locks) and without the entries
       // that didn't show up.
       onFinished={async () => {
         await mutate();
       }}
-      // A 409 means the class was already finished (or changed) elsewhere; show its current state.
-      onConflict={async () => {
+      // The class may have changed all the same: finished elsewhere, or its reference time confirmed
+      // before the finish failed. Show its current state.
+      onFailed={async () => {
         await mutate();
       }}
     />
@@ -276,6 +297,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
     return (
       <div>
         {lockedNotice}
+        {referenceTimeLine}
         <p className="text-gray-600">
           {locked ? "Inga ankomna anmälningar i den här klassen." : "Inga anmälningar i den här klassen."}
         </p>
@@ -288,6 +310,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
 
   const panel = selected && (
     <>
+      {isWide && referenceTimeBox}
       {/* On wide screens the status region is always there, so that screen readers announce what appears
           in it. Its height is fixed, so that the controls below don't move when it is filled. */}
       {showConfirmationSpace && (
@@ -325,12 +348,14 @@ export default function ResultEntry({ classId }: { classId: string }) {
         onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
         onAction={(action) => perform(selected, action)}
       />
+      {!isWide && referenceTimeBox}
     </>
   );
 
   return (
     <div>
       {lockedNotice}
+      {referenceTimeLine}
 
       {canReorder && (
         <p className="mb-2 text-sm text-gray-600">
@@ -406,7 +431,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
 
       {!isWide && (
         <p role="status" className="sr-only">
-          {savedText}
+          {[savedText, classInfo.referenceTimeDue && REFERENCE_TIME_WARNING].filter(Boolean).join(" ")}
         </p>
       )}
 

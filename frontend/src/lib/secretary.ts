@@ -55,6 +55,9 @@ export type ResultClassInfoDto = {
   refusalCounts: boolean;
   maxRefusalsBeforeDQ: number | null;
   allowNoTimeResults: boolean;
+  usesReferenceTime: boolean;
+  referenceTimeConfirmed: boolean;
+  referenceTimeDue: boolean;
 };
 
 export type ClassResultsDto = { classInfo: ResultClassInfoDto; entries: ResultEntryDto[] };
