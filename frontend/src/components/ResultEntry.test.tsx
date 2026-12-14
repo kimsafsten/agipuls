@@ -1232,6 +1232,23 @@ describe("ResultEntry layout", () => {
     expect(listItemOf(region!)).toBeNull();
     expect(listItemOf(screen.getByRole("heading", { name: "2 · Rex" }))).toBe(listItemOf(await rowOf("rex")));
   });
+
+  it.each([
+    ["at the top on a wide screen", false],
+    ["with the selected dog on a narrow screen", true],
+  ])("shows the reference time warning %s", async (_, narrow) => {
+    if (narrow) mockNarrowScreen();
+    const data = makeData();
+    mockApi({ ...data, classInfo: { ...data.classInfo, referenceTimeConfirmed: false, referenceTimeDue: true } });
+    renderResultEntry();
+
+    const confirm = await screen.findByRole("button", { name: "Fastställ referenstid" });
+    const row = await rowOf("buster");
+
+    expect(listItemOf(confirm)).toBe(narrow ? listItemOf(row) : null);
+    // Above the list on a wide screen.
+    if (!narrow) expect(confirm.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe("ResultEntry reference time", () => {

@@ -13,7 +13,8 @@ const linkButton = "min-h-11 font-medium text-purple underline";
 export const REFERENCE_TIME_WARNING = "5 hundar har gått i mål. Fastställ referenstiden.";
 
 // "line" is always shown and lets the time be corrected early. "box" is empty until the time is due
-// to be confirmed, and then holds the warning and the ways to act on it.
+// to be confirmed, and then holds the warning and the ways to act on it. The two share one element
+// structure, so that switching between them keeps an open form and the status region.
 
 export default function ReferenceTime({
   classId,
@@ -21,12 +22,14 @@ export default function ReferenceTime({
   onChanged,
   variant,
   announce = true,
+  className = "",
 }: {
   classId: string;
   classInfo: ResultClassInfoDto;
   onChanged: () => unknown;
   variant: "line" | "box";
-  announce?: boolean; // false where something outside the box reads the warning out
+  announce?: boolean; // false where something outside reads the warning out
+  className?: string; // spacing, left out while nothing is shown
 }) {
   const [draft, setDraft] = useState<string | null>(null); // null = not editing
   const [confirming, setConfirming] = useState(false);
@@ -168,36 +171,28 @@ export default function ReferenceTime({
     </p>
   );
 
-  if (variant === "line") {
-    return (
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="text-gray-700">
-          Bana {classInfo.courseLength} m · {timeText}
-          {classInfo.referenceTimeConfirmed && " (fastställd)"}
-        </p>
-        {/* While the time is due the box has the buttons. A form already open here stays. */}
-        {canChange && (!due || draft !== null) && renderActions()}
-        {errorText}
-      </div>
-    );
-  }
+  const boxed = variant === "box";
+  const shown = !boxed || due;
+  // While the time is due the box has the buttons. A form already open in the line stays.
+  const hasActions = boxed || (canChange && (!due || draft !== null));
+  const look = boxed ? "rounded border border-amber-500 bg-amber-50 px-4 py-1" : "";
 
   return (
-    <section
-      aria-label="Referenstid"
-      className={due ? "mt-6 space-y-3 rounded border border-amber-500 bg-amber-50 p-4" : undefined}
-    >
-      {/* Always there, so that screen readers announce the warning when it appears. */}
-      <p role={announce ? "status" : undefined} className="font-medium">
-        {due && REFERENCE_TIME_WARNING}
-      </p>
-      {due && (
-        <>
-          <p>{timeText}</p>
-          {renderActions()}
-          {errorText}
-        </>
-      )}
-    </section>
+    <div className={shown ? `flex flex-wrap items-center gap-x-4 gap-y-2 ${look} ${className}` : undefined}>
+      <div className={boxed ? "mr-auto" : undefined}>
+        {/* Always there, so that screen readers announce the warning when it appears. */}
+        <p role={announce ? "status" : undefined} className="font-medium">
+          {boxed && due && REFERENCE_TIME_WARNING}
+        </p>
+        {shown && (
+          <p className="text-gray-700">
+            Bana {classInfo.courseLength} m · {timeText}
+            {classInfo.referenceTimeConfirmed && " (fastställd)"}
+          </p>
+        )}
+      </div>
+      {shown && hasActions && renderActions()}
+      {shown && errorText}
+    </div>
   );
 }

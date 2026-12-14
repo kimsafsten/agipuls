@@ -251,7 +251,16 @@ export default function ResultEntry({ classId }: { classId: string }) {
   );
 
   const referenceTimeProps = { classId, classInfo, onChanged: () => mutate() };
-  const referenceTimeLine = <ReferenceTime variant="line" {...referenceTimeProps} />;
+  // The warning is at the top on wide screens, where it is in view without scrolling, and in the
+  // result panel on narrow ones, which scroll past the top.
+  const referenceTimeTop = (
+    <ReferenceTime
+      variant={isWide && classInfo.referenceTimeDue ? "box" : "line"}
+      announce={isWide}
+      className="mb-4"
+      {...referenceTimeProps}
+    />
+  );
 
   // Built before the empty-class return below: a started class without entries must still be
   // possible to finish.
@@ -283,7 +292,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
     return (
       <div>
         {lockedNotice}
-        {referenceTimeLine}
+        {referenceTimeTop}
         <p className="text-gray-600">
           {locked ? "Inga ankomna anmälningar i den här klassen." : "Inga anmälningar i den här klassen."}
         </p>
@@ -333,14 +342,14 @@ export default function ResultEntry({ classId }: { classId: string }) {
         onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
         onAction={(action) => perform(selected, action)}
       />
-      <ReferenceTime variant="box" announce={isWide} {...referenceTimeProps} />
+      {!isWide && <ReferenceTime variant="box" announce={false} className="mt-6" {...referenceTimeProps} />}
     </>
   );
 
   return (
     <div>
       {lockedNotice}
-      {referenceTimeLine}
+      {referenceTimeTop}
 
       {canReorder && (
         <p className="mb-2 text-sm text-gray-600">
