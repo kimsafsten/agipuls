@@ -181,11 +181,16 @@ export default function ResultEntry({ classId }: { classId: string }) {
       void mutate();
       // Move on only when this action finished the dog's run, so that correcting an entry that was
       // already scored (or undoing a disqualification) stays on it.
-      const nextEntry = nextUnscored(entries, entry.entryId);
-      if (nextEntry && isUnscored(entry) && !isUnscored({ ...entry, result: updated })) {
-        // Stays put if the secretary selected another row while this one was being saved.
-        setSelectedId((current) => (current === entry.entryId ? nextEntry.entryId : current));
-        setAdvance({ from: entry, to: nextEntry });
+      if (isUnscored(entry) && !isUnscored({ ...entry, result: updated })) {
+        // A typed time that wasn't part of this save would be left behind, so stay with it.
+        const leavesUnsavedTime = action.type !== "time" && hasUnsavedTime(entry, timeDrafts);
+        const nextEntry = leavesUnsavedTime ? undefined : nextUnscored(entries, entry.entryId);
+        if (nextEntry) {
+          // Stays put if the secretary selected another row while this one was being saved.
+          setSelectedId((current) => (current === entry.entryId ? nextEntry.entryId : current));
+        }
+        // Without a move, the confirmation of an earlier one is out of date and is removed.
+        setAdvance(nextEntry ? { from: entry, to: nextEntry } : null);
       }
       if (action.type === "time") {
         setTimeDrafts((drafts) => {
@@ -298,17 +303,19 @@ export default function ResultEntry({ classId }: { classId: string }) {
         />
 
         {selected && (
-          <div>
-            {/* The status region is always there, so that screen readers announce what appears in it. */}
-            <div className={`flex flex-wrap items-center gap-3 ${justSaved ? "mb-4" : ""}`}>
-              <p role="status" className="font-medium text-green-700">
+          // min-w-0 lets a long dog name in the confirmation be cut off instead of widening the page.
+          <div className="min-w-0">
+            {/* The status region is always there, so that screen readers announce what appears in it.
+                Its height is fixed, so that the controls below don't move when it is filled. */}
+            <div className="mb-4 flex h-14 items-center gap-3">
+              <p role="status" className="line-clamp-2 font-medium text-green-700">
                 {justSaved && `Sparat: ${justSaved.from.dogName}. Nu: ${justSaved.to.dogName}.`}
               </p>
               {justSaved && (
                 <button
                   type="button"
                   onClick={() => select(justSaved.from.entryId)}
-                  className="min-h-14 rounded border px-5 py-2 font-medium"
+                  className="h-14 max-w-[60%] shrink-0 truncate rounded border px-5 font-medium"
                 >
                   Tillbaka till {justSaved.from.dogName}
                 </button>
