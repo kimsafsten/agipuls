@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -992,5 +993,240 @@ describe("ResultEntry running order", () => {
 
     await screen.findByRole("button", { name: /buster ·/i });
     expect(screen.queryByRole("button", { name: /flytta|dra för att/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("ResultEntry layout", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+    vi.restoreAllMocks();
+  });
+
+  function mockNarrowScreen() {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+  }
+
+  function listItemOf(element: HTMLElement) {
+    return element.closest("li");
+  }
+
+  async function rowOf(dog: string) {
+    return screen.findByRole("button", { name: new RegExp(`${dog} ·`, "i") });
+  }
+
+  function watchScrolling() {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    return {
+      scrollIntoView,
+      lastScrolled: () => scrollIntoView.mock.contexts.at(-1) as HTMLElement,
+    };
+  }
+
+  it("scrolls to the selected row when another dog is selected on a wide screen", async () => {
+    const { scrollIntoView, lastScrolled } = watchScrolling();
+    mockApi(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    const rexRow = await rowOf("rex");
+    await user.click(rexRow);
+
+    expect(lastScrolled()).toBe(rexRow);
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+  });
+
+  it("scrolls to the top of the controls when another dog is selected on a narrow screen", async () => {
+    mockNarrowScreen();
+    const { scrollIntoView, lastScrolled } = watchScrolling();
+    mockApi(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await rowOf("rex"));
+
+    expect(lastScrolled()).toContainElement(screen.getByRole("heading", { name: "2 · Rex" }));
+    expect(listItemOf(lastScrolled())).toBe(listItemOf(await rowOf("rex")));
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "start" });
+  });
+
+  it("does not scroll when the same dog's result is saved", async () => {
+    const { scrollIntoView } = watchScrolling();
+    mockApi(makeData(), { ...baseResult, courseFaults: 1, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+    await rowOf("buster");
+    scrollIntoView.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Öka 5-fel" }));
+
+    await waitFor(() => expect(counterValue("5-fel")).toHaveTextContent("1"));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("does not scroll when the class is opened on its first dog", async () => {
+    mockNarrowScreen();
+    const { scrollIntoView } = watchScrolling();
+    mockApi(makeData());
+    renderResultEntry();
+
+    await rowOf("buster");
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  // The class page has fetched the results before it shows this component, so the list is there at
+  // once, and in development React then runs the effects twice.
+  it("does not scroll either when the results have already been fetched", async () => {
+    const { scrollIntoView } = watchScrolling();
+    const data = makeData();
+    mockApi(data);
+    render(
+      <StrictMode>
+        <SWRConfig value={{ provider: () => new Map(), fallback: { [RESULTS_PATH]: data } }}>
+          <ResultEntry classId="class-1" />
+        </SWRConfig>
+      </StrictMode>,
+    );
+
+    await rowOf("buster");
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("scrolls to the current dog when the class is opened further down the list", async () => {
+    mockNarrowScreen();
+    const { lastScrolled } = watchScrolling();
+    mockApi(makeData({ first: { isDisqualified: true } }));
+    renderResultEntry();
+
+    const row = await rowOf("rex");
+
+    await waitFor(() => expect(listItemOf(lastScrolled())).toBe(listItemOf(row)));
+  });
+
+  it("starts the next dog from the top of the panel on a wide screen", async () => {
+    mockApi(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+    // The panel is the element around the confirmation and the controls.
+    const panel = (await screen.findByTestId("saved-confirmation")).parentElement!;
+    panel.scrollTop = 200;
+
+    await user.click(await rowOf("rex"));
+
+    expect(panel.scrollTop).toBe(0);
+  });
+
+  it("keeps space for the confirmation on a wide screen", async () => {
+    mockApi(makeData());
+    renderResultEntry();
+
+    expect(await screen.findByTestId("saved-confirmation")).toHaveTextContent(/^$/);
+  });
+
+  it("has no empty space above the name on a narrow screen until a dog is moved to", async () => {
+    mockNarrowScreen();
+    mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+    await rowOf("buster");
+    expect(screen.queryByTestId("saved-confirmation")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+
+    expect(await screen.findByTestId("saved-confirmation")).toHaveTextContent("Sparat: Buster. Nu: Rex.");
+
+    // Rex is the last one, so there is no move: the text goes, but the controls must not jump up.
+    await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+
+    await waitFor(() => expect(screen.getByTestId("saved-confirmation")).toHaveTextContent(/^$/));
+  });
+
+  it("keeps the controls outside the list on a wide screen", async () => {
+    mockApi(makeData());
+    renderResultEntry();
+
+    expect(listItemOf(await screen.findByRole("heading", { name: "1 · Buster" }))).toBeNull();
+  });
+
+  it("puts the controls above the selected dog's row on a narrow screen", async () => {
+    mockNarrowScreen();
+    mockApi(makeData());
+    renderResultEntry();
+
+    const heading = await screen.findByRole("heading", { name: "1 · Buster" });
+    const row = await rowOf("buster");
+    expect(listItemOf(heading)).toBe(listItemOf(row));
+    expect(heading.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("moves the controls along when another dog is selected", async () => {
+    mockNarrowScreen();
+    mockApi(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await rowOf("rex"));
+
+    expect(listItemOf(screen.getByRole("heading", { name: "2 · Rex" }))).toBe(listItemOf(await rowOf("rex")));
+    expect(screen.queryByRole("heading", { name: "1 · Buster" })).not.toBeInTheDocument();
+  });
+
+  // A finished class has no drag and drop, so its list is rendered another way.
+  it("puts the controls in the list of a finished class too", async () => {
+    mockNarrowScreen();
+    mockApi(makeData({ status: 3 }));
+    renderResultEntry();
+
+    expect(listItemOf(await screen.findByRole("heading", { name: "1 · Buster" }))).toBe(
+      listItemOf(await rowOf("buster")),
+    );
+  });
+
+  it("has no drag handle on the selected row on a narrow screen", async () => {
+    mockNarrowScreen();
+    mockApi(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await rowOf("buster");
+    expect(screen.queryByRole("button", { name: "Dra för att flytta Buster" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Flytta Buster nedåt" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Dra för att flytta Rex" })).toBeInTheDocument();
+
+    await user.click(await rowOf("rex"));
+
+    expect(screen.getByRole("button", { name: "Dra för att flytta Buster" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dra för att flytta Rex" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the drag handle on the selected row on a wide screen", async () => {
+    mockApi(makeData());
+    renderResultEntry();
+
+    expect(await screen.findByRole("button", { name: "Dra för att flytta Buster" })).toBeInTheDocument();
+  });
+
+  it("announces a saved run outside the list, and follows the controls to the next dog", async () => {
+    mockNarrowScreen();
+    mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+    // The region has to be there before the message, or screen readers may not announce it.
+    const region = (await screen.findAllByRole("status")).find((element) => element.tagName === "P");
+
+    await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+
+    await waitFor(() => expect(region).toHaveTextContent("Sparat: Buster. Nu: Rex."));
+    expect(listItemOf(region!)).toBeNull();
+    expect(listItemOf(screen.getByRole("heading", { name: "2 · Rex" }))).toBe(listItemOf(await rowOf("rex")));
   });
 });

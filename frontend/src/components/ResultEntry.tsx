@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import FinishClassButton from "@/components/FinishClassButton";
 import ResultControls,{ type ResultAction } from "@/components/ResultControls";
@@ -10,6 +10,7 @@ import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ClassResultsDto, ResultClassInfoDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useMoveEntry } from "@/lib/useMoveEntry";
 
 const NOT_ARRIVED = 1;
@@ -116,13 +117,16 @@ export default function ResultEntry({ classId }: { classId: string }) {
   const [timeDrafts, setTimeDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The latest automatic move to the next dog, for the confirmation with the way back.
-  const [advance, setAdvance] = useState<{ from: ResultEntryDto; to: ResultEntryDto } | null>(null);
+  // The latest automatic move to the next dog, for the confirmation with the way back. `from` is
+  // emptied when that confirmation is out of date; `to` stays, so that its space does too.
+  const [advance, setAdvance] = useState<{ from: ResultEntryDto | null; to: ResultEntryDto } | null>(null);
 
   // Once the class has started the secretary handles what happens on the day, including a dog
   // that has to run later or earlier than planned.
   const canReorder = data?.classInfo.status === CLASS_STATUS.Started;
   const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/running-order/move`, data, mutate);
+  // Decides where the result panel goes: beside the list, or in it, above the selected dog.
+  const isWide = useMediaQuery("(min-width: 48rem)"); // Tailwind's md, as used by the grid
 
   const anyUnsavedTime = data?.entries.some((e) => hasUnsavedTime(e, timeDrafts)) ?? false;
 
@@ -141,15 +145,43 @@ export default function ResultEntry({ classId }: { classId: string }) {
     };
   }, [anyUnsavedTime]);
 
-  if (!data) return null;
-
-  const { classInfo, entries } = data;
-  const locked = classInfo.status === CLASS_STATUS.Finished;
+  // Worked out before the early return, so that the scroll effect can follow it.
+  const entries = data?.entries ?? [];
   const selected =
     entries.find((e) => e.entryId === selectedId) ?? entries.find(isUnscored) ?? entries[0] ?? null;
+  const rowRef = useRef<HTMLButtonElement>(null); // the selected dog's row
+  const panelRef = useRef<HTMLDivElement>(null); // the panel above it, on narrow screens
+  const sideRef = useRef<HTMLDivElement>(null); // the panel beside the list, on wide screens
+  const shownKeys = useRef(new Set<string>()); // the dogs that have been selected so far
+  const selectedKey = selected?.entryId;
+
+  // Brings the selected dog into view when the selection changes, not on every save.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row || !selectedKey) return; // nothing is shown yet
+    // The page opens at the top. While the first dog is the only one that has been selected, scrolling
+    // would only hide the headings. A set, so that running the effect twice changes nothing.
+    shownKeys.current.add(selectedKey);
+    if (shownKeys.current.size === 1 && row.closest("li")?.previousElementSibling === null) return;
+    if (isWide) {
+      // The panel keeps its own scroll position, which would hide the top of the next dog's controls.
+      if (sideRef.current) sideRef.current.scrollTop = 0;
+      row.scrollIntoView({ block: "nearest" });
+    } else {
+      panelRef.current?.scrollIntoView({ block: "start" });
+    }
+  }, [selectedKey, isWide]);
+
+  if (!data) return null;
+
+  const { classInfo } = data;
+  const locked = classInfo.status === CLASS_STATUS.Finished;
 
   // Shown only while the dog that was moved to is still the selected one.
-  const justSaved = advance && advance.to.entryId === selected?.entryId ? advance : null;
+  const movedHere = advance !== null && advance.to.entryId === selected?.entryId;
+  const justSaved = movedHere && advance.from ? { from: advance.from, to: advance.to } : null;
+  // On narrow screens an empty space above the dog's name is only kept for a dog that was moved to.
+  const showConfirmationSpace = isWide || movedHere;
 
   function select(entryId: string) {
     setSelectedId(entryId);
@@ -190,7 +222,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
           setSelectedId((current) => (current === entry.entryId ? nextEntry.entryId : current));
         }
         // Without a move, the confirmation of an earlier one is out of date and is removed.
-        setAdvance(nextEntry ? { from: entry, to: nextEntry } : null);
+        setAdvance((current) => (nextEntry ? { from: entry, to: nextEntry } : current && { ...current, from: null }));
       }
       if (action.type === "time") {
         setTimeDrafts((drafts) => {
@@ -252,6 +284,50 @@ export default function ResultEntry({ classId }: { classId: string }) {
     );
   }
 
+  const savedText = justSaved && `Sparat: ${justSaved.from.dogName}. Nu: ${justSaved.to.dogName}.`;
+
+  const panel = selected && (
+    <>
+      {/* On wide screens the status region is always there, so that screen readers announce what appears
+          in it. Its height is fixed, so that the controls below don't move when it is filled. */}
+      {showConfirmationSpace && (
+        <div data-testid="saved-confirmation" className="mb-4 flex h-14 items-center gap-3">
+          {/* On narrow screens the panel moves between rows, so the region outside the list announces instead. */}
+          <p
+            role={isWide ? "status" : undefined}
+            aria-hidden={!isWide}
+            className="line-clamp-2 font-medium text-green-700"
+          >
+            {savedText}
+          </p>
+          {justSaved && (
+            <button
+              type="button"
+              onClick={() => select(justSaved.from.entryId)}
+              className="h-14 max-w-[60%] shrink-0 truncate rounded border px-5 font-medium"
+            >
+              Tillbaka till {justSaved.from.dogName}
+            </button>
+          )}
+        </div>
+      )}
+      {/* Keyed per dog, so an error message or a focused button doesn't carry over to the next. */}
+      <ResultControls
+        key={selected.entryId}
+        entry={selected}
+        showRefusals={tracksRefusals(classInfo)}
+        showTime={!classInfo.allowNoTimeResults}
+        maxRefusalsBeforeDQ={classInfo.maxRefusalsBeforeDQ}
+        locked={locked}
+        busy={busy}
+        error={error}
+        timeText={timeDrafts[selected.entryId] ?? savedTimeText(selected)}
+        onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
+        onAction={(action) => perform(selected, action)}
+      />
+    </>
+  );
+
   return (
     <div>
       {lockedNotice}
@@ -282,9 +358,22 @@ export default function ResultEntry({ classId }: { classId: string }) {
             void move(entryId, newPosition);
           }}
           className="divide-y rounded border"
+          // With the panel in it, the selected item is too tall to drag: a short drag does nothing.
+          hideHandle={(entry) => !isWide && entry.entryId === selected?.entryId}
+          renderAbove={
+            isWide
+              ? undefined
+              : (entry) =>
+                  entry.entryId === selected?.entryId && (
+                    <div ref={panelRef} className="min-w-0 scroll-mt-4 border-b bg-white p-3">
+                      {panel}
+                    </div>
+                  )
+          }
           renderItem={(entry) => (
             <button
               type="button"
+              ref={entry.entryId === selected?.entryId ? rowRef : undefined}
               onClick={() => select(entry.entryId)}
               aria-current={entry.entryId === selected?.entryId ? "true" : undefined}
               className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium"
@@ -302,42 +391,24 @@ export default function ResultEntry({ classId }: { classId: string }) {
           )}
         />
 
-        {selected && (
+        {isWide && selected && (
           // min-w-0 lets a long dog name in the confirmation be cut off instead of widening the page.
-          <div className="min-w-0">
-            {/* The status region is always there, so that screen readers announce what appears in it.
-                Its height is fixed, so that the controls below don't move when it is filled. */}
-            <div className="mb-4 flex h-14 items-center gap-3">
-              <p role="status" className="line-clamp-2 font-medium text-green-700">
-                {justSaved && `Sparat: ${justSaved.from.dogName}. Nu: ${justSaved.to.dogName}.`}
-              </p>
-              {justSaved && (
-                <button
-                  type="button"
-                  onClick={() => select(justSaved.from.entryId)}
-                  className="h-14 max-w-[60%] shrink-0 truncate rounded border px-5 font-medium"
-                >
-                  Tillbaka till {justSaved.from.dogName}
-                </button>
-              )}
-            </div>
-            {/* Keyed per dog, so an error message or a focused button doesn't carry over to the next. */}
-            <ResultControls
-              key={selected.entryId}
-              entry={selected}
-              showRefusals={tracksRefusals(classInfo)}
-              showTime={!classInfo.allowNoTimeResults}
-              maxRefusalsBeforeDQ={classInfo.maxRefusalsBeforeDQ}
-              locked={locked}
-              busy={busy}
-              error={error}
-              timeText={timeDrafts[selected.entryId] ?? savedTimeText(selected)}
-              onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
-              onAction={(action) => perform(selected, action)}
-            />
+          // The panel stays in view while the list scrolls. self-start keeps the grid from stretching it
+          // to the list's height, and it scrolls on its own if the screen is too low for it.
+          <div
+            ref={sideRef}
+            className="min-w-0 md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)] md:self-start md:overflow-y-auto"
+          >
+            {panel}
           </div>
         )}
       </div>
+
+      {!isWide && (
+        <p role="status" className="sr-only">
+          {savedText}
+        </p>
+      )}
 
       {finishButton}
     </div>
