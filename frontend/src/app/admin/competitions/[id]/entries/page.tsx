@@ -64,7 +64,11 @@ function doneMessage(created: EntryDto[], action: EntryAction): string {
 export default function EntriesPage() {
   const { id } = useParams<{ id: string }>();
   const { data: entries, error, isLoading, mutate } = useSWR<EntryDto[]>(`/api/competitions/${id}/entries`, apiFetch);
-  const { data: classes, error: classesError } = useSWR<MoveClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
+  const {
+    data: classes,
+    error: classesError,
+    mutate: mutateClasses,
+  } = useSWR<MoveClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
   const [showAddForm, setShowAddForm] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResultDto | null>(null);
@@ -84,6 +88,19 @@ export default function EntriesPage() {
     setMovingId(null);
     setMoveResult(doneMessage(created, action));
     await mutate();
+  }
+
+  // A refused move or copy can mean that the lists on screen are out of date. After any other
+  // failure they are left alone, so that being offline doesn't replace the page with a load error.
+  async function handleMoveFailed(error: unknown) {
+    if (!(error instanceof ApiError) || (error.status !== 404 && error.status !== 409)) return;
+
+    // The panel goes away with the entry, so the message has to be outside it.
+    if (error.status === 404) {
+      setMovingId(null);
+      setMoveResult("Anmälan finns inte längre. Listan har uppdaterats.");
+    }
+    await Promise.all([mutate(), mutateClasses()]);
   }
 
   function toggleMove(entryId: string) {
@@ -241,6 +258,7 @@ export default function EntriesPage() {
                   dogEntries={entries.filter((e) => e.dogId === entry.dogId)}
                   classes={classes}
                   onDone={handleDone}
+                  onFailed={handleMoveFailed}
                 />
               )}
             </li>

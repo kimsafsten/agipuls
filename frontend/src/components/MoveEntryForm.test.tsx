@@ -48,8 +48,9 @@ const otherEntry: EntryDto = { ...entry, id: "e2", classId: "hallon-s", classLev
 
 function renderForm(shown: EntryDto = entry) {
   const onDone = vi.fn().mockResolvedValue(undefined);
-  render(<MoveEntryForm entry={shown} dogEntries={[shown, otherEntry]} classes={classes} onDone={onDone} />);
-  return { onDone, user: userEvent.setup() };
+  const onFailed = vi.fn().mockResolvedValue(undefined);
+  render(<MoveEntryForm entry={shown} dogEntries={[shown, otherEntry]} classes={classes} onDone={onDone} onFailed={onFailed} />);
+  return { onDone, onFailed, user: userEvent.setup() };
 }
 
 const optionsOf = (label: RegExp) =>
@@ -110,7 +111,7 @@ describe("MoveEntryForm", () => {
   ])("asks before duplicating into a started class (answer %s)", async (answer, calls) => {
     vi.mocked(apiFetch).mockResolvedValue([]);
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(answer);
-    render(<MoveEntryForm entry={entry} dogEntries={[entry]} classes={classes} onDone={vi.fn()} />);
+    render(<MoveEntryForm entry={entry} dogEntries={[entry]} classes={classes} onDone={vi.fn()} onFailed={vi.fn()} />);
     const user = userEvent.setup();
 
     await user.selectOptions(screen.getByLabelText(/ny klass/i), "hallon-s");
@@ -150,7 +151,7 @@ describe("MoveEntryForm", () => {
 
   it("asks before moving into a started class", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
-    render(<MoveEntryForm entry={entry} dogEntries={[entry]} classes={classes} onDone={vi.fn()} />);
+    render(<MoveEntryForm entry={entry} dogEntries={[entry]} classes={classes} onDone={vi.fn()} onFailed={vi.fn()} />);
     const user = userEvent.setup();
 
     await user.selectOptions(screen.getByLabelText(/ny klass/i), "hallon-s");
@@ -165,7 +166,7 @@ describe("MoveEntryForm", () => {
   it("warns when a size change moves into a started class", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     const withStartedM = [...classes, moveClass("blabar-m-started", 0, 3, 2)];
-    render(<MoveEntryForm entry={entry} dogEntries={[entry]} classes={withStartedM} onDone={vi.fn()} />);
+    render(<MoveEntryForm entry={entry} dogEntries={[entry]} classes={withStartedM} onDone={vi.fn()} onFailed={vi.fn()} />);
     const user = userEvent.setup();
 
     await user.selectOptions(screen.getByLabelText(/ny storlek/i), "3");
@@ -209,13 +210,28 @@ describe("MoveEntryForm", () => {
     vi.mocked(apiFetch).mockRejectedValue(
       new ApiError(409, JSON.stringify({ reason: "ClassFinished", classId: "agility-s" })),
     );
-    const { onDone, user } = renderForm();
+    const { onDone, onFailed, user } = renderForm();
 
     await user.selectOptions(screen.getByLabelText(/ny klass/i), "hopp-s");
     await user.click(screen.getByRole("button", { name: "Byt klass" }));
 
     expect(await screen.findByText("Inget flyttades. Agilityklass A S är avslutad.")).toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
+    expect(onFailed).toHaveBeenCalledWith(expect.objectContaining({ status: 409 }));
+  });
+
+  it("forgets a chosen class that is no longer a target", async () => {
+    const form = (shownClasses: MoveClassDto[]) => (
+      <MoveEntryForm entry={entry} dogEntries={[entry]} classes={shownClasses} onDone={vi.fn()} onFailed={vi.fn()} />
+    );
+    const { rerender } = render(form(classes));
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText(/ny klass/i), "hopp-s");
+
+    rerender(form(classes.map((c) => (c.id === "hopp-s" ? { ...c, status: 3 } : c))));
+
+    expect(screen.getByRole("button", { name: "Byt klass" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Kopiera" })).toBeDisabled();
   });
 });
 

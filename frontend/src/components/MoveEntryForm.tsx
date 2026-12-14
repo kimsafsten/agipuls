@@ -50,7 +50,7 @@ function helpText(classStatus: number): string {
   if (classStatus === CLASS_STATUS.Started) {
     return "Klassen har startat, så anmälan kan bara kopieras. Ska hunden byta klass får sekreteraren markera den här anmälan som ej ankommen.";
   }
-  return "Storleken byts i alla hundens klasser.";
+  return "Innan storleken byts visas vilka anmälningar som flyttas.";
 }
 
 // The class the server picks for this entry when the dog's size is changed.
@@ -68,6 +68,7 @@ export default function MoveEntryForm({
   dogEntries,
   classes,
   onDone,
+  onFailed,
 }: {
   entry: EntryDto;
   // All of the dog's entries, this one included.
@@ -75,6 +76,7 @@ export default function MoveEntryForm({
   classes: MoveClassDto[];
   // Gets the entries that were created.
   onDone: (created: EntryDto[], action: EntryAction) => Promise<void>;
+  onFailed: (error: unknown) => Promise<void>;
 }) {
   const [classId, setClassId] = useState("");
   const [size, setSize] = useState<number | "">("");
@@ -93,6 +95,8 @@ export default function MoveEntryForm({
       (locked || c.sizeCategory === entry.classSizeCategory) &&
       c.status !== CLASS_STATUS.Finished,
   );
+  // The chosen class can stop being a target when the lists are refetched.
+  const chosenId = targets.some((c) => c.id === classId) ? classId : "";
 
   async function send(action: EntryAction, body: object) {
     setError(null);
@@ -105,6 +109,7 @@ export default function MoveEntryForm({
       await onDone(created, action);
     } catch (err) {
       setError(moveErrorMessage(err, classes, action));
+      await onFailed(err);
     } finally {
       setSubmitting(false);
     }
@@ -161,7 +166,7 @@ export default function MoveEntryForm({
           <span className="block font-medium">Ny klass</span>
           <select
             className="mt-1 rounded border px-3 py-2"
-            value={classId}
+            value={chosenId}
             onChange={(e) => setClassId(e.target.value)}
           >
             <option value="" disabled>
@@ -177,7 +182,7 @@ export default function MoveEntryForm({
         <button
           type="button"
           onClick={handleMove}
-          disabled={locked || submitting || classId === ""}
+          disabled={locked || submitting || chosenId === ""}
           className="rounded bg-purple px-4 py-2 font-medium text-white disabled:opacity-50"
         >
           Byt klass
@@ -185,7 +190,7 @@ export default function MoveEntryForm({
         <button
           type="button"
           onClick={handleDuplicate}
-          disabled={submitting || classId === ""}
+          disabled={submitting || chosenId === ""}
           className="rounded border border-purple px-4 py-2 font-medium text-purple disabled:opacity-50"
         >
           Kopiera
