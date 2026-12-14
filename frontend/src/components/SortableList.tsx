@@ -188,7 +188,8 @@ function SortableRow({
   return (
     <li
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      // Translate only: Transform would also scale the dragged row to the height of the one it is over.
+      style={{ transform: CSS.Translate.toString(transform), transition }}
       className={isDragging ? "relative z-10 bg-white shadow-lg" : undefined}
     >
       {above}

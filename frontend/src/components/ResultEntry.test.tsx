@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -1068,6 +1069,85 @@ describe("ResultEntry layout", () => {
 
     await waitFor(() => expect(counterValue("5-fel")).toHaveTextContent("1"));
     expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("does not scroll when the class is opened on its first dog", async () => {
+    mockNarrowScreen();
+    const { scrollIntoView } = watchScrolling();
+    mockApi(makeData());
+    renderResultEntry();
+
+    await rowOf("buster");
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  // The class page has fetched the results before it shows this component, so the list is there at
+  // once, and in development React then runs the effects twice.
+  it("does not scroll either when the results have already been fetched", async () => {
+    const { scrollIntoView } = watchScrolling();
+    const data = makeData();
+    mockApi(data);
+    render(
+      <StrictMode>
+        <SWRConfig value={{ provider: () => new Map(), fallback: { [RESULTS_PATH]: data } }}>
+          <ResultEntry classId="class-1" />
+        </SWRConfig>
+      </StrictMode>,
+    );
+
+    await rowOf("buster");
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("scrolls to the current dog when the class is opened further down the list", async () => {
+    mockNarrowScreen();
+    const { lastScrolled } = watchScrolling();
+    mockApi(makeData({ first: { isDisqualified: true } }));
+    renderResultEntry();
+
+    const row = await rowOf("rex");
+
+    await waitFor(() => expect(listItemOf(lastScrolled())).toBe(listItemOf(row)));
+  });
+
+  it("starts the next dog from the top of the panel on a wide screen", async () => {
+    mockApi(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+    // The panel is the element around the confirmation and the controls.
+    const panel = (await screen.findByTestId("saved-confirmation")).parentElement!;
+    panel.scrollTop = 200;
+
+    await user.click(await rowOf("rex"));
+
+    expect(panel.scrollTop).toBe(0);
+  });
+
+  it("keeps space for the confirmation on a wide screen", async () => {
+    mockApi(makeData());
+    renderResultEntry();
+
+    expect(await screen.findByTestId("saved-confirmation")).toHaveTextContent(/^$/);
+  });
+
+  it("has no empty space above the name on a narrow screen until a dog is moved to", async () => {
+    mockNarrowScreen();
+    mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+    await rowOf("buster");
+    expect(screen.queryByTestId("saved-confirmation")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+
+    expect(await screen.findByTestId("saved-confirmation")).toHaveTextContent("Sparat: Buster. Nu: Rex.");
+
+    // Rex is the last one, so there is no move: the text goes, but the controls must not jump up.
+    await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+
+    await waitFor(() => expect(screen.getByTestId("saved-confirmation")).toHaveTextContent(/^$/));
   });
 
   it("keeps the controls outside the list on a wide screen", async () => {
