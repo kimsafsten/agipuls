@@ -10,7 +10,7 @@ using Npgsql;
 namespace AgiPuls.Api.Controllers
 {
     [Route("api")]
-    public class EntriesController(AgiPulsDbContext db) : AdminControllerBase(db)
+    public partial class EntriesController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
         private const long MaxFileSizeBytes = 5 * 1024 * 1024;
         private const string ClassChangedMessage = "A class changed while the entries were being added. Try again.";
@@ -27,6 +27,7 @@ namespace AgiPuls.Api.Controllers
             string ClassCustomLevelName,
             SizeCategory ClassSizeCategory,
             ClassStatus ClassStatus,
+            Guid DogId,
             string DogName,
             string DogBreed,
             DateOnly DateOfBirth,
@@ -93,14 +94,7 @@ namespace AgiPuls.Api.Controllers
                 .ToListAsync();
 
             return entries
-                .Select(e =>
-                {
-                    var c = classes[e.ClassId];
-                    return new EntryDto(
-                        e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
-                        e.Dog!.Name, e.Dog!.Breed, e.Dog!.DateOfBirth,
-                        e.Dog!.Handler!.Name, e.Dog!.Handler!.Email, e.StartNumber);
-                })
+                .Select(e => ToDto(e, classes[e.ClassId], e.Dog!))
                 .OrderBy(d => d.ClassType).ThenBy(d => d.ClassLevel).ThenBy(d => d.ClassSizeCategory).ThenBy(d => d.DogName)
                 .ToList();
         }
@@ -158,14 +152,12 @@ namespace AgiPuls.Api.Controllers
                 return Conflict(ClassChangedMessage);
             }
 
-            return entries.Select(e =>
-            {
-                var c = classes.First(x => x.Id == e.ClassId);
-                return new EntryDto(
-                    e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
-                    dog.Name, dog.Breed, dog.DateOfBirth, dog.Handler!.Name, dog.Handler.Email, e.StartNumber);
-            }).ToList();
+            return entries.Select(e => ToDto(e, classes.First(c => c.Id == e.ClassId), dog)).ToList();
         }
+
+        private static EntryDto ToDto(Entry e, Class c, Dog dog) => new(
+            e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
+            dog.Id, dog.Name, dog.Breed, dog.DateOfBirth, dog.Handler!.Name, dog.Handler.Email, e.StartNumber);
 
         // Which dogs each class already has.
         private async Task<HashSet<(Guid ClassId, DogIdentity Dog)>> GetEnteredDogsAsync(List<Guid> classIds)

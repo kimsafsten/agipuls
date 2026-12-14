@@ -54,6 +54,7 @@ const entries = [
     classCustomLevelName: "",
     classSizeCategory: 2,
     classStatus: 0,
+    dogId: "d1",
     dogName: "Rex",
     dogBreed: "Border Collie",
     dateOfBirth: "2022-06-05",
@@ -69,6 +70,7 @@ const entries = [
     classCustomLevelName: "",
     classSizeCategory: 2,
     classStatus: 2,
+    dogId: "d2",
     dogName: "Buster",
     dogBreed: "",
     dateOfBirth: "2021-01-01",
@@ -296,6 +298,140 @@ describe("EntriesPage", () => {
     await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Kunde inte ta bort anmälan."));
+  });
+});
+
+describe("EntriesPage moving an entry", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+    vi.restoreAllMocks();
+  });
+
+  const twoClasses = [
+    { ...classes[0], status: 0 },
+    { id: "c2", type: 0, level: 1, customLevelName: "", sizeCategory: 2, status: 1 },
+  ];
+
+  it("opens the panel for an entry in a finished class too", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string) =>
+      path.endsWith("/classes") ? twoClasses : [{ ...entries[0], classStatus: 3 }],
+    );
+
+    const user = userEvent.setup();
+    renderPage();
+
+    const button = await screen.findByRole("button", { name: "Flytta/kopiera" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+
+    expect(screen.getByText(/kan bara kopieras/i)).toBeInTheDocument();
+  });
+
+  it("duplicates an entry and says where the dog was added", async () => {
+    const newEntry = { ...entries[0], id: "e9", classId: "c2", startNumber: 4 };
+    let added = false;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path.endsWith("/classes")) return twoClasses;
+      if (path === "/api/entries/e1/duplicate") {
+        added = true;
+        return [newEntry];
+      }
+      return added ? [entries[0], newEntry] : [entries[0]];
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const button = await screen.findByRole("button", { name: "Flytta/kopiera" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await user.selectOptions(screen.getByLabelText(/ny klass/i), "c2");
+    await user.click(screen.getByRole("button", { name: "Kopiera" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Rex lades även till i Blåbär A M (startnummer 4).");
+    expect(screen.getAllByRole("button", { name: "Flytta/kopiera" })).toHaveLength(2);
+  });
+
+  it("moves an entry, says where it went and refetches the list", async () => {
+    let moved = false;
+    const newEntry = { ...entries[0], id: "e9", classId: "c2", startNumber: 4 };
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path.endsWith("/classes")) return twoClasses;
+      if (path === "/api/entries/e1/move") {
+        moved = true;
+        return [newEntry];
+      }
+      return moved ? [newEntry] : [entries[0]];
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const moveButton = await screen.findByRole("button", { name: "Flytta/kopiera" });
+    await waitFor(() => expect(moveButton).toBeEnabled());
+    await user.click(moveButton);
+    await user.selectOptions(screen.getByLabelText(/ny klass/i), "c2");
+    await user.click(screen.getByRole("button", { name: "Byt klass" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Rex flyttades till Blåbär A M (startnummer 4).");
+    expect(screen.queryByRole("button", { name: "Byt klass" })).not.toBeInTheDocument();
+    expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/api/competitions/comp-1/entries")).toHaveLength(2);
+  });
+});
+
+describe("EntriesPage after a failed move", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  const twoClasses = [
+    { ...classes[0], status: 0 },
+    { id: "c2", type: 0, level: 1, customLevelName: "", sizeCategory: 2, status: 1 },
+  ];
+
+  const callsTo = (end: string) => vi.mocked(apiFetch).mock.calls.filter(([path]) => path.endsWith(end)).length;
+
+  async function failMove(error: Error, entriesAfter = [entries[0]]) {
+    let failed = false;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path.endsWith("/classes")) return twoClasses;
+      if (path === "/api/entries/e1/move") {
+        failed = true;
+        throw error;
+      }
+      return failed ? entriesAfter : [entries[0]];
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const button = await screen.findByRole("button", { name: "Flytta/kopiera" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await user.selectOptions(screen.getByLabelText(/ny klass/i), "c2");
+    await user.click(screen.getByRole("button", { name: "Byt klass" }));
+  }
+
+  it("refetches both lists when the server refuses the move", async () => {
+    await failMove(new ApiError(409, JSON.stringify({ reason: "ClassStarted", classId: "c1" })));
+
+    await waitFor(() => expect(callsTo("/entries")).toBe(2));
+    expect(callsTo("/classes")).toBe(2);
+    expect(screen.getByText(/inget flyttades/i)).toBeInTheDocument();
+  });
+
+  it("says that the entry is gone and takes it off the list", async () => {
+    await failMove(new ApiError(404, "Not Found"), []);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Anmälan finns inte längre. Listan har uppdaterats.");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Flytta/kopiera" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the lists when the server could not be reached", async () => {
+    await failMove(new Error("offline"));
+
+    expect(await screen.findByText("Kunde inte flytta anmälan. Försök igen.")).toBeInTheDocument();
+    expect(callsTo("/entries")).toBe(1);
+    expect(callsTo("/classes")).toBe(1);
   });
 });
 
