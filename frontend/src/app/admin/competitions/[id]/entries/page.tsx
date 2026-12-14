@@ -4,24 +4,10 @@ import { useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import AddEntryForm, { AddEntryValues, ClassOptionDto, classLabel } from "@/components/AddEntryForm";
+import AddEntryForm, { AddEntryValues, classLabel } from "@/components/AddEntryForm";
+import MoveEntryForm, { EntryAction, MoveClassDto } from "@/components/MoveEntryForm";
 import { apiFetch, ApiError } from "@/lib/api";
-
-type EntryDto = {
-  id: string;
-  classId: string;
-  classType: number;
-  classLevel: number;
-  classCustomLevelName: string;
-  classSizeCategory: number;
-  classStatus: number;
-  dogName: string;
-  dogBreed: string;
-  dateOfBirth: string;
-  handlerName: string;
-  handlerEmail: string;
-  startNumber: number | null;
-};
+import { EntryDto, entryClass } from "@/lib/entries";
 
 type ImportResultDto = {
   importedCount: number;
@@ -66,14 +52,25 @@ export function translateSkipReason(reason: string): string {
   return reason;
 }
 
+function doneMessage(created: EntryDto[], action: EntryAction): string {
+  const places = created.map((entry) => {
+    const startNumber = entry.startNumber === null ? "" : ` (startnummer ${entry.startNumber})`;
+    return `${classLabel(entryClass(entry))}${startNumber}`;
+  });
+  const verb = action === "duplicate" ? "lades även till i" : "flyttades till";
+  return `${created[0].dogName} ${verb} ${places.join(", ")}.`;
+}
+
 export default function EntriesPage() {
   const { id } = useParams<{ id: string }>();
   const { data: entries, error, isLoading, mutate } = useSWR<EntryDto[]>(`/api/competitions/${id}/entries`, apiFetch);
-  const { data: classes, error: classesError } = useSWR<ClassOptionDto[]>(`/api/competitions/${id}/classes`, apiFetch);
+  const { data: classes, error: classesError } = useSWR<MoveClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
   const [showAddForm, setShowAddForm] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResultDto | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [moveResult, setMoveResult] = useState<string | null>(null);
 
   async function handleAdd(values: AddEntryValues) {
     await apiFetch(`/api/competitions/${id}/entries`, {
@@ -81,6 +78,17 @@ export default function EntriesPage() {
       body: JSON.stringify(values),
     });
     await mutate();
+  }
+
+  async function handleDone(created: EntryDto[], action: EntryAction) {
+    setMovingId(null);
+    setMoveResult(doneMessage(created, action));
+    await mutate();
+  }
+
+  function toggleMove(entryId: string) {
+    setMoveResult(null);
+    setMovingId((current) => (current === entryId ? null : entryId));
   }
 
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -187,36 +195,54 @@ export default function EntriesPage() {
 
       <h2 className="font-heading text-2xl font-bold text-navy mt-10 mb-4">Anmälda</h2>
       {entries?.length === 0 && <p>Inga anmälningar än.</p>}
+      {moveResult && (
+        <p role="status" className="mb-4 text-sm">
+          {moveResult}
+        </p>
+      )}
 
       <ul className="max-w-3xl divide-y">
         {entries?.map((entry) => {
           const canDelete = DELETABLE_CLASS_STATUSES.includes(entry.classStatus);
           return (
-            <li key={entry.id} className="flex items-center justify-between gap-2 py-3">
-              <div>
-                <span className="font-medium text-navy">
-                  {entry.dogName}
-                  {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>}
-                </span>
-                <span className="ml-2 text-sm text-gray-600">
-                  {classLabel({
-                    id: entry.classId,
-                    type: entry.classType,
-                    level: entry.classLevel,
-                    customLevelName: entry.classCustomLevelName,
-                    sizeCategory: entry.classSizeCategory,
-                  })}{" "}
-                  · {entry.handlerName} · {entry.handlerEmail}
-                </span>
+            <li key={entry.id} className="py-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-medium text-navy">
+                    {entry.dogName}
+                    {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>}
+                  </span>
+                  <span className="ml-2 text-sm text-gray-600">
+                    {classLabel(entryClass(entry))} · {entry.handlerName} · {entry.handlerEmail}
+                  </span>
+                </div>
+                <div className="flex shrink-0 gap-3">
+                  <button
+                    onClick={() => toggleMove(entry.id)}
+                    disabled={!classes}
+                    aria-expanded={movingId === entry.id}
+                    className="text-sm text-purple hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Flytta/kopiera
+                  </button>
+                  <button
+                    onClick={() => handleDelete(entry)}
+                    disabled={!canDelete}
+                    title={canDelete ? undefined : "Klassen har redan startat"}
+                    className="text-sm text-red-600 hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Ta bort
+                  </button>
+                </div>
               </div>
-              <button
-                onClick={() => handleDelete(entry)}
-                disabled={!canDelete}
-                title={canDelete ? undefined : "Klassen har redan startat"}
-                className="text-sm text-red-600 hover:underline disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Ta bort
-              </button>
+              {movingId === entry.id && classes && (
+                <MoveEntryForm
+                  entry={entry}
+                  dogEntries={entries.filter((e) => e.dogId === entry.dogId)}
+                  classes={classes}
+                  onDone={handleDone}
+                />
+              )}
             </li>
           );
         })}

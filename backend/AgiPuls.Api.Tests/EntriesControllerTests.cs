@@ -12,7 +12,7 @@ using Npgsql;
 
 namespace AgiPuls.Api.Tests;
 
-public class EntriesControllerTests
+public partial class EntriesControllerTests
 {
     private static readonly string[] Headers =
     [
