@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using AgiPuls.Api.Scoring;
@@ -95,7 +96,7 @@ namespace AgiPuls.Api.Controllers
             return ClassesController.ClassDto.FromModel(classEntity);
         }
 
-        public record ReferenceTimeRequest(decimal ReferenceTime);
+        public record ReferenceTimeRequest([property: JsonRequired] decimal ReferenceTime);
 
         [HttpPut("classes/{classId}/reference-time")]
         public Task<ActionResult<ClassesController.ClassDto>> SetReferenceTime(Guid classId, ReferenceTimeRequest request) =>

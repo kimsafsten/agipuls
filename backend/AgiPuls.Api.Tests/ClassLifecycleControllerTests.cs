@@ -506,6 +506,31 @@ public class ClassLifecycleControllerTests
         Assert.False((await check.Classes.SingleAsync(c => c.Id == classId)).ReferenceTimeConfirmed);
     }
 
+    [Fact]
+    public async Task SetReferenceTime_WhenTimeIsConfirmedConcurrently_ReturnsConflict()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+        Guid classId;
+        using (var setupDb = CreateDb(dbName))
+        {
+            classId = await SeedTimedClassAsync(setupDb, organizerId);
+        }
+
+        using var db = CreateDb(dbName, new BeforeFirstSaveInterceptor(async () =>
+        {
+            using var other = CreateDb(dbName);
+            (await other.Classes.SingleAsync(c => c.Id == classId)).ReferenceTimeConfirmed = true;
+            await other.SaveChangesAsync();
+        }));
+
+        var result = await CreateController(db, organizerId).SetReferenceTime(classId, new(40m));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        using var check = CreateDb(dbName);
+        Assert.Equal(35.5m, (await check.Classes.SingleAsync(c => c.Id == classId)).ReferenceTime);
+    }
+
     [Theory]
     [InlineData(true, ClassStatus.Finished)]
     [InlineData(false, ClassStatus.Started)]

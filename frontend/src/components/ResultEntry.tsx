@@ -201,8 +201,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
     setError(null);
     try {
       const updated = await apiFetch<ResultDto>(path, { method, body: JSON.stringify(body) });
-      // Show the saved result at once; placements depend on every entry in the class, so refetch
-      // in the background instead of keeping the controls locked until it returns.
+      // Show the saved result at once; placements depend on every entry in the class, so refetch,
+      // as a rule in the background instead of keeping the controls locked until it returns.
       await mutate(
         (current) =>
           current && {
@@ -211,10 +211,18 @@ export default function ResultEntry({ classId }: { classId: string }) {
           },
         { revalidate: false },
       );
-      void mutate();
+      const finishedRun = isUnscored(entry) && !isUnscored({ ...entry, result: updated });
+      // The reference time warning arrives with the refetch and takes room above the controls. While
+      // it can still appear, wait for it, so that it doesn't push them down under the next dog.
+      const { usesReferenceTime, referenceTimeConfirmed, referenceTimeDue } = data!.classInfo;
+      if (finishedRun && usesReferenceTime && !referenceTimeConfirmed && !referenceTimeDue) {
+        await mutate();
+      } else {
+        void mutate();
+      }
       // Move on only when this action finished the dog's run, so that correcting an entry that was
       // already scored (or undoing a disqualification) stays on it.
-      if (isUnscored(entry) && !isUnscored({ ...entry, result: updated })) {
+      if (finishedRun) {
         // A typed time that wasn't part of this save would be left behind, so stay with it.
         const leavesUnsavedTime = action.type !== "time" && hasUnsavedTime(entry, timeDrafts);
         const nextEntry = leavesUnsavedTime ? undefined : nextUnscored(entries, entry.entryId);
@@ -275,8 +283,9 @@ export default function ResultEntry({ classId }: { classId: string }) {
       onFinished={async () => {
         await mutate();
       }}
-      // A 409 means the class was already finished (or changed) elsewhere; show its current state.
-      onConflict={async () => {
+      // The class may have changed all the same: finished elsewhere, or its reference time confirmed
+      // before the finish failed. Show its current state.
+      onFailed={async () => {
         await mutate();
       }}
     />

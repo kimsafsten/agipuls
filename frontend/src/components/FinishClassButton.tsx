@@ -12,7 +12,7 @@ export default function FinishClassButton({
   referenceTimeToConfirm,
   disabled,
   onFinished,
-  onConflict,
+  onFailed,
 }: {
   classId: string;
   unscoredCount: number;
@@ -21,7 +21,7 @@ export default function FinishClassButton({
   referenceTimeToConfirm: number | null; // null when there is nothing left to confirm
   disabled: boolean;
   onFinished: () => void | Promise<void>;
-  onConflict: () => void | Promise<void>;
+  onFailed: () => void | Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -60,12 +60,12 @@ export default function FinishClassButton({
       await onFinished();
     } catch (err) {
       setConfirming(false);
-      if (err instanceof ApiError && err.status === 409) {
-        setError("Klassen kan inte avslutas just nu. Uppdaterar…");
-        await onConflict();
-      } else {
-        setError("Kunde inte avsluta klassen. Försök igen.");
-      }
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? "Klassen kan inte avslutas just nu. Uppdaterar…"
+          : "Kunde inte avsluta klassen. Försök igen.",
+      );
+      await onFailed();
     } finally {
       setSubmitting(false);
     }

@@ -90,6 +90,26 @@ describe("ReferenceTime", () => {
     });
   });
 
+  it.each(["Ändra referenstid", "Fastställ referenstid"])(
+    "puts focus back on “%s” when the secretary cancels",
+    async (name) => {
+      const { user } = renderReferenceTime();
+
+      await user.click(button(name));
+      await user.click(button("Avbryt"));
+
+      expect(button(name)).toHaveFocus();
+    },
+  );
+
+  it("moves focus to the field when the form opens", async () => {
+    const { user } = renderReferenceTime();
+
+    await user.click(button("Ändra referenstid"));
+
+    expect(screen.getByLabelText(/ny referenstid/i)).toHaveFocus();
+  });
+
   it("shows nothing until the time is due", () => {
     renderReferenceTime({ referenceTimeDue: false });
 

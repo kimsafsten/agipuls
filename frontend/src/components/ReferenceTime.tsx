@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
@@ -35,11 +36,16 @@ export default function ReferenceTime({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const questionRef = useRef<HTMLParagraphElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const editing = draft !== null;
 
-  // The button that opened the confirmation is gone, so focus is moved to the question.
+  // The button that opened the form or the confirmation is gone, so focus is moved into it.
   useEffect(() => {
     if (confirming) questionRef.current?.focus();
-  }, [confirming]);
+    else if (editing) inputRef.current?.focus();
+  }, [confirming, editing]);
 
   const seconds = classInfo.referenceTime;
   const canChange = classInfo.status !== CLASS_STATUS.Finished && !classInfo.referenceTimeConfirmed;
@@ -49,6 +55,15 @@ export default function ReferenceTime({
   function close() {
     setDraft(null);
     setConfirming(false);
+  }
+
+  // Puts focus back on the button that was used, once it is there again.
+  function cancel(openedBy: "edit" | "confirm") {
+    flushSync(() => {
+      close();
+      setError(null);
+    });
+    (openedBy === "edit" ? editButtonRef : confirmButtonRef).current?.focus();
   }
 
   async function send(path: string, method: string, referenceTime: number) {
@@ -88,7 +103,7 @@ export default function ReferenceTime({
           <label className="block">
             <span className="block text-sm font-medium">Ny referenstid (sekunder)</span>
             <input
-              autoFocus
+              ref={inputRef}
               inputMode="decimal"
               className="mt-1 min-h-11 w-32 rounded border bg-white px-3 py-2"
               value={draft}
@@ -101,10 +116,7 @@ export default function ReferenceTime({
           <button
             type="button"
             disabled={submitting}
-            onClick={() => {
-              close();
-              setError(null);
-            }}
+            onClick={() => cancel("edit")}
             className={secondaryButton}
           >
             Avbryt
@@ -128,7 +140,12 @@ export default function ReferenceTime({
             >
               Ja, fastställ
             </button>
-            <button type="button" disabled={submitting} onClick={close} className={secondaryButton}>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => cancel("confirm")}
+              className={secondaryButton}
+            >
               Avbryt
             </button>
           </div>
@@ -139,6 +156,7 @@ export default function ReferenceTime({
     return (
       <div className="flex flex-wrap gap-3">
         <button
+          ref={editButtonRef}
           type="button"
           onClick={() => {
             setError(null);
@@ -150,6 +168,7 @@ export default function ReferenceTime({
         </button>
         {variant === "box" && (
           <button
+            ref={confirmButtonRef}
             type="button"
             onClick={() => {
               setError(null);

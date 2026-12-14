@@ -11,7 +11,7 @@ vi.mock("@/lib/api", async () => {
 
 function renderButton(props: Partial<React.ComponentProps<typeof FinishClassButton>> = {}) {
   const onFinished = props.onFinished ?? vi.fn();
-  const onConflict = props.onConflict ?? vi.fn();
+  const onFailed = props.onFailed ?? vi.fn();
   const allProps = {
     classId: "class-1",
     unscoredCount: 0,
@@ -21,12 +21,12 @@ function renderButton(props: Partial<React.ComponentProps<typeof FinishClassButt
     disabled: false,
     ...props,
     onFinished,
-    onConflict,
+    onFailed,
   };
   const { rerender } = render(<FinishClassButton {...allProps} />);
   return {
     onFinished,
-    onConflict,
+    onFailed,
     // Re-renders with changed props, keeping the component's own state (e.g. an open confirmation).
     update: (changed: Partial<React.ComponentProps<typeof FinishClassButton>>) =>
       rerender(<FinishClassButton {...allProps} {...changed} />),
@@ -94,12 +94,12 @@ describe("FinishClassButton", () => {
   it("does not finish the class when the reference time was changed elsewhere", async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(409, "Conflict"));
     const user = userEvent.setup();
-    const { onConflict, onFinished } = renderButton({ referenceTimeToConfirm: 35.5 });
+    const { onFailed, onFinished } = renderButton({ referenceTimeToConfirm: 35.5 });
 
     await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
     await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
 
-    await waitFor(() => expect(onConflict).toHaveBeenCalled());
+    await waitFor(() => expect(onFailed).toHaveBeenCalled());
     expect(apiFetch).toHaveBeenCalledTimes(1);
     expect(onFinished).not.toHaveBeenCalled();
   });
@@ -169,27 +169,28 @@ describe("FinishClassButton", () => {
   it("explains a 409, asks for a refresh and returns to the button", async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(409, "Conflict"));
     const user = userEvent.setup();
-    const { onFinished, onConflict } = renderButton();
+    const { onFinished, onFailed } = renderButton();
 
     await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
     await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/kan inte avslutas just nu/i);
     expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
-    expect(onConflict).toHaveBeenCalledTimes(1);
+    expect(onFailed).toHaveBeenCalledTimes(1);
     expect(onFinished).not.toHaveBeenCalled();
   });
 
-  it("shows a generic error for other failures without refreshing", async () => {
+  // The reference time may have been confirmed even though finishing failed.
+  it("shows a generic error for other failures and asks for a refresh", async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new Error("boom"));
     const user = userEvent.setup();
-    const { onConflict } = renderButton();
+    const { onFailed } = renderButton();
 
     await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
     await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte avsluta klassen/i);
-    expect(onConflict).not.toHaveBeenCalled();
+    expect(onFailed).toHaveBeenCalledTimes(1);
   });
 
   it("disables the confirm button when a time becomes unsaved while the confirmation is open", async () => {
