@@ -34,6 +34,12 @@ function isUnscored(entry: ResultEntryDto): boolean {
   return r !== null && !r.isCompleted && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
 }
 
+// The next dog to score after `currentId` in running order, wrapping around to one that was skipped.
+function nextUnscored(entries: ResultEntryDto[], currentId: string): ResultEntryDto | undefined {
+  const index = entries.findIndex((e) => e.entryId === currentId);
+  return [...entries.slice(index + 1), ...entries.slice(0, index)].find(isUnscored);
+}
+
 function statusText(entry: ResultEntryDto, drafts: Record<string, string>): string {
   const r = entry.result;
   if (hasUnsavedTime(entry, drafts)) return "Tid ej sparad";
@@ -110,6 +116,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
   const [timeDrafts, setTimeDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The latest automatic move to the next dog, for the confirmation with the way back.
+  const [advance, setAdvance] = useState<{ from: ResultEntryDto; to: ResultEntryDto } | null>(null);
 
   // Once the class has started the secretary handles what happens on the day, including a dog
   // that has to run later or earlier than planned.
@@ -140,12 +148,21 @@ export default function ResultEntry({ classId }: { classId: string }) {
   const selected =
     entries.find((e) => e.entryId === selectedId) ?? entries.find(isUnscored) ?? entries[0] ?? null;
 
+  // Shown only while the dog that was moved to is still the selected one.
+  const justSaved = advance && advance.to.entryId === selected?.entryId ? advance : null;
+
+  function select(entryId: string) {
+    setSelectedId(entryId);
+    setError(null);
+    setAdvance(null);
+  }
+
   async function perform(entry: ResultEntryDto, action: ResultAction) {
     if (!entry.result) return;
     const { path, method, body } = requestFor(entry.entryId, entry.result, action);
 
     // Pin the selection to the entry being worked on: without an explicit selection it is derived
-    // ("first unscored"), and saving a time or disqualifying would otherwise jump to the next dog.
+    // ("first unscored"), which would move on even when the save fails.
     setSelectedId(entry.entryId);
     setBusy(true);
     setError(null);
@@ -162,6 +179,19 @@ export default function ResultEntry({ classId }: { classId: string }) {
         { revalidate: false },
       );
       void mutate();
+      // Move on only when this action finished the dog's run, so that correcting an entry that was
+      // already scored (or undoing a disqualification) stays on it.
+      if (isUnscored(entry) && !isUnscored({ ...entry, result: updated })) {
+        // A typed time that wasn't part of this save would be left behind, so stay with it.
+        const leavesUnsavedTime = action.type !== "time" && hasUnsavedTime(entry, timeDrafts);
+        const nextEntry = leavesUnsavedTime ? undefined : nextUnscored(entries, entry.entryId);
+        if (nextEntry) {
+          // Stays put if the secretary selected another row while this one was being saved.
+          setSelectedId((current) => (current === entry.entryId ? nextEntry.entryId : current));
+        }
+        // Without a move, the confirmation of an earlier one is out of date and is removed.
+        setAdvance(nextEntry ? { from: entry, to: nextEntry } : null);
+      }
       if (action.type === "time") {
         setTimeDrafts((drafts) => {
           const next = { ...drafts };
@@ -255,10 +285,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
           renderItem={(entry) => (
             <button
               type="button"
-              onClick={() => {
-                setSelectedId(entry.entryId);
-                setError(null);
-              }}
+              onClick={() => select(entry.entryId)}
               aria-current={entry.entryId === selected?.entryId ? "true" : undefined}
               className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium"
             >
@@ -276,18 +303,39 @@ export default function ResultEntry({ classId }: { classId: string }) {
         />
 
         {selected && (
-          <ResultControls
-            entry={selected}
-            showRefusals={tracksRefusals(classInfo)}
-            showTime={!classInfo.allowNoTimeResults}
-            maxRefusalsBeforeDQ={classInfo.maxRefusalsBeforeDQ}
-            locked={locked}
-            busy={busy}
-            error={error}
-            timeText={timeDrafts[selected.entryId] ?? savedTimeText(selected)}
-            onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
-            onAction={(action) => perform(selected, action)}
-          />
+          // min-w-0 lets a long dog name in the confirmation be cut off instead of widening the page.
+          <div className="min-w-0">
+            {/* The status region is always there, so that screen readers announce what appears in it.
+                Its height is fixed, so that the controls below don't move when it is filled. */}
+            <div className="mb-4 flex h-14 items-center gap-3">
+              <p role="status" className="line-clamp-2 font-medium text-green-700">
+                {justSaved && `Sparat: ${justSaved.from.dogName}. Nu: ${justSaved.to.dogName}.`}
+              </p>
+              {justSaved && (
+                <button
+                  type="button"
+                  onClick={() => select(justSaved.from.entryId)}
+                  className="h-14 max-w-[60%] shrink-0 truncate rounded border px-5 font-medium"
+                >
+                  Tillbaka till {justSaved.from.dogName}
+                </button>
+              )}
+            </div>
+            {/* Keyed per dog, so an error message or a focused button doesn't carry over to the next. */}
+            <ResultControls
+              key={selected.entryId}
+              entry={selected}
+              showRefusals={tracksRefusals(classInfo)}
+              showTime={!classInfo.allowNoTimeResults}
+              maxRefusalsBeforeDQ={classInfo.maxRefusalsBeforeDQ}
+              locked={locked}
+              busy={busy}
+              error={error}
+              timeText={timeDrafts[selected.entryId] ?? savedTimeText(selected)}
+              onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
+              onAction={(action) => perform(selected, action)}
+            />
+          </div>
         )}
       </div>
 
