@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
+import { formatSeconds } from "@/lib/parseDecimal";
 
 export default function FinishClassButton({
   classId,
   unscoredCount,
   notArrivedCount,
   hasUnsavedTime,
-  referenceTimeMissing,
+  referenceTimeToConfirm,
   disabled,
   onFinished,
   onConflict,
@@ -17,7 +18,7 @@ export default function FinishClassButton({
   unscoredCount: number;
   notArrivedCount: number;
   hasUnsavedTime: boolean;
-  referenceTimeMissing: boolean;
+  referenceTimeToConfirm: number | null; // null when there is nothing left to confirm
   disabled: boolean;
   onFinished: () => void | Promise<void>;
   onConflict: () => void | Promise<void>;
@@ -42,12 +43,19 @@ export default function FinishClassButton({
   }, [confirming]);
 
   // A typed time lives only in the page, so finishing (which locks every result) would lose it.
-  const blocked = hasUnsavedTime || referenceTimeMissing || disabled;
+  const blocked = hasUnsavedTime || disabled;
 
   async function handleConfirm() {
     setSubmitting(true);
     setError(null);
     try {
+      // Sends the time shown in the confirmation, so a value changed elsewhere is refused.
+      if (referenceTimeToConfirm !== null) {
+        await apiFetch(`/api/classes/${classId}/reference-time/confirm`, {
+          method: "POST",
+          body: JSON.stringify({ referenceTime: referenceTimeToConfirm }),
+        });
+      }
       await apiFetch(`/api/classes/${classId}/finish`, { method: "POST" });
       await onFinished();
     } catch (err) {
@@ -75,6 +83,12 @@ export default function FinishClassButton({
           Avsluta klassen?
         </h2>
         <p>Resultaten låses och det går inte att ångra.</p>
+        {referenceTimeToConfirm !== null && (
+          <p className="font-medium">
+            Referenstiden {formatSeconds(referenceTimeToConfirm)} s fastställs samtidigt. Är den fel, avbryt och ändra
+            den först.
+          </p>
+        )}
         {unscoredCount > 0 && (
           <p className="font-medium">
             {unscoredCount} {unscoredCount === 1 ? "start saknar" : "starter saknar"} resultat.
@@ -119,7 +133,6 @@ export default function FinishClassButton({
         Avsluta klassen
       </button>
       {hasUnsavedTime && <p className="text-sm text-gray-700">Spara eller rensa den osparade tiden först.</p>}
-      {referenceTimeMissing && <p className="text-sm text-gray-700">Fastställ referenstiden först.</p>}
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}

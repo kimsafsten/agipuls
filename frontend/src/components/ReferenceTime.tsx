@@ -8,15 +8,25 @@ import type { ResultClassInfoDto } from "@/lib/secretary";
 
 const primaryButton = "min-h-11 rounded bg-purple px-6 py-2 font-medium text-white disabled:opacity-50";
 const secondaryButton = "min-h-11 rounded border px-6 py-2 font-medium disabled:opacity-50";
+const linkButton = "min-h-11 font-medium text-purple underline";
+
+export const REFERENCE_TIME_WARNING = "5 hundar har gått i mål. Fastställ referenstiden.";
+
+// "line" is always shown and lets the time be corrected early. "box" is empty until the time is due
+// to be confirmed, and then holds the warning and the ways to act on it.
 
 export default function ReferenceTime({
   classId,
   classInfo,
   onChanged,
+  variant,
+  announce = true,
 }: {
   classId: string;
   classInfo: ResultClassInfoDto;
   onChanged: () => unknown;
+  variant: "line" | "box";
+  announce?: boolean; // false where something outside the box reads the warning out
 }) {
   const [draft, setDraft] = useState<string | null>(null); // null = not editing
   const [confirming, setConfirming] = useState(false);
@@ -30,8 +40,9 @@ export default function ReferenceTime({
   }, [confirming]);
 
   const seconds = classInfo.referenceTime;
-  const finished = classInfo.status === CLASS_STATUS.Finished;
-  const canChange = !finished && !classInfo.referenceTimeConfirmed;
+  const canChange = classInfo.status !== CLASS_STATUS.Finished && !classInfo.referenceTimeConfirmed;
+  const due = classInfo.referenceTimeDue;
+  const timeText = `Referenstid ${seconds === null ? "–" : `${formatSeconds(seconds)} s`}`;
 
   function close() {
     setDraft(null);
@@ -127,16 +138,15 @@ export default function ReferenceTime({
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          disabled={!canChange}
           onClick={() => {
             setError(null);
             setDraft(seconds === null ? "" : formatSeconds(seconds));
           }}
-          className={secondaryButton}
+          className={variant === "line" ? linkButton : secondaryButton}
         >
           Ändra referenstid
         </button>
-        {canChange && classInfo.usesReferenceTime && (
+        {variant === "box" && (
           <button
             type="button"
             onClick={() => {
@@ -152,30 +162,41 @@ export default function ReferenceTime({
     );
   }
 
+  const errorText = error && (
+    <p role="alert" className="text-sm text-red-600">
+      {error}
+    </p>
+  );
+
+  if (variant === "line") {
+    return (
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p className="text-gray-700">
+          Bana {classInfo.courseLength} m · {timeText}
+          {classInfo.referenceTimeConfirmed && " (fastställd)"}
+        </p>
+        {/* While the time is due the box has the buttons. A form already open here stays. */}
+        {canChange && (!due || draft !== null) && renderActions()}
+        {errorText}
+      </div>
+    );
+  }
+
   return (
     <section
       aria-label="Referenstid"
-      className={`mt-6 space-y-3 rounded border p-4 ${classInfo.referenceTimeDue ? "border-amber-500 bg-amber-50" : ""}`}
+      className={due ? "mt-6 space-y-3 rounded border border-amber-500 bg-amber-50 p-4" : undefined}
     >
       {/* Always there, so that screen readers announce the warning when it appears. */}
-      <p role="status" className="font-medium">
-        {classInfo.referenceTimeDue && "5 hundar har gått i mål. Fastställ referenstiden."}
+      <p role={announce ? "status" : undefined} className="font-medium">
+        {due && REFERENCE_TIME_WARNING}
       </p>
-      <p>
-        Bana {classInfo.courseLength} m · Referenstid {seconds === null ? "–" : `${formatSeconds(seconds)} s`}
-      </p>
-      {renderActions()}
-      {finished ? (
-        <p className="text-sm text-gray-700">Referenstiden är slutgiltig eftersom klassen är avslutad.</p>
-      ) : (
-        classInfo.referenceTimeConfirmed && (
-          <p className="text-sm text-gray-700">Referenstiden är fastställd och kan inte ändras.</p>
-        )
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
-        </p>
+      {due && (
+        <>
+          <p>{timeText}</p>
+          {renderActions()}
+          {errorText}
+        </>
       )}
     </section>
   );

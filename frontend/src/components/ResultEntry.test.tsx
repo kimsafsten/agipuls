@@ -1233,3 +1233,21 @@ describe("ResultEntry layout", () => {
     expect(listItemOf(screen.getByRole("heading", { name: "2 · Rex" }))).toBe(listItemOf(await rowOf("rex")));
   });
 });
+
+describe("ResultEntry reference time", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])("shows the confirm button only when the time is due (%s)", async (referenceTimeDue, buttons) => {
+    const data = makeData();
+    mockApi({ ...data, classInfo: { ...data.classInfo, referenceTimeConfirmed: false, referenceTimeDue } });
+    renderResultEntry();
+
+    expect(await screen.findByText(/bana 120 m · referenstid 35,50 s/i)).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Fastställ referenstid" })).toHaveLength(buttons);
+  });
+});

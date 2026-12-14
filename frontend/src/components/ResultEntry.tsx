@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import FinishClassButton from "@/components/FinishClassButton";
-import ReferenceTime from "@/components/ReferenceTime";
+import ReferenceTime, { REFERENCE_TIME_WARNING } from "@/components/ReferenceTime";
 import ResultControls,{ type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -250,7 +250,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
     </p>
   );
 
-  const referenceTime = <ReferenceTime classId={classId} classInfo={classInfo} onChanged={() => mutate()} />;
+  const referenceTimeProps = { classId, classInfo, onChanged: () => mutate() };
+  const referenceTimeLine = <ReferenceTime variant="line" {...referenceTimeProps} />;
 
   // Built before the empty-class return below: a started class without entries must still be
   // possible to finish.
@@ -260,7 +261,9 @@ export default function ResultEntry({ classId }: { classId: string }) {
       unscoredCount={entries.filter(isUnscored).length}
       notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
       hasUnsavedTime={anyUnsavedTime}
-      referenceTimeMissing={classInfo.usesReferenceTime && !classInfo.referenceTimeConfirmed}
+      referenceTimeToConfirm={
+        classInfo.usesReferenceTime && !classInfo.referenceTimeConfirmed ? classInfo.referenceTime : null
+      }
       disabled={busy}
       // Refetching returns the class as Finished (so the screen locks) and without the entries
       // that didn't show up.
@@ -280,10 +283,10 @@ export default function ResultEntry({ classId }: { classId: string }) {
     return (
       <div>
         {lockedNotice}
+        {referenceTimeLine}
         <p className="text-gray-600">
           {locked ? "Inga ankomna anmälningar i den här klassen." : "Inga anmälningar i den här klassen."}
         </p>
-        {referenceTime}
         {finishButton}
       </div>
     );
@@ -330,13 +333,14 @@ export default function ResultEntry({ classId }: { classId: string }) {
         onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
         onAction={(action) => perform(selected, action)}
       />
-      {referenceTime}
+      <ReferenceTime variant="box" announce={isWide} {...referenceTimeProps} />
     </>
   );
 
   return (
     <div>
       {lockedNotice}
+      {referenceTimeLine}
 
       {canReorder && (
         <p className="mb-2 text-sm text-gray-600">
@@ -412,7 +416,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
 
       {!isWide && (
         <p role="status" className="sr-only">
-          {savedText}
+          {[savedText, classInfo.referenceTimeDue && REFERENCE_TIME_WARNING].filter(Boolean).join(" ")}
         </p>
       )}
 

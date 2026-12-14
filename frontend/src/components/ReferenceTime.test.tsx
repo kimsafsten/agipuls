@@ -10,7 +10,7 @@ vi.mock("@/lib/api", async () => {
   return { ...actual, apiFetch: vi.fn() };
 });
 
-function renderReferenceTime(changes: Partial<ResultClassInfoDto> = {}) {
+function renderReferenceTime(changes: Partial<ResultClassInfoDto> = {}, variant: "line" | "box" = "box") {
   const classInfo: ResultClassInfoDto = {
     type: 0,
     level: 0,
@@ -27,11 +27,11 @@ function renderReferenceTime(changes: Partial<ResultClassInfoDto> = {}) {
     allowNoTimeResults: false,
     usesReferenceTime: true,
     referenceTimeConfirmed: false,
-    referenceTimeDue: false,
+    referenceTimeDue: true,
     ...changes,
   };
   const onChanged = vi.fn();
-  render(<ReferenceTime classId="class-1" classInfo={classInfo} onChanged={onChanged} />);
+  render(<ReferenceTime classId="class-1" classInfo={classInfo} onChanged={onChanged} variant={variant} />);
   return { onChanged, user: userEvent.setup() };
 }
 
@@ -43,7 +43,7 @@ describe("ReferenceTime", () => {
   });
 
   it("warns when the reference time is due", () => {
-    renderReferenceTime({ referenceTimeDue: true });
+    renderReferenceTime();
 
     expect(screen.getByRole("status")).toHaveTextContent("5 hundar har gått i mål. Fastställ referenstiden.");
   });
@@ -90,15 +90,37 @@ describe("ReferenceTime", () => {
     });
   });
 
-  it.each([
-    [{ referenceTimeConfirmed: true }, /är fastställd och kan inte ändras/],
-    [{ status: 3 }, /klassen är avslutad/],
-  ])("is disabled with an explanation once final (%o)", (changes, explanation) => {
-    renderReferenceTime(changes);
+  it("shows nothing until the time is due", () => {
+    renderReferenceTime({ referenceTimeDue: false });
 
-    expect(button("Ändra referenstid")).toBeDisabled();
-    expect(screen.getByText(explanation)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText(/referenstid/i)).not.toBeInTheDocument();
+  });
+
+  it("lets the time be corrected from the line before it is due", async () => {
+    const { user } = renderReferenceTime({ referenceTimeDue: false }, "line");
+
+    expect(screen.getByText(/bana 120 m · referenstid 35,50 s/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Fastställ referenstid" })).not.toBeInTheDocument();
+    await user.click(button("Ändra referenstid"));
+
+    expect(screen.getByLabelText(/ny referenstid/i)).toHaveValue("35,50");
+  });
+
+  it("leaves the buttons to the box once the time is due", () => {
+    renderReferenceTime({}, "line");
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ referenceTimeConfirmed: true }, /35,50 s \(fastställd\)/],
+    [{ status: 3 }, /referenstid 35,50 s/i],
+  ])("has no way to change a final time (%o)", (changes, text) => {
+    renderReferenceTime({ referenceTimeDue: false, ...changes }, "line");
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("refetches when the server says the class has changed", async () => {

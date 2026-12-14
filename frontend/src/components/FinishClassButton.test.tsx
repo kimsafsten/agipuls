@@ -17,7 +17,7 @@ function renderButton(props: Partial<React.ComponentProps<typeof FinishClassButt
     unscoredCount: 0,
     notArrivedCount: 0,
     hasUnsavedTime: false,
-    referenceTimeMissing: false,
+    referenceTimeToConfirm: null,
     disabled: false,
     ...props,
     onFinished,
@@ -72,11 +72,36 @@ describe("FinishClassButton", () => {
     expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/finish", { method: "POST" });
   });
 
-  it("is blocked until the reference time is confirmed", () => {
-    renderButton({ referenceTimeMissing: true });
+  it("confirms the reference time before finishing", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({});
+    const user = userEvent.setup();
+    const { onFinished } = renderButton({ referenceTimeToConfirm: 35.5 });
 
-    expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
-    expect(screen.getByText("Fastställ referenstiden först.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+    expect(screen.getByText(/referenstiden 35,50 s fastställs samtidigt/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+    await waitFor(() => expect(onFinished).toHaveBeenCalled());
+    expect(vi.mocked(apiFetch).mock.calls).toEqual([
+      [
+        "/api/classes/class-1/reference-time/confirm",
+        { method: "POST", body: JSON.stringify({ referenceTime: 35.5 }) },
+      ],
+      ["/api/classes/class-1/finish", { method: "POST" }],
+    ]);
+  });
+
+  it("does not finish the class when the reference time was changed elsewhere", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(409, "Conflict"));
+    const user = userEvent.setup();
+    const { onConflict, onFinished } = renderButton({ referenceTimeToConfirm: 35.5 });
+
+    await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+    await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+    await waitFor(() => expect(onConflict).toHaveBeenCalled());
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(onFinished).not.toHaveBeenCalled();
   });
 
   it("warns about entries without a result", async () => {
