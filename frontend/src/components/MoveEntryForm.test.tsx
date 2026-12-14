@@ -122,9 +122,10 @@ describe("MoveEntryForm", () => {
     expect(apiFetch).toHaveBeenCalledTimes(calls);
   });
 
-  it("only lets an entry in a finished class be duplicated", async () => {
+  it("only lets an entry in a finished class be duplicated, also into another size", async () => {
     const { user } = renderForm({ ...entry, classStatus: 3 });
 
+    expect(optionsOf(/ny klass/i)).toEqual(["Blåbär A M", "Hoppklass A S"]);
     await user.selectOptions(screen.getByLabelText(/ny klass/i), "hopp-s");
 
     expect(screen.getByRole("button", { name: "Kopiera" })).toBeEnabled();
@@ -132,6 +133,48 @@ describe("MoveEntryForm", () => {
     expect(screen.getByLabelText(/ny storlek/i)).toBeDisabled();
     expect(screen.getByRole("button", { name: "Byt storlek" })).toBeDisabled();
     expect(screen.getByText(/kan bara kopieras/i)).toBeInTheDocument();
+  });
+
+  it("only lets an entry in a started class be duplicated, also into another size", async () => {
+    const { user } = renderForm({ ...entry, classStatus: 2 });
+
+    expect(optionsOf(/ny klass/i)).toEqual(["Blåbär A M", "Hoppklass A S"]);
+    await user.selectOptions(screen.getByLabelText(/ny klass/i), "blabar-m");
+
+    expect(screen.getByRole("button", { name: "Kopiera" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Byt klass" })).toBeDisabled();
+    expect(screen.getByLabelText(/ny storlek/i)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Byt storlek" })).toBeDisabled();
+    expect(screen.getByText(/markera den här anmälan som ej ankommen/i)).toBeInTheDocument();
+  });
+
+  it("asks before moving into a started class", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<MoveEntryForm entry={entry} dogEntries={[entry]} classes={classes} onDone={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.selectOptions(screen.getByLabelText(/ny klass/i), "hallon-s");
+    await user.click(screen.getByRole("button", { name: "Byt klass" }));
+
+    expect(confirmSpy).toHaveBeenCalledWith(
+      "Flytta Rex till Hallon A S? Klassen har startat, så anmälan kan inte flyttas eller tas bort efteråt.",
+    );
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("warns when a size change moves into a started class", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const withStartedM = [...classes, moveClass("blabar-m-started", 0, 3, 2)];
+    render(<MoveEntryForm entry={entry} dogEntries={[entry]} classes={withStartedM} onDone={vi.fn()} />);
+    const user = userEvent.setup();
+
+    await user.selectOptions(screen.getByLabelText(/ny storlek/i), "3");
+    await user.click(screen.getByRole("button", { name: "Byt storlek" }));
+
+    expect(confirmSpy).toHaveBeenCalledWith(
+      "Byta storlek på Rex? Dessa anmälningar flyttas:\nBlåbär A S → Blåbär A L\n" +
+        "Anmälningar i klasser som har startat kan inte flyttas tillbaka.",
+    );
   });
 
   it("lists every entry that moves before changing the size", async () => {
@@ -180,7 +223,7 @@ describe("moveErrorMessage", () => {
   const blocked = (reason: string, classId = "hopp-s") => new ApiError(409, JSON.stringify({ reason, classId }));
 
   it.each([
-    ["HasResult", "Inget flyttades. Loppet i Hoppklass A S har redan ett resultat."],
+    ["ClassStarted", "Inget flyttades. Hoppklass A S har startat."],
     ["AlreadyEntered", "Inget flyttades. Hunden är redan anmäld i Hoppklass A S."],
     ["NoMatchingClass", "Inget flyttades. Hoppklass A S har ingen motsvarande klass i den nya storleken."],
   ])("translates %s", (reason, expected) => {

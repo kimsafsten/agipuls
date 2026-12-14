@@ -8,9 +8,9 @@ namespace AgiPuls.Api.Controllers
 {
     // Moving entries between classes. A move removes the entry and creates a new one in the target
     // class, the same way a late entry is added: new start number, last in the running order, and a
-    // Result if the class is started. Because the id changes, a screen that still shows the old entry
-    // gets 404 instead of writing to the new class, and a result saved while the move is under way
-    // makes the move fail (the old Result's RowVersion is checked when it is deleted).
+    // Result if the class is started. Nothing is moved out of a started or finished class, so an
+    // entry that is moved never has a Result. If its class starts while the move is under way, the
+    // save fails (Status is a concurrency token).
     public partial class EntriesController
     {
         private const string ClassChangedWhileMovingMessage = "A class changed while the entry was being moved. Try again.";
@@ -20,7 +20,7 @@ namespace AgiPuls.Api.Controllers
         public record ChangeSizeRequest([property: JsonRequired] SizeCategory SizeCategory);
 
         [JsonConverter(typeof(JsonStringEnumConverter<MoveBlockReason>))]
-        public enum MoveBlockReason { ClassFinished, HasResult, AlreadyEntered, NoMatchingClass }
+        public enum MoveBlockReason { ClassFinished, ClassStarted, AlreadyEntered, NoMatchingClass }
 
         // ClassId is the class that stopped the move, so that the client can name it.
         public record MoveBlockedDto(MoveBlockReason Reason, Guid ClassId);
@@ -72,7 +72,7 @@ namespace AgiPuls.Api.Controllers
             }
 
             var classIds = classes.Keys.ToList();
-            var dogEntries = await EntriesWithDogAndResult()
+            var dogEntries = await EntriesWithDog()
                 .Where(e => e.DogId == entry.DogId && classIds.Contains(e.ClassId))
                 .ToListAsync();
 
@@ -102,8 +102,9 @@ namespace AgiPuls.Api.Controllers
             return await MoveAllAsync(moves);
         }
 
-        // Enters the same dog in one more class of the same size. The entry it is copied from stays
-        // as it is, so unlike a move this is allowed once that run has a result or is finished.
+        // Enters the same dog in one more class. The entry it is copied from stays as it is, so unlike
+        // a move this is allowed once that class has started or finished. The size has to be the same,
+        // except from such a class: a dog entered in the wrong size can't be moved from there.
         [HttpPost("entries/{id}/duplicate")]
         public async Task<ActionResult<IEnumerable<EntryDto>>> Duplicate(Guid id, MoveToClassRequest request)
         {
@@ -117,7 +118,9 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("Unknown TargetClassId for this competition.");
             }
 
-            if (target.SizeCategory != classes[entry.ClassId].SizeCategory)
+            var source = classes[entry.ClassId];
+            if (target.SizeCategory != source.SizeCategory
+                && source.Status is not (ClassStatus.Started or ClassStatus.Finished))
             {
                 return BadRequest("The target class is for another size.");
             }
@@ -193,27 +196,20 @@ namespace AgiPuls.Api.Controllers
                 return new MoveBlockedDto(MoveBlockReason.ClassFinished, source.Id);
             }
 
+            if (source.Status == ClassStatus.Started)
+            {
+                return new MoveBlockedDto(MoveBlockReason.ClassStarted, source.Id);
+            }
+
             if (target.Status == ClassStatus.Finished)
             {
                 return new MoveBlockedDto(MoveBlockReason.ClassFinished, target.Id);
-            }
-
-            if (HasBeenRun(entry.Result))
-            {
-                return new MoveBlockedDto(MoveBlockReason.HasResult, source.Id);
             }
 
             return entered.Add((target.Id, IdentityOf(entry.Dog!)))
                 ? null
                 : new MoveBlockedDto(MoveBlockReason.AlreadyEntered, target.Id);
         }
-
-        // Anything the secretary has recorded about the run. Attendance is not part of it, so a dog
-        // marked as not arrived can be moved, and is present again in the new class.
-        private static bool HasBeenRun(Result? result) =>
-            result is not null
-            && (result.TimeSeconds is not null || result.CourseFaults != 0 || result.Refusals != 0
-                || result.IsCompleted || result.IsDisqualified);
 
         private static Class? FindSameClassInSize(IEnumerable<Class> classes, Class source, SizeCategory size) =>
             classes.FirstOrDefault(c =>
@@ -226,7 +222,7 @@ namespace AgiPuls.Api.Controllers
         // organizer's.
         private async Task<(Entry Entry, Dictionary<Guid, Class> Classes)?> LoadOwnedEntryAsync(Guid entryId)
         {
-            var entry = await EntriesWithDogAndResult().SingleOrDefaultAsync(e => e.Id == entryId);
+            var entry = await EntriesWithDog().SingleOrDefaultAsync(e => e.Id == entryId);
             if (entry is null)
             {
                 return null;
@@ -245,11 +241,7 @@ namespace AgiPuls.Api.Controllers
             return (entry, classes);
         }
 
-        // The Result has to be loaded: removing the entry then deletes it with its RowVersion
-        // checked, instead of the database silently cascading.
-        private IQueryable<Entry> EntriesWithDogAndResult() =>
-            Db.Entries
-                .Include(e => e.Dog).ThenInclude(d => d!.Handler)
-                .Include(e => e.Result);
+        private IQueryable<Entry> EntriesWithDog() =>
+            Db.Entries.Include(e => e.Dog).ThenInclude(d => d!.Handler);
     }
 }

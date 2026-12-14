@@ -15,7 +15,7 @@ type MoveBlocked = { reason: string; classId: string };
 
 const BLOCKED_MESSAGES: Record<string, (className: string) => string> = {
   ClassFinished: (className) => `${className} är avslutad.`,
-  HasResult: (className) => `Loppet i ${className} har redan ett resultat.`,
+  ClassStarted: (className) => `${className} har startat.`,
   AlreadyEntered: (className) => `Hunden är redan anmäld i ${className}.`,
   NoMatchingClass: (className) => `${className} har ingen motsvarande klass i den nya storleken.`,
 };
@@ -45,6 +45,24 @@ export function moveErrorMessage(error: unknown, classes: MoveClassDto[], action
   return `${outcome} ${message(stopping ? classLabel(stopping) : "En klass")}`;
 }
 
+function helpText(classStatus: number): string {
+  if (classStatus === CLASS_STATUS.Finished) return "Klassen är avslutad, så anmälan kan bara kopieras.";
+  if (classStatus === CLASS_STATUS.Started) {
+    return "Klassen har startat, så anmälan kan bara kopieras. Ska hunden byta klass får sekreteraren markera den här anmälan som ej ankommen.";
+  }
+  return "Storleken byts i alla hundens klasser.";
+}
+
+// The class the server picks for this entry when the dog's size is changed.
+function isSameClassInSize(c: MoveClassDto, entry: EntryDto, size: number): boolean {
+  return (
+    c.type === entry.classType &&
+    c.level === entry.classLevel &&
+    c.sizeCategory === size &&
+    c.customLevelName.toLowerCase() === entry.classCustomLevelName.toLowerCase()
+  );
+}
+
 export default function MoveEntryForm({
   entry,
   dogEntries,
@@ -63,11 +81,17 @@ export default function MoveEntryForm({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // An entry in a finished class stays there, but the dog can still be entered in another one.
+  // An entry in a started or finished class stays there, but the dog can still be entered in
+  // another one, which may then be of another size, for a dog entered in the wrong one.
   const finished = entry.classStatus === CLASS_STATUS.Finished;
+  const started = entry.classStatus === CLASS_STATUS.Started;
+  const locked = finished || started;
   const dogClassIds = new Set(dogEntries.map((e) => e.classId));
   const targets = classes.filter(
-    (c) => !dogClassIds.has(c.id) && c.sizeCategory === entry.classSizeCategory && c.status !== CLASS_STATUS.Finished,
+    (c) =>
+      !dogClassIds.has(c.id) &&
+      (locked || c.sizeCategory === entry.classSizeCategory) &&
+      c.status !== CLASS_STATUS.Finished,
   );
 
   async function send(action: EntryAction, body: object) {
@@ -86,11 +110,24 @@ export default function MoveEntryForm({
     }
   }
 
+  // Nothing is moved out of a started class, so a move into one can't be moved back.
+  function handleMove() {
+    const target = targets.find((c) => c.id === classId);
+    if (!target) return;
+
+    const question = `Flytta ${entry.dogName} till ${classLabel(target)}? Klassen har startat, så anmälan kan inte flyttas eller tas bort efteråt.`;
+    if (target.status === CLASS_STATUS.Started && !confirm(question)) {
+      return;
+    }
+
+    return send("move", { targetClassId: classId });
+  }
+
   function handleDuplicate() {
     const target = targets.find((c) => c.id === classId);
     if (!target) return;
 
-    // Unlike a move, which can be moved back, this can't be undone once the class is started.
+    // Once the class is started the new entry can't be removed.
     const question = `Lägga till ${entry.dogName} i ${classLabel(target)}? Klassen har startat, så anmälan kan inte tas bort efteråt.`;
     if (target.status === CLASS_STATUS.Started && !confirm(question)) {
       return;
@@ -102,10 +139,15 @@ export default function MoveEntryForm({
   function handleChangeSize() {
     if (size === "") return;
 
-    const moves = dogEntries
-      .filter((e) => e.classSizeCategory !== size)
-      .map((e) => `${classLabel(entryClass(e))} → ${classLabel({ ...entryClass(e), sizeCategory: size })}`);
-    if (!confirm(`Byta storlek på ${entry.dogName}? Dessa anmälningar flyttas:\n${moves.join("\n")}`)) {
+    const moving = dogEntries.filter((e) => e.classSizeCategory !== size);
+    const moves = moving.map(
+      (e) => `${classLabel(entryClass(e))} → ${classLabel({ ...entryClass(e), sizeCategory: size })}`,
+    );
+    const intoStarted = moving.some((e) =>
+      classes.some((c) => c.status === CLASS_STATUS.Started && isSameClassInSize(c, e, size)),
+    );
+    const warning = intoStarted ? "\nAnmälningar i klasser som har startat kan inte flyttas tillbaka." : "";
+    if (!confirm(`Byta storlek på ${entry.dogName}? Dessa anmälningar flyttas:\n${moves.join("\n")}${warning}`)) {
       return;
     }
 
@@ -134,8 +176,8 @@ export default function MoveEntryForm({
         </label>
         <button
           type="button"
-          onClick={() => send("move", { targetClassId: classId })}
-          disabled={finished || submitting || classId === ""}
+          onClick={handleMove}
+          disabled={locked || submitting || classId === ""}
           className="rounded bg-purple px-4 py-2 font-medium text-white disabled:opacity-50"
         >
           Byt klass
@@ -156,7 +198,7 @@ export default function MoveEntryForm({
           <select
             className="mt-1 rounded border px-3 py-2"
             value={size}
-            disabled={finished}
+            disabled={locked}
             onChange={(e) => setSize(Number(e.target.value))}
           >
             <option value="" disabled>
@@ -172,17 +214,13 @@ export default function MoveEntryForm({
         <button
           type="button"
           onClick={handleChangeSize}
-          disabled={finished || submitting || size === ""}
+          disabled={locked || submitting || size === ""}
           className="rounded bg-purple px-4 py-2 font-medium text-white disabled:opacity-50"
         >
           Byt storlek
         </button>
       </div>
-      <p className="text-gray-600">
-        {finished
-          ? "Klassen är avslutad, så anmälan kan bara kopieras."
-          : "Storleken byts i alla hundens klasser."}
-      </p>
+      <p className="text-gray-600">{helpText(entry.classStatus)}</p>
 
       {error && <p className="text-red-600">{error}</p>}
     </div>

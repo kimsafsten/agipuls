@@ -82,64 +82,17 @@ public partial class EntriesControllerTests
     }
 
     [Fact]
-    public async Task Move_FromAStartedClassToAnUnstartedOne_LeavesOneResultPerEntryWhenThatClassStarts()
-    {
-        using var setup = await SeedMoveAsync();
-        var sourceId = await setup.ClassAsync(ClassLevel.Blabar, status: ClassStatus.Started);
-        var targetId = await setup.ClassAsync(ClassLevel.Hallon, status: ClassStatus.StartListPublished);
-        var (entryId, _) = await SeedEntryAsync(setup.Db, sourceId, "Rex", startNumber: 1);
-        await SeedResultAsync(setup.Db, entryId);
-
-        await setup.Controller.Move(entryId, To(targetId));
-
-        Assert.Empty(setup.Db.Results);
-
-        var lifecycle = new ClassLifecycleController(setup.Db) { ControllerContext = setup.Controller.ControllerContext };
-        await lifecycle.Start(targetId, new ClassLifecycleController.StartClassRequest(120, 35.5m));
-
-        Assert.Equal(Assert.Single(setup.Db.Entries).Id, Assert.Single(setup.Db.Results).EntryId);
-    }
-
-    [Fact]
-    public async Task Move_OfADogMarkedAsNotArrived_MakesItPresent()
-    {
-        using var setup = await SeedMoveAsync();
-        var sourceId = await setup.ClassAsync(ClassLevel.Blabar, status: ClassStatus.Started);
-        var targetId = await setup.ClassAsync(ClassLevel.Hallon, status: ClassStatus.Started);
-        var (entryId, _) = await SeedEntryAsync(setup.Db, sourceId, "Rex", startNumber: 1);
-        await SeedResultAsync(setup.Db, entryId, r => r.AttendanceStatus = AttendanceStatus.NotArrived);
-
-        await setup.Controller.Move(entryId, To(targetId));
-
-        var result = Assert.Single(setup.Db.Results);
-        Assert.Equal(Assert.Single(setup.Db.Entries).Id, result.EntryId);
-        Assert.Equal(AttendanceStatus.Present, result.AttendanceStatus);
-    }
-
-    [Theory]
-    [InlineData("time")]
-    [InlineData("courseFaults")]
-    [InlineData("refusals")]
-    [InlineData("completed")]
-    [InlineData("disqualified")]
-    public async Task Move_WhenTheRunHasBeenScored_IsRejected(string recorded)
+    public async Task Move_FromAStartedClass_IsRejectedEvenBeforeTheRun()
     {
         using var setup = await SeedMoveAsync();
         var sourceId = await setup.ClassAsync(ClassLevel.Blabar, status: ClassStatus.Started);
         var targetId = await setup.ClassAsync(ClassLevel.Hallon);
         var (entryId, _) = await SeedEntryAsync(setup.Db, sourceId, "Rex", startNumber: 1);
-        await SeedResultAsync(setup.Db, entryId, r =>
-        {
-            r.TimeSeconds = recorded == "time" ? 31.2m : null;
-            r.CourseFaults = recorded == "courseFaults" ? 1 : 0;
-            r.Refusals = recorded == "refusals" ? 1 : 0;
-            r.IsCompleted = recorded == "completed";
-            r.IsDisqualified = recorded == "disqualified";
-        });
+        await SeedResultAsync(setup.Db, entryId);
 
         var response = await setup.Controller.Move(entryId, To(targetId));
 
-        Assert.Equal(new(EntriesController.MoveBlockReason.HasResult, sourceId), Blocked(response));
+        Assert.Equal(new(EntriesController.MoveBlockReason.ClassStarted, sourceId), Blocked(response));
         Assert.Equal(sourceId, Assert.Single(setup.Db.Entries).ClassId);
         Assert.Single(setup.Db.Results);
     }
@@ -217,12 +170,11 @@ public partial class EntriesControllerTests
     public async Task ChangeSize_MovesEveryClassOfTheDog()
     {
         using var setup = await SeedMoveAsync();
-        var blabarS = await setup.ClassAsync(ClassLevel.Blabar, status: ClassStatus.Started);
+        var blabarS = await setup.ClassAsync(ClassLevel.Blabar, status: ClassStatus.StartListPublished);
         var hallonS = await setup.ClassAsync(ClassLevel.Hallon);
         var blabarM = await setup.ClassAsync(ClassLevel.Blabar, SizeCategory.M, ClassStatus.Started);
         var hallonM = await setup.ClassAsync(ClassLevel.Hallon, SizeCategory.M);
         var (entryId, dogId) = await SeedEntryAsync(setup.Db, blabarS, "Rex", startNumber: 1);
-        await SeedResultAsync(setup.Db, entryId);
         setup.Db.Entries.Add(new Entry { DogId = dogId, ClassId = hallonS });
         var (otherEntryId, _) = await SeedEntryAsync(setup.Db, hallonS, "Fido");
 
@@ -254,12 +206,15 @@ public partial class EntriesControllerTests
         Assert.Equal(hallonM, (await setup.Db.Entries.SingleAsync(e => e.Id == alreadyRight.Id)).ClassId);
     }
 
-    [Fact]
-    public async Task ChangeSize_WhenOneClassStopsIt_ChangesNothing()
+    [Theory]
+    [InlineData(ClassStatus.Started, EntriesController.MoveBlockReason.ClassStarted)]
+    [InlineData(ClassStatus.Finished, EntriesController.MoveBlockReason.ClassFinished)]
+    public async Task ChangeSize_WhenOneClassStopsIt_ChangesNothing(
+        ClassStatus status, EntriesController.MoveBlockReason reason)
     {
         using var setup = await SeedMoveAsync();
         var blabarS = await setup.ClassAsync(ClassLevel.Blabar);
-        var hallonS = await setup.ClassAsync(ClassLevel.Hallon, status: ClassStatus.Finished);
+        var hallonS = await setup.ClassAsync(ClassLevel.Hallon, status: status);
         await setup.ClassAsync(ClassLevel.Blabar, SizeCategory.M);
         await setup.ClassAsync(ClassLevel.Hallon, SizeCategory.M);
         var (entryId, dogId) = await SeedEntryAsync(setup.Db, blabarS, "Rex");
@@ -268,7 +223,7 @@ public partial class EntriesControllerTests
 
         var response = await setup.Controller.ChangeSize(entryId, ToSize(SizeCategory.M));
 
-        Assert.Equal(new(EntriesController.MoveBlockReason.ClassFinished, hallonS), Blocked(response));
+        Assert.Equal(new(reason, hallonS), Blocked(response));
         var classIds = setup.Db.Entries.Select(e => e.ClassId).ToList();
         Assert.Equivalent(new[] { blabarS, hallonS }, classIds, strict: true);
     }
@@ -337,20 +292,22 @@ public partial class EntriesControllerTests
     }
 
     [Fact]
-    public async Task Move_WhenAResultIsSavedWhileMoving_ReturnsConflict()
+    public async Task Move_WhenTheSourceClassStartsWhileMoving_ReturnsConflict()
     {
         var name = Guid.NewGuid().ToString();
         using var setup = await SeedMoveAsync(name);
-        var sourceId = await setup.ClassAsync(ClassLevel.Blabar, status: ClassStatus.Started);
+        var sourceId = await setup.ClassAsync(ClassLevel.Blabar, status: ClassStatus.StartListPublished);
         var targetId = await setup.ClassAsync(ClassLevel.Hallon);
         var (entryId, _) = await SeedEntryAsync(setup.Db, sourceId, "Rex", startNumber: 1);
-        await SeedResultAsync(setup.Db, entryId);
 
         using var db = CreateDb(name, new BeforeFirstSaveInterceptor(async () =>
         {
-            using var secretary = CreateDb(name);
-            (await secretary.Results.SingleAsync()).Refusals = 1;
-            await secretary.SaveChangesAsync();
+            using var otherDevice = CreateDb(name);
+            var lifecycle = new ClassLifecycleController(otherDevice)
+            {
+                ControllerContext = setup.Controller.ControllerContext,
+            };
+            await lifecycle.Start(sourceId, new ClassLifecycleController.StartClassRequest(120, 35.5m));
         }));
         var response = await CreateController(db, setup.OrganizerId).Move(entryId, To(targetId));
 
@@ -399,6 +356,39 @@ public partial class EntriesControllerTests
         Assert.Equal(startNumber, copy.RunningOrder);
         Assert.Equal(newResults, setup.Db.Results.Count(r => r.EntryId == copy.Id));
         Assert.Equal(sourceId, (await setup.Db.Entries.SingleAsync(e => e.Id == entryId)).ClassId);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Started)]
+    [InlineData(ClassStatus.Finished)]
+    public async Task Duplicate_FromAStartedOrFinishedClass_MayBeToAnotherSize(ClassStatus status)
+    {
+        using var setup = await SeedMoveAsync();
+        var sourceId = await setup.ClassAsync(ClassLevel.Blabar, status: status);
+        var targetId = await setup.ClassAsync(ClassLevel.Blabar, SizeCategory.M);
+        var (entryId, dogId) = await SeedEntryAsync(setup.Db, sourceId, "Rex", startNumber: 1);
+
+        var response = await setup.Controller.Duplicate(entryId, To(targetId));
+
+        var dto = Assert.Single(response.Value!);
+        Assert.Equal((targetId, dogId, SizeCategory.M), (dto.ClassId, dto.DogId, dto.ClassSizeCategory));
+        Assert.Equal(2, setup.Db.Entries.Count());
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Draft)]
+    [InlineData(ClassStatus.StartListPublished)]
+    public async Task Duplicate_ToAnotherSizeFromAClassThatIsNotStarted_ReturnsBadRequest(ClassStatus status)
+    {
+        using var setup = await SeedMoveAsync();
+        var sourceId = await setup.ClassAsync(ClassLevel.Blabar, status: status);
+        var targetId = await setup.ClassAsync(ClassLevel.Blabar, SizeCategory.M);
+        var (entryId, _) = await SeedEntryAsync(setup.Db, sourceId, "Rex");
+
+        var response = await setup.Controller.Duplicate(entryId, To(targetId));
+
+        Assert.IsType<BadRequestObjectResult>(response.Result);
+        Assert.Single(setup.Db.Entries);
     }
 
     [Fact]
@@ -452,19 +442,15 @@ public partial class EntriesControllerTests
     }
 
     [Fact]
-    public async Task Duplicate_ToAnotherSizeOrAnUnknownClass_ReturnsBadRequest()
+    public async Task Duplicate_ToAnUnknownClass_ReturnsBadRequest()
     {
         using var setup = await SeedMoveAsync();
         var sourceId = await setup.ClassAsync(ClassLevel.Blabar);
-        var otherSizeId = await setup.ClassAsync(ClassLevel.Hallon, SizeCategory.M);
         var (entryId, _) = await SeedEntryAsync(setup.Db, sourceId, "Rex");
 
-        foreach (var targetId in new[] { otherSizeId, Guid.NewGuid() })
-        {
-            var response = await setup.Controller.Duplicate(entryId, To(targetId));
-            Assert.IsType<BadRequestObjectResult>(response.Result);
-        }
+        var response = await setup.Controller.Duplicate(entryId, To(Guid.NewGuid()));
 
+        Assert.IsType<BadRequestObjectResult>(response.Result);
         Assert.Single(setup.Db.Entries);
     }
 
@@ -509,9 +495,9 @@ public partial class EntriesControllerTests
         var classId = Guid.NewGuid();
 
         var json = JsonSerializer.Serialize(
-            new EntriesController.MoveBlockedDto(EntriesController.MoveBlockReason.HasResult, classId),
+            new EntriesController.MoveBlockedDto(EntriesController.MoveBlockReason.ClassStarted, classId),
             JsonSerializerOptions.Web);
 
-        Assert.Equal($$"""{"reason":"HasResult","classId":"{{classId}}"}""", json);
+        Assert.Equal($$"""{"reason":"ClassStarted","classId":"{{classId}}"}""", json);
     }
 }
