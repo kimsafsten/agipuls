@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import FinishClassButton from "@/components/FinishClassButton";
+import ReferenceTime from "@/components/ReferenceTime";
 import ResultControls,{ type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -217,6 +218,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
     </p>
   );
 
+  const referenceTime = <ReferenceTime classId={classId} classInfo={classInfo} onChanged={() => mutate()} />;
+
   // Built before the empty-class return below: a started class without entries must still be
   // possible to finish.
   const finishButton = classInfo.status === CLASS_STATUS.Started && (
@@ -225,6 +228,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
       unscoredCount={entries.filter(isUnscored).length}
       notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
       hasUnsavedTime={anyUnsavedTime}
+      referenceTimeMissing={classInfo.usesReferenceTime && !classInfo.referenceTimeConfirmed}
       disabled={busy}
       // Refetching returns the class as Finished (so the screen locks) and without the entries
       // that didn't show up.
@@ -247,6 +251,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
         <p className="text-gray-600">
           {locked ? "Inga ankomna anmälningar i den här klassen." : "Inga anmälningar i den här klassen."}
         </p>
+        {referenceTime}
         {finishButton}
       </div>
     );
@@ -335,6 +340,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
               onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
               onAction={(action) => perform(selected, action)}
             />
+            {referenceTime}
           </div>
         )}
       </div>

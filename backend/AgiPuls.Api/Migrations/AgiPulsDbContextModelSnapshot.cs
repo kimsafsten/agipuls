@@ -16,7 +16,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211192941_AddEntryRunningOrder";
+    public override string LastMigrationId => "20261214102309_AddClassReferenceTimeConfirmed";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -55,8 +55,13 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 b.Property<decimal?>("ReferenceTime")
+                    .IsConcurrencyToken()
                     .HasPrecision(6, 2)
                     .HasColumnType("numeric(6,2)");
+
+                b.Property<bool>("ReferenceTimeConfirmed")
+                    .IsConcurrencyToken()
+                    .HasColumnType("boolean");
 
                 b.Property<Guid>("RuleSetId")
                     .HasColumnType("uuid");

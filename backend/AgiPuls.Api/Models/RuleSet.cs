@@ -11,4 +11,7 @@ public class RuleSet
     public int? MaxRefusalsBeforeDQ { get; set; }
     public int RefusalPenaltyValue { get; set; }
     public int CourseFaultPenaltyValue { get; set; }
+
+    // False for e.g. Clear round, where the reference time doesn't affect any result.
+    public bool UsesReferenceTime => TimeFaultsEnabled && !AllowNoTimeResults;
 }

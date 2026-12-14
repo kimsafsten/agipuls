@@ -46,12 +46,7 @@ export default function SecretaryClassPage() {
         )}
 
         {(classInfo.status === CLASS_STATUS.Started || classInfo.status === CLASS_STATUS.Finished) && (
-          <>
-            <p className="mb-4 text-gray-700">
-              Bana {classInfo.courseLength} m · Referenstid {classInfo.referenceTime} s
-            </p>
-            <ResultEntry classId={classId} />
-          </>
+          <ResultEntry classId={classId} />
         )}
       </div>
     </div>

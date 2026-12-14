@@ -73,13 +73,16 @@ public class ClassLifecycleControllerTests
     private static async Task<Guid> SeedClassAsync(
         AgiPulsDbContext db, Guid competitionId, ClassStatus status = ClassStatus.StartListPublished)
     {
+        var ruleSet = new RuleSet { Name = "Clear round", AllowNoTimeResults = true };
+        db.RuleSets.Add(ruleSet);
+
         var classEntity = new Class
         {
             CompetitionId = competitionId,
             Type = ClassType.A,
             Level = ClassLevel.Blabar,
             SizeCategory = SizeCategory.M,
-            RuleSetId = Guid.NewGuid(),
+            RuleSetId = ruleSet.Id,
             Status = status,
         };
 
@@ -216,7 +219,9 @@ public class ClassLifecycleControllerTests
     [InlineData(-10, 35.5)]
     [InlineData(120, 0)]
     [InlineData(120, -1)]
-    public async Task Start_WithNonPositiveCourseLengthOrReferenceTime_ReturnsBadRequest(int courseLength, decimal referenceTime)
+    [InlineData(120, 10000)]
+    [InlineData(120, 35.555)]
+    public async Task Start_WithInvalidCourseLengthOrReferenceTime_ReturnsBadRequest(int courseLength, decimal referenceTime)
     {
         using var db = CreateDb();
         var organizerId = Guid.NewGuid();
@@ -373,5 +378,165 @@ public class ClassLifecycleControllerTests
         var result = await controller.Finish(Guid.NewGuid());
 
         Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    // --- Reference time ---
+
+    private static async Task<Guid> SeedTimedClassAsync(
+        AgiPulsDbContext db, Guid organizerId, ClassStatus status = ClassStatus.Started, bool confirmed = false)
+    {
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, status);
+        var classEntity = await db.Classes.SingleAsync(c => c.Id == classId);
+        var ruleSet = await db.RuleSets.SingleAsync(r => r.Id == classEntity.RuleSetId);
+        ruleSet.AllowNoTimeResults = false;
+        ruleSet.TimeFaultsEnabled = true;
+        classEntity.ReferenceTime = 35.5m;
+        classEntity.ReferenceTimeConfirmed = confirmed;
+        await db.SaveChangesAsync();
+        return classId;
+    }
+
+    [Fact]
+    public async Task SetReferenceTime_OnStartedClass_ChangesItWithoutConfirming()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId);
+
+        var result = await CreateController(db, organizerId).SetReferenceTime(classId, new(40.25m));
+
+        Assert.Equal(40.25m, result.Value!.ReferenceTime);
+        var saved = await db.Classes.SingleAsync(c => c.Id == classId);
+        Assert.Equal(40.25m, saved.ReferenceTime);
+        Assert.False(saved.ReferenceTimeConfirmed);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(10000)]
+    [InlineData(35.555)]
+    public async Task SetReferenceTime_WithInvalidValue_ReturnsBadRequest(decimal referenceTime)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId);
+
+        var result = await CreateController(db, organizerId).SetReferenceTime(classId, new(referenceTime));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Draft)]
+    [InlineData(ClassStatus.StartListPublished)]
+    [InlineData(ClassStatus.Finished)]
+    public async Task ReferenceTime_WhenClassIsNotStarted_ReturnsConflict(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId, status);
+        var controller = CreateController(db, organizerId);
+
+        Assert.IsType<ConflictObjectResult>((await controller.SetReferenceTime(classId, new(40m))).Result);
+        Assert.IsType<ConflictObjectResult>((await controller.ConfirmReferenceTime(classId, new(35.5m))).Result);
+    }
+
+    [Fact]
+    public async Task SetReferenceTime_WhenConfirmed_ReturnsConflict()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId, confirmed: true);
+
+        var result = await CreateController(db, organizerId).SetReferenceTime(classId, new(40m));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(35.5m, (await db.Classes.SingleAsync(c => c.Id == classId)).ReferenceTime);
+    }
+
+    [Theory]
+    [InlineData(35.5, true)]
+    [InlineData(36, false)]
+    public async Task ConfirmReferenceTime_ConfirmsOnlyTheSavedValue(decimal seen, bool confirmed)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId);
+
+        await CreateController(db, organizerId).ConfirmReferenceTime(classId, new(seen));
+
+        Assert.Equal(confirmed, (await db.Classes.SingleAsync(c => c.Id == classId)).ReferenceTimeConfirmed);
+    }
+
+    [Fact]
+    public async Task ReferenceTime_ForAnotherOrganizersClass_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var classId = await SeedTimedClassAsync(db, Guid.NewGuid());
+        var controller = CreateController(db, Guid.NewGuid());
+
+        Assert.IsType<NotFoundResult>((await controller.SetReferenceTime(classId, new(40m))).Result);
+        Assert.IsType<NotFoundResult>((await controller.ConfirmReferenceTime(classId, new(35.5m))).Result);
+    }
+
+    [Fact]
+    public async Task ConfirmReferenceTime_WhenTimeIsChangedConcurrently_ReturnsConflict()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var organizerId = Guid.NewGuid();
+        Guid classId;
+        using (var setupDb = CreateDb(dbName))
+        {
+            classId = await SeedTimedClassAsync(setupDb, organizerId);
+        }
+
+        using var db = CreateDb(dbName, new BeforeFirstSaveInterceptor(async () =>
+        {
+            using var other = CreateDb(dbName);
+            (await other.Classes.SingleAsync(c => c.Id == classId)).ReferenceTime = 36m;
+            await other.SaveChangesAsync();
+        }));
+
+        var result = await CreateController(db, organizerId).ConfirmReferenceTime(classId, new(35.5m));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        using var check = CreateDb(dbName);
+        Assert.False((await check.Classes.SingleAsync(c => c.Id == classId)).ReferenceTimeConfirmed);
+    }
+
+    [Theory]
+    [InlineData(true, ClassStatus.Finished)]
+    [InlineData(false, ClassStatus.Started)]
+    public async Task Finish_WithTimeFaults_RequiresAConfirmedReferenceTime(bool confirmed, ClassStatus expected)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId, confirmed: confirmed);
+
+        await CreateController(db, organizerId).Finish(classId);
+
+        Assert.Equal(expected, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task SetReferenceTime_RecalculatesTimeFaultsInSecretaryAndPublicResults()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId);
+        var entryId = await SeedEntryAsync(db, classId, "Rex");
+        db.Results.Add(new Result { EntryId = entryId, TimeSeconds = 39.5m, IsCompleted = true });
+        await db.SaveChangesAsync();
+        var lifecycle = CreateController(db, organizerId);
+
+        await lifecycle.SetReferenceTime(classId, new(38m));
+
+        var secretary = await new ResultsController(db) { ControllerContext = lifecycle.ControllerContext }
+            .GetClassResults(classId);
+        var visitor = await new PublicController(db).GetClassResults(classId);
+        Assert.Equal(1.5m, Assert.Single(secretary.Value!.Entries).Score!.TimeFaults);
+        Assert.Equal(1.5m, Assert.Single(visitor.Value!.Entries).TimeFaults);
     }
 }

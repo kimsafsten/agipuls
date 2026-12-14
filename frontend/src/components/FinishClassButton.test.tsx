@@ -17,6 +17,7 @@ function renderButton(props: Partial<React.ComponentProps<typeof FinishClassButt
     unscoredCount: 0,
     notArrivedCount: 0,
     hasUnsavedTime: false,
+    referenceTimeMissing: false,
     disabled: false,
     ...props,
     onFinished,
@@ -69,6 +70,13 @@ describe("FinishClassButton", () => {
 
     await waitFor(() => expect(onFinished).toHaveBeenCalled());
     expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/finish", { method: "POST" });
+  });
+
+  it("is blocked until the reference time is confirmed", () => {
+    renderButton({ referenceTimeMissing: true });
+
+    expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+    expect(screen.getByText("Fastställ referenstiden först.")).toBeInTheDocument();
   });
 
   it("warns about entries without a result", async () => {

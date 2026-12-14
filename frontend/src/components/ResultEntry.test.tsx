@@ -55,6 +55,9 @@ function makeData(
       refusalCounts: options.refusalCounts ?? true,
       maxRefusalsBeforeDQ: options.maxRefusalsBeforeDQ === undefined ? 3 : options.maxRefusalsBeforeDQ,
       allowNoTimeResults: options.allowNoTimeResults ?? false,
+      usesReferenceTime: !options.allowNoTimeResults,
+      referenceTimeConfirmed: true,
+      referenceTimeDue: false,
     },
     entries: [
       {

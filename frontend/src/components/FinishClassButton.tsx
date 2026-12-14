@@ -8,6 +8,7 @@ export default function FinishClassButton({
   unscoredCount,
   notArrivedCount,
   hasUnsavedTime,
+  referenceTimeMissing,
   disabled,
   onFinished,
   onConflict,
@@ -16,6 +17,7 @@ export default function FinishClassButton({
   unscoredCount: number;
   notArrivedCount: number;
   hasUnsavedTime: boolean;
+  referenceTimeMissing: boolean;
   disabled: boolean;
   onFinished: () => void | Promise<void>;
   onConflict: () => void | Promise<void>;
@@ -40,7 +42,7 @@ export default function FinishClassButton({
   }, [confirming]);
 
   // A typed time lives only in the page, so finishing (which locks every result) would lose it.
-  const blocked = hasUnsavedTime || disabled;
+  const blocked = hasUnsavedTime || referenceTimeMissing || disabled;
 
   async function handleConfirm() {
     setSubmitting(true);
@@ -117,6 +119,7 @@ export default function FinishClassButton({
         Avsluta klassen
       </button>
       {hasUnsavedTime && <p className="text-sm text-gray-700">Spara eller rensa den osparade tiden först.</p>}
+      {referenceTimeMissing && <p className="text-sm text-gray-700">Fastställ referenstiden först.</p>}
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}

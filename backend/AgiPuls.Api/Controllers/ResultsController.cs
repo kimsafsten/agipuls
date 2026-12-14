@@ -9,7 +9,7 @@ namespace AgiPuls.Api.Controllers
     [Route("api")]
     public class ResultsController(AgiPulsDbContext db) : SecretaryControllerBase(db)
     {
-        private const decimal MaxTimeSeconds = 9999.99m; // Result.TimeSeconds is decimal(6,2)
+        private const int RunsBeforeReferenceTimeIsDue = 5;
         private const int MaxDeltaAttempts = 5;
         private const string ChangedByOthersMessage = "The result was changed by someone else. Reload and try again.";
 
@@ -26,7 +26,10 @@ namespace AgiPuls.Api.Controllers
             string CompetitionName,
             bool RefusalCounts,
             int? MaxRefusalsBeforeDQ,
-            bool AllowNoTimeResults);
+            bool AllowNoTimeResults,
+            bool UsesReferenceTime,
+            bool ReferenceTimeConfirmed,
+            bool ReferenceTimeDue);
 
         public record ResultDto(
             int Refusals,
@@ -84,13 +87,20 @@ namespace AgiPuls.Api.Controllers
                 .Include(e => e.Result)
                 .ToListAsync();
 
+            var scores = PlacementCalculator.Calculate(entries, ruleSet, classEntity.ReferenceTime);
+
+            // Ranked means completed, not disqualified and there, which is what counts.
+            var referenceTimeDue = classEntity.Status == ClassStatus.Started
+                && ruleSet.UsesReferenceTime
+                && !classEntity.ReferenceTimeConfirmed
+                && scores.Values.Count(s => s.State == ScoreState.Ranked) >= RunsBeforeReferenceTimeIsDue;
+
             var classInfo = new ResultClassInfoDto(
                 classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
                 classEntity.JudgeName, classEntity.Status, classEntity.CourseLength, classEntity.ReferenceTime,
                 classEntity.CompetitionId, classEntity.Competition!.Name,
-                ruleSet.RefusalCounts, ruleSet.MaxRefusalsBeforeDQ, ruleSet.AllowNoTimeResults);
-
-            var scores = PlacementCalculator.Calculate(entries, ruleSet, classEntity.ReferenceTime);
+                ruleSet.RefusalCounts, ruleSet.MaxRefusalsBeforeDQ, ruleSet.AllowNoTimeResults,
+                ruleSet.UsesReferenceTime, classEntity.ReferenceTimeConfirmed, referenceTimeDue);
 
             // A finished class no longer lists the entries that didn't show up. Their rows stay in
             // the database; they are only left out of what is returned.
@@ -136,8 +146,7 @@ namespace AgiPuls.Api.Controllers
         [HttpPut("entries/{entryId}/result/time")]
         public async Task<ActionResult<ResultDto>> SetTime(Guid entryId, SetTimeRequest request)
         {
-            if (request.TimeSeconds is { } time
-                && (time <= 0 || time > MaxTimeSeconds || decimal.Round(time, 2) != time))
+            if (request.TimeSeconds is { } time && !Seconds.IsValid(time))
             {
                 return BadRequest("TimeSeconds must be positive, at most 9999.99, with at most two decimals.");
             }

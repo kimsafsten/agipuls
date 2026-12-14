@@ -43,6 +43,9 @@ function resultsWithStatus(status: number) {
       refusalCounts: true,
       maxRefusalsBeforeDQ: 3,
       allowNoTimeResults: false,
+      usesReferenceTime: true,
+      referenceTimeConfirmed: false,
+      referenceTimeDue: false,
     },
     entries: [
       { entryId: "e1", startNumber: 1, dogName: "Buster", dogBreed: "", handlerName: "Erik Eriksson", result: resultFor(status) },
@@ -127,7 +130,7 @@ describe("SecretaryClassPage", () => {
 
     renderPage();
 
-    expect(await screen.findByText(/bana 120 m · referenstid 35.5 s/i)).toBeInTheDocument();
+    expect(await screen.findByText(/bana 120 m · referenstid 35,50 s/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeEnabled();
     expect(screen.queryByLabelText(/banlängd/i)).not.toBeInTheDocument();
