@@ -1234,8 +1234,8 @@ describe("ResultEntry layout", () => {
   });
 
   it.each([
-    ["at the top on a wide screen", false],
-    ["with the selected dog on a narrow screen", true],
+    ["above the controls on a wide screen", false],
+    ["below the controls on a narrow screen", true],
   ])("shows the reference time warning %s", async (_, narrow) => {
     if (narrow) mockNarrowScreen();
     const data = makeData();
@@ -1243,11 +1243,12 @@ describe("ResultEntry layout", () => {
     renderResultEntry();
 
     const confirm = await screen.findByRole("button", { name: "Fastställ referenstid" });
-    const row = await rowOf("buster");
+    const heading = screen.getByRole("heading", { name: "1 · Buster" });
+    const position = confirm.compareDocumentPosition(heading);
 
-    expect(listItemOf(confirm)).toBe(narrow ? listItemOf(row) : null);
-    // Above the list on a wide screen.
-    if (!narrow) expect(confirm.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // In the panel: with the selected dog on a narrow screen, outside the list on a wide one.
+    expect(listItemOf(confirm)).toBe(narrow ? listItemOf(await rowOf("buster")) : null);
+    expect(position).toBe(narrow ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
 

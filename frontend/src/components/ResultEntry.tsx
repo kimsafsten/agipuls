@@ -251,15 +251,11 @@ export default function ResultEntry({ classId }: { classId: string }) {
   );
 
   const referenceTimeProps = { classId, classInfo, onChanged: () => mutate() };
-  // The warning is at the top on wide screens, where it is in view without scrolling, and in the
-  // result panel on narrow ones, which scroll past the top.
-  const referenceTimeTop = (
-    <ReferenceTime
-      variant={isWide && classInfo.referenceTimeDue ? "box" : "line"}
-      announce={isWide}
-      className="mb-4"
-      {...referenceTimeProps}
-    />
+  const referenceTimeLine = <ReferenceTime variant="line" {...referenceTimeProps} />;
+  // First in the panel on wide screens, where the panel stays in view while the list scrolls. Below
+  // the controls on narrow ones, which scroll to the top of the panel for each dog.
+  const referenceTimeBox = (
+    <ReferenceTime variant="box" announce={isWide} className={isWide ? "mb-4" : "mt-6"} {...referenceTimeProps} />
   );
 
   // Built before the empty-class return below: a started class without entries must still be
@@ -292,7 +288,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
     return (
       <div>
         {lockedNotice}
-        {referenceTimeTop}
+        {referenceTimeLine}
         <p className="text-gray-600">
           {locked ? "Inga ankomna anmälningar i den här klassen." : "Inga anmälningar i den här klassen."}
         </p>
@@ -305,6 +301,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
 
   const panel = selected && (
     <>
+      {isWide && referenceTimeBox}
       {/* On wide screens the status region is always there, so that screen readers announce what appears
           in it. Its height is fixed, so that the controls below don't move when it is filled. */}
       {showConfirmationSpace && (
@@ -342,14 +339,14 @@ export default function ResultEntry({ classId }: { classId: string }) {
         onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
         onAction={(action) => perform(selected, action)}
       />
-      {!isWide && <ReferenceTime variant="box" announce={false} className="mt-6" {...referenceTimeProps} />}
+      {!isWide && referenceTimeBox}
     </>
   );
 
   return (
     <div>
       {lockedNotice}
-      {referenceTimeTop}
+      {referenceTimeLine}
 
       {canReorder && (
         <p className="mb-2 text-sm text-gray-600">

@@ -13,8 +13,7 @@ const linkButton = "min-h-11 font-medium text-purple underline";
 export const REFERENCE_TIME_WARNING = "5 hundar har gått i mål. Fastställ referenstiden.";
 
 // "line" is always shown and lets the time be corrected early. "box" is empty until the time is due
-// to be confirmed, and then holds the warning and the ways to act on it. The two share one element
-// structure, so that switching between them keeps an open form and the status region.
+// to be confirmed, and then holds the warning and the ways to act on it.
 
 export default function ReferenceTime({
   classId,
@@ -180,13 +179,16 @@ export default function ReferenceTime({
   return (
     <div className={shown ? `flex flex-wrap items-center gap-x-4 gap-y-2 ${look} ${className}` : undefined}>
       <div className={boxed ? "mr-auto" : undefined}>
-        {/* Always there, so that screen readers announce the warning when it appears. */}
-        <p role={announce ? "status" : undefined} className="font-medium">
-          {boxed && due && REFERENCE_TIME_WARNING}
-        </p>
+        {/* Always there in the box, so that screen readers announce the warning when it appears. */}
+        {boxed && (
+          <p role={announce ? "status" : undefined} className="font-medium">
+            {due && REFERENCE_TIME_WARNING}
+          </p>
+        )}
         {shown && (
           <p className="text-gray-700">
-            Bana {classInfo.courseLength} m · {timeText}
+            {!boxed && `Bana ${classInfo.courseLength} m · `}
+            {timeText}
             {classInfo.referenceTimeConfirmed && " (fastställd)"}
           </p>
         )}
