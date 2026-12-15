@@ -89,4 +89,25 @@ describe("SizeStartLists", () => {
     expect(screen.getByText("stub-start-list c1")).toBeInTheDocument();
     expect(screen.getByText("stub-start-list c2")).toBeInTheDocument();
   });
+
+  it("puts the extra actions of each size at the end of its own row, outside the toggle button", async () => {
+    const onRemove = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <SizeStartLists
+        sizes={sizes}
+        renderActions={(size) => (
+          <button type="button" onClick={() => onRemove(size.id)}>
+            remove {size.id}
+          </button>
+        )}
+      />,
+    );
+
+    const secondRow = screen.getAllByRole("listitem")[1];
+    await user.click(within(secondRow).getByRole("button", { name: "remove c2" }));
+
+    expect(onRemove).toHaveBeenCalledWith("c2");
+    expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
+  });
 });

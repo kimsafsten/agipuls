@@ -1,7 +1,9 @@
-﻿using AgiPuls.Api.Data;
+﻿using System.Text.Json.Serialization;
+using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace AgiPuls.Api.Controllers
 {
@@ -33,6 +35,8 @@ namespace AgiPuls.Api.Controllers
         public record UpdateClassRequest(Guid RuleSetId, string? JudgeName, string? CustomLevelName);
 
         public record UpdateClassGroupRequest(IReadOnlyList<Guid> Ids, Guid RuleSetId, string? JudgeName, string? CustomLevelName);
+
+        public record AddSizeRequest([property: JsonRequired] SizeCategory SizeCategory);
 
         [HttpGet("competitions/{competitionId}/classes")]
         public async Task<ActionResult<IEnumerable<ClassDto>>> List(Guid competitionId)
@@ -197,6 +201,130 @@ namespace AgiPuls.Api.Controllers
             }
 
             return classes.Select(ClassDto.FromModel).ToList();
+        }
+
+        // Adds one size back to a class group. The new class copies type, level, rule set and judge from
+        // the class in the route; reference time and course length start empty, as for any new class.
+        [HttpPost("classes/{id}/sizes")]
+        public async Task<ActionResult<ClassDto>> AddSize(Guid id, AddSizeRequest request)
+        {
+            if (!Enum.IsDefined(request.SizeCategory))
+            {
+                return BadRequest("Unknown SizeCategory.");
+            }
+
+            var template = await GetOwnedClassAsync(id);
+            if (template is null)
+            {
+                return NotFound();
+            }
+
+            var normalizedCustomLevelName = template.CustomLevelName.ToUpper();
+
+            var alreadyExists = await Db.Classes.AnyAsync(c =>
+                c.CompetitionId == template.CompetitionId &&
+                c.Type == template.Type &&
+                c.Level == template.Level &&
+                c.SizeCategory == request.SizeCategory &&
+                c.CustomLevelName.ToUpper() == normalizedCustomLevelName);
+
+            if (alreadyExists)
+            {
+                return Conflict("This class already has that size.");
+            }
+
+            var newClass = new Class
+            {
+                CompetitionId = template.CompetitionId,
+                Type = template.Type,
+                Level = template.Level,
+                CustomLevelName = template.CustomLevelName,
+                SizeCategory = request.SizeCategory,
+                RuleSetId = template.RuleSetId,
+                JudgeName = template.JudgeName,
+            };
+
+            Db.Classes.Add(newClass);
+
+            try
+            {
+                await Db.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // Two requests adding the same size at once; the unique index lets only one through.
+                return Conflict("This class already has that size.");
+            }
+
+            return StatusCode(StatusCodes.Status201Created, ClassDto.FromModel(newClass));
+        }
+
+        // Deleting is refused as soon as a class has entries (and so, results), see DeleteClassesAsync.
+        [HttpDelete("classes/{id}")]
+        public async Task<IActionResult> Delete(Guid id)
+        {
+            var classEntity = await GetOwnedClassAsync(id);
+            if (classEntity is null)
+            {
+                return NotFound();
+            }
+
+            return await DeleteClassesAsync([classEntity]);
+        }
+
+        [HttpDelete("competitions/{competitionId}/classes/group")]
+        public async Task<IActionResult> DeleteGroup(Guid competitionId, [FromQuery] Guid[] ids)
+        {
+            if (!await OwnsCompetition(competitionId))
+            {
+                return NotFound();
+            }
+
+            var distinctIds = ids.Distinct().ToList();
+            if (distinctIds.Count == 0)
+            {
+                return BadRequest("At least one class id is required.");
+            }
+
+            var classes = await Db.Classes
+                .Where(c => distinctIds.Contains(c.Id) && c.CompetitionId == competitionId)
+                .ToListAsync();
+
+            if (classes.Count != distinctIds.Count)
+            {
+                return NotFound();
+            }
+
+            var first = classes[0];
+            var isOneGroup = classes.All(c =>
+                c.Type == first.Type &&
+                c.Level == first.Level &&
+                string.Equals(c.CustomLevelName, first.CustomLevelName, StringComparison.OrdinalIgnoreCase));
+
+            if (!isOneGroup)
+            {
+                return BadRequest("The classes must all have the same type and level.");
+            }
+
+            return await DeleteClassesAsync(classes);
+        }
+
+        private async Task<IActionResult> DeleteClassesAsync(List<Class> classes)
+        {
+            if (await AnyEntriesAsync(classes.Select(c => c.Id).ToList()))
+            {
+                return Conflict("A class with entries cannot be deleted.");
+            }
+
+            Db.Classes.RemoveRange(classes);
+
+            // EntriesVersion is a concurrency token, so an entry added after the check above fails the save.
+            if (!await TrySaveClassesAsync())
+            {
+                return Conflict(ClassChangedMessage);
+            }
+
+            return NoContent();
         }
 
         private async Task<bool> TrySaveClassesAsync()

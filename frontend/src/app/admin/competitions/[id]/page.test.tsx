@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import EditCompetitionPage from "./page";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 
 // Each test gets its own SWR cache so a never-resolving fetch from one test
 // can't be deduped into (and hang) a later test that reuses the same key.
@@ -15,8 +15,10 @@ function renderPage() {
   );
 }
 
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "comp-1" }),
+  useRouter: () => ({ push }),
 }));
 
 vi.mock("@/lib/api", async () => {
@@ -74,21 +76,37 @@ const classes = [
 
 const ruleSets = [{ id: "rs-1", name: "Standard 2024" }];
 
-function mockApi() {
+const allSizes = [0, 1, 2, 3, 4].map((sizeCategory) => ({ ...classes[0], id: `size-${sizeCategory}`, sizeCategory }));
+
+function mockApi(classList: typeof classes = classes) {
   vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
     const method = options.method ?? "GET";
     if (path === "/api/competitions/comp-1" && method === "GET") return competition;
-    if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
+    if (path === "/api/competitions/comp-1/classes" && method === "GET") return classList;
     if (path === "/api/rulesets" && method === "GET") return ruleSets;
     if (path === "/api/competitions/comp-1" && method === "PUT") return undefined;
+    if (path === "/api/competitions/comp-1" && method === "DELETE") return undefined;
     if (path === "/api/competitions/comp-1/classes" && method === "POST") return undefined;
     if (path === "/api/competitions/comp-1/classes/group" && method === "PUT") return undefined;
+    if (path.startsWith("/api/competitions/comp-1/classes/group?") && method === "DELETE") return undefined;
+    if (/^\/api\/classes\/[^/]+$/.test(path) && method === "DELETE") return undefined;
+    if (/^\/api\/classes\/[^/]+\/sizes$/.test(path) && method === "POST") return undefined;
     throw new Error(`Unexpected request: ${method} ${path}`);
+  });
+}
+
+// Makes the next request with this method and path fail the way the API does.
+function failWith(status: number, matches: (path: string, method: string) => boolean) {
+  const normal = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+    if (matches(path, options.method ?? "GET")) throw new ApiError(status, "refused");
+    return normal(path, options);
   });
 }
 
 describe("EditCompetitionPage", () => {
   afterEach(() => {
+    push.mockReset();
     vi.mocked(apiFetch).mockReset();
   });
 
@@ -207,5 +225,223 @@ describe("EditCompetitionPage", () => {
     await user.click(toggle);
 
     expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
+  });
+
+  describe("deleting", () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
+    const deleteCalls = () =>
+      vi.mocked(apiFetch).mock.calls.filter(([, options]) => (options as RequestInit | undefined)?.method === "DELETE");
+
+    afterEach(() => confirmSpy.mockReset());
+
+    it("deletes the competition after confirming, naming it and its classes, and returns to the list", async () => {
+      mockApi();
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
+
+      expect(confirmSpy).toHaveBeenCalledWith(
+        'Ta bort tävlingen "Club Championship" och 1 klass? Det går inte att ångra.',
+      );
+      expect(apiFetch).toHaveBeenCalledWith("/api/competitions/comp-1", { method: "DELETE" });
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+    });
+
+    it("removes the deleted competition from the cached list before going back to it", async () => {
+      mockApi();
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      const cache = new Map();
+      cache.set("/api/competitions", { data: [{ id: "comp-1" }, { id: "comp-2" }] });
+      render(
+        <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}>
+          <EditCompetitionPage />
+        </SWRConfig>,
+      );
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+      expect(cache.get("/api/competitions").data).toEqual([{ id: "comp-2" }]);
+    });
+
+    it("does nothing when the competition deletion is not confirmed", async () => {
+      mockApi();
+      confirmSpy.mockReturnValue(false);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
+
+      expect(deleteCalls()).toHaveLength(0);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("explains that a competition with entries cannot be deleted and stays on the page", async () => {
+      mockApi();
+      failWith(409, (path, method) => path === "/api/competitions/comp-1" && method === "DELETE");
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/har anmälningar/i);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("deletes a whole class group by the ids of all its sizes", async () => {
+      mockApi(allSizes);
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort klassen A · Blåbär" }));
+
+      expect(confirmSpy).toHaveBeenCalledWith("Ta bort klassen A · Blåbär med alla storlekar? Det går inte att ångra.");
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/competitions/comp-1/classes/group?ids=size-0&ids=size-1&ids=size-2&ids=size-3&ids=size-4",
+        { method: "DELETE" },
+      );
+    });
+
+    it("does not delete the class group when it is not confirmed", async () => {
+      mockApi();
+      confirmSpy.mockReturnValue(false);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort klassen A · Blåbär" }));
+
+      expect(deleteCalls()).toHaveLength(0);
+    });
+
+    it("deletes a single size and refetches the classes", async () => {
+      mockApi(allSizes);
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort S i A · Blåbär" }));
+
+      expect(confirmSpy).toHaveBeenCalledWith("Ta bort storleken S i klassen A · Blåbär? Det går inte att ångra.");
+      expect(apiFetch).toHaveBeenCalledWith("/api/classes/size-1", { method: "DELETE" });
+      await waitFor(() =>
+        expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/api/competitions/comp-1/classes")).toHaveLength(2),
+      );
+    });
+
+    it("drops the row, and its open start list, of a size that was deleted", async () => {
+      mockApi(allSizes);
+      // Like the real API, the classes no longer include the size once it is deleted.
+      const normal = vi.mocked(apiFetch).getMockImplementation()!;
+      let deleted = false;
+      vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+        const method = options.method ?? "GET";
+        if (path === "/api/classes/size-1" && method === "DELETE") deleted = true;
+        if (path === "/api/competitions/comp-1/classes" && method === "GET" && deleted) {
+          return allSizes.filter((c) => c.id !== "size-1");
+        }
+        return normal(path, options);
+      });
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: /^S · startlista/i }));
+      expect(screen.getByText(/stub-start-list size-1/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Ta bort S i A · Blåbär" }));
+
+      await waitFor(() => expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: /^S · startlista/i })).not.toBeInTheDocument();
+    });
+
+    it("explains that a size with entries cannot be deleted", async () => {
+      mockApi(allSizes);
+      failWith(409, (path, method) => path === "/api/classes/size-2" && method === "DELETE");
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort M i A · Blåbär" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/har anmälningar/i);
+    });
+  });
+
+  describe("adding a size back", () => {
+    const twoSizes = [
+      { ...classes[0], id: "size-0", sizeCategory: 0 },
+      { ...classes[0], id: "size-3", sizeCategory: 3 },
+    ];
+
+    it("offers only the sizes the class is missing and adds the chosen one", async () => {
+      mockApi(twoSizes);
+      const user = userEvent.setup();
+      renderPage();
+
+      const toggle = await screen.findByRole("button", { name: "+ Lägg till storlek" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await user.click(toggle);
+
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(screen.queryByRole("button", { name: "Lägg till XS i A · Blåbär" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Lägg till L i A · Blåbär" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /^Lägg till .* i A · Blåbär$/ })).toHaveLength(3);
+
+      await user.click(screen.getByRole("button", { name: "Lägg till M i A · Blåbär" }));
+
+      await waitFor(() =>
+        expect(apiFetch).toHaveBeenCalledWith("/api/classes/size-0/sizes", {
+          method: "POST",
+          body: JSON.stringify({ sizeCategory: 2 }),
+        }),
+      );
+    });
+
+    it("does not offer to add a size when the class has all five", async () => {
+      mockApi(allSizes);
+      renderPage();
+
+      await screen.findByRole("button", { name: "Ta bort klassen A · Blåbär" });
+
+      expect(screen.queryByRole("button", { name: "+ Lägg till storlek" })).not.toBeInTheDocument();
+    });
+
+    it("shows an error when the size could not be added", async () => {
+      mockApi(twoSizes);
+      failWith(409, (path, method) => path.endsWith("/sizes") && method === "POST");
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "+ Lägg till storlek" }));
+      await user.click(screen.getByRole("button", { name: "Lägg till M i A · Blåbär" }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/har redan den storleken/i);
+      expect(alert).not.toHaveTextContent(/anmälningar/i);
+      // The list is refetched, since the size is most likely there already.
+      await waitFor(() =>
+        expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/api/competitions/comp-1/classes")).toHaveLength(2),
+      );
+    });
+
+    it("clears an earlier error when another form is opened", async () => {
+      mockApi(twoSizes);
+      failWith(409, (path, method) => path.endsWith("/sizes") && method === "POST");
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "+ Lägg till storlek" }));
+      await user.click(screen.getByRole("button", { name: "Lägg till M i A · Blåbär" }));
+      await screen.findByRole("alert");
+
+      await user.click(screen.getByRole("button", { name: "Redigera klass" }));
+
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 });

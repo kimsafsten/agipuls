@@ -1,12 +1,19 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import StartList from "@/components/StartList";
 import { SIZE_CATEGORIES } from "@/lib/classEnums";
 
 // The sizes of one class, one below the other. Each start list opens right under its own row, and
 // any number can be open at once, so opening one never moves the rows that are already on screen.
-export default function SizeStartLists({ sizes }: { sizes: { id: string; sizeCategory: number }[] }) {
+// renderActions puts extra controls (such as a delete button) at the end of a size's row.
+export default function SizeStartLists<T extends { id: string; sizeCategory: number }>({
+  sizes,
+  renderActions,
+}: {
+  sizes: T[];
+  renderActions?: (size: T) => ReactNode;
+}) {
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
   const panelIdPrefix = useId();
 
@@ -26,16 +33,19 @@ export default function SizeStartLists({ sizes }: { sizes: { id: string; sizeCat
         const panelId = `${panelIdPrefix}-${c.id}`;
         return (
           <li key={c.id}>
-            <button
-              type="button"
-              onClick={() => toggle(c.id)}
-              aria-expanded={isOpen}
-              aria-controls={isOpen ? panelId : undefined}
-              className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left text-sm text-navy hover:bg-lavender focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple"
-            >
-              <span>{sizeLabel} · Startlista</span>
-              <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
-            </button>
+            <div className="flex items-center">
+              <button
+                type="button"
+                onClick={() => toggle(c.id)}
+                aria-expanded={isOpen}
+                aria-controls={isOpen ? panelId : undefined}
+                className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 px-3 text-left text-sm text-navy hover:bg-lavender focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple"
+              >
+                <span>{sizeLabel} · Startlista</span>
+                <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
+              </button>
+              {renderActions && <div className="shrink-0 px-2">{renderActions(c)}</div>}
+            </div>
             {isOpen && (
               <div id={panelId} className="px-3 pb-3">
                 <StartList classId={c.id} />
