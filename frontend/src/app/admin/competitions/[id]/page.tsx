@@ -100,7 +100,7 @@ export default function EditCompetitionPage() {
     }
   }
 
-  function afterClassesDeleted(deleted: ClassDto[], groupKey: string) {
+  async function afterClassesDeleted(deleted: ClassDto[], groupKey: string) {
     const deletedIds = new Set(deleted.map((c) => c.id));
     // A group with no sizes left disappears from the list, so its forms must close too.
     const groupIsGone = !(classes ?? []).some((c) => groupKeyOf(c) === groupKey && !deletedIds.has(c.id));
@@ -108,7 +108,7 @@ export default function EditCompetitionPage() {
       if (editingKey === groupKey) setEditingKey(null);
       if (addSizeKey === groupKey) setAddSizeKey(null);
     }
-    mutateClasses();
+    await mutateClasses();
   }
 
   async function handleDeleteGroup(group: ClassDto[], groupKey: string, label: string) {
@@ -120,7 +120,7 @@ export default function EditCompetitionPage() {
     const ok = await runAction(() =>
       apiFetch(`/api/competitions/${id}/classes/group?${query}`, { method: "DELETE" }),
     );
-    if (ok) afterClassesDeleted(group, groupKey);
+    if (ok) await afterClassesDeleted(group, groupKey);
   }
 
   async function handleDeleteSize(c: ClassDto, label: string, sizeLabel: string | undefined) {
@@ -129,7 +129,7 @@ export default function EditCompetitionPage() {
     }
 
     if (await runAction(() => apiFetch(`/api/classes/${c.id}`, { method: "DELETE" }))) {
-      afterClassesDeleted([c], groupKeyOf(c));
+      await afterClassesDeleted([c], groupKeyOf(c));
     }
   }
 
