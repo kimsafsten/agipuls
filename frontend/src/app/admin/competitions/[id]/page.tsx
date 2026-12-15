@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import useSWR from "swr";
-import CompetitionForm, { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
+import CompetitionHeader from "@/components/CompetitionHeader";
+import { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
 import ClassGroupForm, { CreateClassGroupValues, RuleSetDto } from "@/components/ClassGroupForm";
 import ClassGroupEditForm, { EditClassGroupValues } from "@/components/ClassGroupEditForm";
-import StartList from "@/components/StartList";
+import SizeStartLists from "@/components/SizeStartLists";
 import { apiFetch } from "@/lib/api";
-import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL } from "@/lib/classEnums";
+import { CLASS_TYPES, CLASS_LEVELS, ANNAT_LEVEL } from "@/lib/classEnums";
 
 type ClassDto = {
   id: string;
@@ -23,8 +24,7 @@ type ClassDto = {
 
 export default function EditCompetitionPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
-  const { data, error, isLoading } = useSWR<CompetitionDto>(`/api/competitions/${id}`, apiFetch);
+  const { data, error, isLoading, mutate: mutateCompetition } = useSWR<CompetitionDto>(`/api/competitions/${id}`, apiFetch);
   const { data: classes, mutate: mutateClasses } = useSWR<ClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
   const { data: ruleSets } = useSWR<RuleSetDto[]>("/api/rulesets", apiFetch);
 
@@ -33,7 +33,8 @@ export default function EditCompetitionPage() {
       method: "PUT",
       body: JSON.stringify(values),
     });
-    router.push("/admin");
+    // Show what was saved at once. A refetch could fail and then replace the whole page with an error.
+    await mutateCompetition((current) => current && { ...current, ...values }, { revalidate: false });
   }
 
   async function handleCreateClass(values: CreateClassGroupValues) {
@@ -46,7 +47,6 @@ export default function EditCompetitionPage() {
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [showAddClassForm, setShowAddClassForm] = useState(false);
-  const [openStartListClassId, setOpenStartListClassId] = useState<string | null>(null);
 
   async function handleUpdateClass(group: ClassDto[], values: EditClassGroupValues) {
     await apiFetch(`/api/competitions/${id}/classes/group`, {
@@ -70,19 +70,9 @@ export default function EditCompetitionPage() {
 
   return (
     <div>
-      <h1 className="font-heading text-3xl font-extrabold text-navy mb-6">Redigera tävling</h1>
-      <CompetitionForm
-        initialValues={{
-          name: data.name,
-          location: data.location,
-          date: data.date,
-          contactEmail: data.contactEmail,
-        }}
-        onSubmit={handleSubmit}
-        submitLabel="Spara"
-      />
+      <CompetitionHeader competition={data} onSave={handleSubmit} />
 
-      <div className="mt-10 mb-4 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between">
         <h2 className="font-heading text-2xl font-bold text-navy">Klasser</h2>
         <div className="flex items-center gap-4">
           <button
@@ -130,23 +120,7 @@ export default function EditCompetitionPage() {
                 </button>
               </div>
 
-              <div className="mt-2 flex flex-wrap gap-3">
-                {group.map((c) => {
-                  const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
-                  const isOpen = openStartListClassId === c.id;
-                  return (
-                    <div key={c.id}>
-                      <button
-                        onClick={() => setOpenStartListClassId(isOpen ? null : c.id)}
-                        className="text-sm text-navy hover:underline"
-                      >
-                        {sizeLabel} · Startlista {isOpen ? "▲" : "▼"}
-                      </button>
-                      {isOpen && <StartList classId={c.id} />}
-                    </div>
-                  );
-                })}
-              </div>
+              <SizeStartLists sizes={group} />
 
               {editingKey === key && ruleSets && (
                 <ClassGroupEditForm

@@ -15,10 +15,8 @@ function renderPage() {
   );
 }
 
-const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "comp-1" }),
-  useRouter: () => ({ push }),
 }));
 
 vi.mock("@/lib/api", async () => {
@@ -91,7 +89,6 @@ function mockApi() {
 
 describe("EditCompetitionPage", () => {
   afterEach(() => {
-    push.mockReset();
     vi.mocked(apiFetch).mockReset();
   });
 
@@ -111,36 +108,44 @@ describe("EditCompetitionPage", () => {
     expect(await screen.findByText(/kunde inte ladda tävlingen/i)).toBeInTheDocument();
   });
 
-  it("renders the pre-filled form and the grouped class list", async () => {
+  it("shows the competition and the grouped class list, with the form folded away", async () => {
     mockApi();
 
     renderPage();
 
-    expect(await screen.findByLabelText("Namn")).toHaveValue("Club Championship");
+    expect(await screen.findByRole("heading", { name: "Club Championship" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument();
     expect(screen.getByText(/a · blåbär/i)).toBeInTheDocument();
     expect(screen.getByText(/kim/i)).toBeInTheDocument();
     expect(screen.getByText(/standard 2024/i)).toBeInTheDocument();
     expect(screen.getByText(/xs/i)).toBeInTheDocument();
   });
 
-  it("saves the competition and redirects to /admin", async () => {
+  it("saves the competition, stays on the page and shows the new details", async () => {
     mockApi();
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findByLabelText("Namn");
+    await user.click(await screen.findByRole("button", { name: "Redigera tävling" }));
+    const name = screen.getByLabelText("Namn");
+    expect(name).toHaveValue("Club Championship");
+    await user.clear(name);
+    await user.type(name, "Vårtävlingen");
     await user.click(screen.getByRole("button", { name: "Spara" }));
 
     expect(apiFetch).toHaveBeenCalledWith("/api/competitions/comp-1", {
       method: "PUT",
       body: JSON.stringify({
-        name: "Club Championship",
+        name: "Vårtävlingen",
         location: "Malmö",
         date: "2027-05-01",
         contactEmail: "admin@example.com",
       }),
     });
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+    await waitFor(() => expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Redigera tävling" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Vårtävlingen" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Tävlingen är sparad.");
   });
 
   it("creates a class via the create form", async () => {
