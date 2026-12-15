@@ -13,6 +13,9 @@ builder.Services.AddDbContext<AgiPulsDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("AgiPulsDb")));
 
 builder.Services.AddControllers();
+// Backs [ResponseCache] on PublicController: many spectators polling the same results page
+// share one answer instead of each causing a database query.
+builder.Services.AddResponseCaching();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -80,6 +83,9 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseCors(FrontendCorsPolicy);
+
+// After UseCors, so the cached copy carries the CORS headers (and Vary: Origin).
+app.UseResponseCaching();
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -6,14 +6,19 @@ import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUSES } from "@/lib/classEnums";
-import { publicSwrOptions, type PublicCompetitionDetailsDto } from "@/lib/publicResults";
+import { publicSwrOptions, RESULTS_POLL_INTERVAL_MS, type PublicCompetitionDetailsDto } from "@/lib/publicResults";
 
 export default function CompetitionResultsPage() {
   const { id } = useParams<{ id: string }>();
   const { data, error } = useSWR<PublicCompetitionDetailsDto>(
     `/api/public/competitions/${id}`,
     apiFetch,
-    publicSwrOptions,
+    {
+      ...publicSwrOptions,
+      // A class only shows up here once it has started, so polling goes on while one may still start.
+      // The server says when that is no longer so (all classes finished, or the competition is over).
+      refreshInterval: (latest) => (latest?.resultsMayChange === false ? 0 : RESULTS_POLL_INTERVAL_MS),
+    },
   );
 
   // The error is checked first, so that it stays up while SWR retries.

@@ -23,6 +23,8 @@ export type PublicClassDto = {
 export type PublicCompetitionDetailsDto = {
   competition: PublicCompetitionDto;
   classes: PublicClassDto[];
+  // False once every class is finished or the competition is over: then nothing more can show up.
+  resultsMayChange: boolean;
 };
 
 export type PublicEntryClassDto = PublicClassDto & { entryCount: number };
@@ -60,6 +62,9 @@ export const publicSwrOptions = {
   shouldRetryOnError: (error: unknown) => !(error instanceof ApiError && error.status === 404),
 };
 
+// How often the public pages ask for fresh data while results can still change.
+export const RESULTS_POLL_INTERVAL_MS = 15_000;
+
 export const SCORE_STATE = { Ranked: 0, Disqualified: 1 } as const;
 
 export type PublicResultEntryDto = {
@@ -89,6 +94,8 @@ export type PublicClassResultsDto = {
     competitionId: string;
     competitionName: string;
     timeTaken: boolean; // false for rule sets such as Clear round
+  // True while the class is running; false once it is finished, or if it was left running on an old competition.
+  resultsMayChange: boolean;
   };
   entries: PublicResultEntryDto[];
 };

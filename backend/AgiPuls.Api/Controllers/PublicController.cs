@@ -10,23 +10,31 @@ namespace AgiPuls.Api.Controllers
 {
     // Read-only and open to anyone, so it has no [Authorize] and doesn't derive from the
     // organizer-scoped bases. Only the fields in the records below ever leave the API.
+    //
+    // Answers may be reused for a few seconds, by the browser and by the server's response cache
+    // (requests that carry an Authorization header are never cached). The results page polls
+    // every 15 seconds, so this costs a spectator nothing and spares the database.
     [ApiController]
     [Route("api/public")]
+    [ResponseCache(Duration = PublicController.CacheSeconds, Location = ResponseCacheLocation.Any)]
     public class PublicController(AgiPulsDbContext db, TimeProvider clock) : ControllerBase
     {
+        public const int CacheSeconds = 5;
+
         public record PublicCompetitionDto(Guid Id, string Name, string Location, DateOnly Date, string ContactEmail);
 
         public record PublicClassDto(
             Guid Id, ClassType Type, ClassLevel Level, string CustomLevelName, SizeCategory SizeCategory,
             string JudgeName, ClassStatus Status);
 
+        // ResultsMayChange tells the results page whether it is worth polling: see GetCompetition.
         public record PublicCompetitionDetailsDto(
-            PublicCompetitionDto Competition, IReadOnlyList<PublicClassDto> Classes);
+            PublicCompetitionDto Competition, IReadOnlyList<PublicClassDto> Classes, bool ResultsMayChange);
 
         public record PublicClassInfoDto(
             ClassType Type, ClassLevel Level, string CustomLevelName, SizeCategory SizeCategory,
             string JudgeName, ClassStatus Status, int? CourseLength, decimal? ReferenceTime,
-            Guid CompetitionId, string CompetitionName, bool TimeTaken);
+            Guid CompetitionId, string CompetitionName, bool TimeTaken, bool ResultsMayChange);
 
         // Only ranked and disqualified runs are listed. Time and faults are only set for ranked ones.
         public record PublicResultEntryDto(
@@ -157,7 +165,10 @@ namespace AgiPuls.Api.Controllers
             return new PublicStartListDto(classInfo, published, rows);
         }
 
-        // Lists only the classes that have results to show.
+        // Lists only the classes that have results to show. ResultsMayChange is true while a class
+        // that is not Finished remains, hidden ones included: it may still start, and a competition
+        // without classes may still get some. It is false once every class is finished, and for a competition that ended before yesterday, so an
+        // abandoned draft doesn't keep every open page polling forever.
         [HttpGet("competitions/{competitionId}")]
         public async Task<ActionResult<PublicCompetitionDetailsDto>> GetCompetition(Guid competitionId)
         {
@@ -175,10 +186,18 @@ namespace AgiPuls.Api.Controllers
                     c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.JudgeName, c.Status))
                 .ToListAsync();
 
+            var statuses = await db.Classes
+                .Where(c => c.CompetitionId == competitionId)
+                .Select(c => c.Status)
+                .Distinct()
+                .ToListAsync();
+            var resultsMayChange = IsRecent(competition.Date)
+                && (statuses.Count == 0 || statuses.Any(s => s != ClassStatus.Finished));
+
             return new PublicCompetitionDetailsDto(
                 new PublicCompetitionDto(
                     competition.Id, competition.Name, competition.Location, competition.Date, competition.ContactEmail),
-                classes);
+                classes, resultsMayChange);
         }
 
         [HttpGet("classes/{classId}/results")]
@@ -218,12 +237,17 @@ namespace AgiPuls.Api.Controllers
             var classInfo = new PublicClassInfoDto(
                 classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
                 classEntity.JudgeName, classEntity.Status, classEntity.CourseLength, classEntity.ReferenceTime,
-                classEntity.CompetitionId, classEntity.Competition!.Name, timeTaken);
+                classEntity.CompetitionId, classEntity.Competition!.Name, timeTaken,
+                // A class left Started on an old competition is a forgotten one: nobody is scoring it.
+                classEntity.Status == ClassStatus.Started && IsRecent(classEntity.Competition.Date));
 
             return new PublicClassResultsDto(classInfo, rows);
         }
 
         private static readonly StringComparer Swedish = StringComparer.Create(new CultureInfo("sv-SE"), ignoreCase: true);
+
+        // Today or yesterday: yesterday still counts, since a class can run past midnight.
+        private bool IsRecent(DateOnly competitionDate) => competitionDate >= Today().AddDays(-1);
 
         private DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
