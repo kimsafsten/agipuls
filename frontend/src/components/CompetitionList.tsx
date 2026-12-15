@@ -1,0 +1,44 @@
+"use client";
+
+import Link from "next/link";
+import useSWR from "swr";
+import { apiFetch } from "@/lib/api";
+import type { PublicCompetitionDto } from "@/lib/publicResults";
+
+// A list of competitions that each link to /competitions/{id}{pathSuffix}. The suffix is a string
+// rather than a function because the pages that use this are server components, and a function
+// can't be passed from a server component to a client one.
+export default function CompetitionList({
+  url,
+  pathSuffix,
+  emptyText,
+  errorText,
+}: {
+  url: string;
+  pathSuffix: string;
+  emptyText: string;
+  errorText: string;
+}) {
+  const { data, error, isLoading } = useSWR<PublicCompetitionDto[]>(url, apiFetch);
+
+  return (
+    <>
+      {isLoading && !error && <p className="mt-6">Laddar…</p>}
+      {error && !data && <p className="mt-6 text-red-700">{errorText}</p>}
+      {data?.length === 0 && <p className="mt-6 text-gray-700">{emptyText}</p>}
+
+      <ul className="mt-6 space-y-2">
+        {data?.map((c) => (
+          <li key={c.id}>
+            <Link href={`/competitions/${c.id}${pathSuffix}`} className="block min-h-11 rounded border bg-white px-4 py-2 hover:border-purple">
+              <span className="block font-medium text-navy">{c.name}</span>
+              <span className="block text-sm text-gray-700">
+                {c.location} · {c.date}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

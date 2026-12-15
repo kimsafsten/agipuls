@@ -8,7 +8,8 @@ import { useSession } from "@/lib/useSession";
 type Item = { href: string; label: string };
 
 const SIGNED_OUT: Item[] = [
-  { href: "/", label: "Tävlingar" },
+  { href: "/competitions", label: "Tävlingar" },
+  { href: "/results", label: "Resultat" },
   { href: "/login", label: "Logga in" },
 ];
 
@@ -24,9 +25,22 @@ const BY_ROLE: Record<string, Item[]> = {
   ],
 };
 
-// The public pages live under both "/" and "/competitions".
+// A competition's results pages live under /competitions/{id}/results, but belong to "Resultat".
+function isCompetitionResults(pathname: string): boolean {
+  return /^\/competitions\/[^/]+\/results(\/|$)/.test(pathname);
+}
+
 function isInSection(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/" || pathname.startsWith("/competitions/");
+  // The whole public side, for the "Publik vy" link.
+  if (href === "/") {
+    return pathname === "/" || pathname.startsWith("/competitions") || pathname.startsWith("/results");
+  }
+  if (href === "/competitions") {
+    return (pathname === href || pathname.startsWith(`${href}/`)) && !isCompetitionResults(pathname);
+  }
+  if (href === "/results") {
+    return pathname === href || pathname.startsWith(`${href}/`) || isCompetitionResults(pathname);
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

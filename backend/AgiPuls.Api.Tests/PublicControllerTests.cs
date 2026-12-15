@@ -76,6 +76,20 @@ public class PublicControllerTests
         db.Results.Add(result);
     }
 
+    private static readonly DateOnly Today = new(2026, 12, 15);
+
+    // Noon UTC on the given date, so the date is the same in Sweden.
+    private sealed class FixedTimeProvider(DateOnly date) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() =>
+            new(date.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private static PublicController CreateController(AgiPulsDbContext db) =>
+        new(db, new FixedTimeProvider(Today));
+
     private static Result Run(decimal time, int courseFaults = 0) =>
         new() { TimeSeconds = time, CourseFaults = courseFaults, IsCompleted = true };
 
@@ -83,7 +97,7 @@ public class PublicControllerTests
         AgiPulsDbContext db, Guid classId)
     {
         await db.SaveChangesAsync();
-        var response = await new PublicController(db).GetClassResults(classId);
+        var response = await CreateController(db).GetClassResults(classId);
         return response.Value!;
     }
 
@@ -94,16 +108,161 @@ public class PublicControllerTests
     }
 
     [Fact]
-    public async Task ListCompetitions_returns_newest_first()
+    public async Task ListCompetitions_returns_today_and_later_soonest_first()
     {
         using var db = CreateDb();
-        AddCompetition(db, "Old", new DateOnly(2026, 5, 1));
-        AddCompetition(db, "New", new DateOnly(2027, 5, 1));
+        AddCompetition(db, "Yesterday", Today.AddDays(-1));
+        AddCompetition(db, "Later", Today.AddDays(30));
+        AddCompetition(db, "Today", Today);
         await db.SaveChangesAsync();
 
-        var response = await new PublicController(db).ListCompetitions();
+        var response = await CreateController(db).ListCompetitions();
 
-        Assert.Equal(["New", "Old"], response.Value!.Select(c => c.Name));
+        Assert.Equal(["Today", "Later"], response.Value!.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task ListResultCompetitions_returns_today_and_earlier_latest_first()
+    {
+        using var db = CreateDb();
+        AddCompetition(db, "Tomorrow", Today.AddDays(1));
+        AddCompetition(db, "Old", Today.AddDays(-30));
+        AddCompetition(db, "Today", Today);
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).ListResultCompetitions();
+
+        Assert.Equal(["Today", "Old"], response.Value!.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task ListTodaysCompetitions_returns_only_competitions_dated_today()
+    {
+        using var db = CreateDb();
+        AddCompetition(db, "Yesterday", Today.AddDays(-1));
+        AddCompetition(db, "Tomorrow", Today.AddDays(1));
+        AddCompetition(db, "Second", Today);
+        AddCompetition(db, "First", Today);
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).ListTodaysCompetitions();
+
+        Assert.Equal(["First", "Second"], response.Value!.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task ListTodaysCompetitions_is_empty_when_nothing_runs_today()
+    {
+        using var db = CreateDb();
+        AddCompetition(db, "Tomorrow", Today.AddDays(1));
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).ListTodaysCompetitions();
+
+        Assert.Empty(response.Value!);
+    }
+
+    [Fact]
+    public async Task GetCompetitionClasses_lists_every_class_with_its_entry_count()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today.AddDays(7));
+        var draft = AddClass(db, competition, ClassStatus.Draft, SizeCategory.XS);
+        var started = AddClass(db, competition, ClassStatus.Started, SizeCategory.M);
+        AddEntry(db, draft, null, "Rex", new Result());
+        AddEntry(db, draft, null, "Fly", new Result());
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetCompetitionClasses(competition.Id);
+
+        var classes = response.Value!.Classes;
+        Assert.Equal([draft.Id, started.Id], classes.Select(c => c.Id));
+        Assert.Equal([2, 0], classes.Select(c => c.EntryCount));
+    }
+
+    [Fact]
+    public async Task GetCompetitionClasses_returns_NotFound_for_unknown_competition()
+    {
+        using var db = CreateDb();
+
+        var response = await CreateController(db).GetCompetitionClasses(Guid.NewGuid());
+
+        Assert.IsType<NotFoundResult>(response.Result);
+    }
+
+    [Fact]
+    public async Task GetStartList_lists_a_draft_class_alphabetically_without_start_numbers()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today.AddDays(7));
+        var classEntity = AddClass(db, competition, ClassStatus.Draft);
+        // The order may already be generated while the class is a draft, and must not leak.
+        AddEntry(db, classEntity, 1, "Zeta", new Result());
+        AddEntry(db, classEntity, 2, "Åsa", new Result());
+        AddEntry(db, classEntity, 3, "Alma", new Result());
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetStartList(classEntity.Id);
+
+        var startList = response.Value!;
+        Assert.False(startList.StartListPublished);
+        Assert.Equal(["Alma", "Zeta", "Åsa"], startList.Entries.Select(e => e.DogName));
+        Assert.All(startList.Entries, e => Assert.Null(e.StartNumber));
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.StartListPublished)]
+    [InlineData(ClassStatus.Started)]
+    [InlineData(ClassStatus.Finished)]
+    public async Task GetStartList_lists_a_published_class_in_running_order_with_start_numbers(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today.AddDays(7));
+        var classEntity = AddClass(db, competition, status);
+        AddEntry(db, classEntity, 1, "First", new Result());
+        AddEntry(db, classEntity, 2, "Second", new Result());
+        AddEntry(db, classEntity, 3, "Third", new Result());
+        await db.SaveChangesAsync();
+
+        // The organizer moves Third to the front: the start number stays, the running order changes.
+        var third = await db.Entries.SingleAsync(e => e.StartNumber == 3);
+        third.RunningOrder = 0;
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetStartList(classEntity.Id);
+
+        var startList = response.Value!;
+        Assert.True(startList.StartListPublished);
+        Assert.Equal(["Third", "First", "Second"], startList.Entries.Select(e => e.DogName));
+        Assert.Equal([3, 1, 2], startList.Entries.Select(e => e.StartNumber));
+    }
+
+    [Fact]
+    public async Task GetStartList_returns_NotFound_for_unknown_class()
+    {
+        using var db = CreateDb();
+
+        var response = await CreateController(db).GetStartList(Guid.NewGuid());
+
+        Assert.IsType<NotFoundResult>(response.Result);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Draft)]
+    [InlineData(ClassStatus.StartListPublished)]
+    public async Task GetStartList_never_exposes_the_handler_email_or_dog_birth_date(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today.AddDays(7));
+        var classEntity = AddClass(db, competition, status);
+        AddEntry(db, classEntity, 1, "Rex", new Result());
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetStartList(classEntity.Id);
+        var json = JsonSerializer.Serialize(response.Value);
+
+        Assert.DoesNotContain("secret@example.com", json);
+        Assert.DoesNotContain("2022-01-01", json);
     }
 
     [Fact]
@@ -117,7 +276,7 @@ public class PublicControllerTests
         var finished = AddClass(db, competition, ClassStatus.Finished, SizeCategory.L);
         await db.SaveChangesAsync();
 
-        var response = await new PublicController(db).GetCompetition(competition.Id);
+        var response = await CreateController(db).GetCompetition(competition.Id);
 
         Assert.Equal([started.Id, finished.Id], response.Value!.Classes.Select(c => c.Id));
     }
@@ -127,7 +286,7 @@ public class PublicControllerTests
     {
         using var db = CreateDb();
 
-        var response = await new PublicController(db).GetCompetition(Guid.NewGuid());
+        var response = await CreateController(db).GetCompetition(Guid.NewGuid());
 
         Assert.IsType<NotFoundResult>(response.Result);
     }
@@ -142,7 +301,7 @@ public class PublicControllerTests
         var classEntity = AddClass(db, competition, status);
         await db.SaveChangesAsync();
 
-        var response = await new PublicController(db).GetClassResults(classEntity.Id);
+        var response = await CreateController(db).GetClassResults(classEntity.Id);
 
         Assert.IsType<NotFoundResult>(response.Result);
     }
