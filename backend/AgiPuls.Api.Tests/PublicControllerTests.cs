@@ -398,6 +398,24 @@ public class PublicControllerTests
         Assert.IsType<NotFoundResult>(response.Result);
     }
 
+    // Today is 2026-12-15 in these tests.
+    [Theory]
+    [InlineData("2026-12-15", ClassStatus.Started, true)]
+    [InlineData("2026-12-14", ClassStatus.Started, true)]      // yesterday: a class may run past midnight
+    [InlineData("2026-12-13", ClassStatus.Started, false)]     // a class nobody finished long ago
+    [InlineData("2026-12-15", ClassStatus.Finished, false)]
+    public async Task GetClassResults_says_whether_the_results_may_still_change(
+        string date, ClassStatus status, bool expected)
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", DateOnly.Parse(date));
+        var classEntity = AddClass(db, competition, status);
+
+        var results = await GetResultsAsync(db, classEntity.Id);
+
+        Assert.Equal(expected, results.ClassInfo.ResultsMayChange);
+    }
+
     [Fact]
     public async Task GetClassResults_orders_ranked_before_disqualified()
     {

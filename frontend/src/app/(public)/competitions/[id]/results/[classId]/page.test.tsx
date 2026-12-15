@@ -24,7 +24,7 @@ function renderPage(config = {}) {
 
 const noScore = { placement: null, timeSeconds: null, courseFaultPoints: null, timeFaults: null, totalFaults: null };
 
-function results({ status = 3, timeTaken = true } = {}) {
+function results({ status = 3, timeTaken = true, resultsMayChange }: { status?: number; timeTaken?: boolean; resultsMayChange?: boolean } = {}) {
   return {
     classInfo: {
       type: 0,
@@ -38,6 +38,7 @@ function results({ status = 3, timeTaken = true } = {}) {
       competitionId: "comp-1",
       competitionName: "Klubbmästerskap",
       timeTaken,
+      resultsMayChange: resultsMayChange ?? status === 2,
     },
     entries: [
       {
@@ -113,6 +114,17 @@ describe("ClassResultsPage", () => {
 
     it("does not poll a class that is finished", async () => {
       vi.mocked(apiFetch).mockResolvedValue(results({ status: 3 }));
+
+      renderPage();
+      await screen.findByRole("table");
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS * 3));
+
+      expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not poll a class left running on an old competition", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, resultsMayChange: false }));
 
       renderPage();
       await screen.findByRole("table");

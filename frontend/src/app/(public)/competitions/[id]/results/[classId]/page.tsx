@@ -17,9 +17,9 @@ export default function ClassResultsPage() {
     apiFetch,
     {
       ...publicSwrOptions,
-      // Only a running class changes, so polling stops once it is finished. Hidden tabs are not polled (SWR default).
-      refreshInterval: (latest) =>
-        latest?.classInfo.status === CLASS_STATUS.Started ? RESULTS_POLL_INTERVAL_MS : 0,
+      // Only a running class changes, so polling stops once it is finished (or abandoned on an old competition,
+      // which the server reports). Hidden tabs are not polled (SWR default).
+      refreshInterval: (latest) => (latest?.classInfo.resultsMayChange ? RESULTS_POLL_INTERVAL_MS : 0),
     },
   );
 

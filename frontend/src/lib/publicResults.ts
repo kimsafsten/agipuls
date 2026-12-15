@@ -94,6 +94,8 @@ export type PublicClassResultsDto = {
     competitionId: string;
     competitionName: string;
     timeTaken: boolean; // false for rule sets such as Clear round
+  // True while the class is running; false once it is finished, or if it was left running on an old competition.
+  resultsMayChange: boolean;
   };
   entries: PublicResultEntryDto[];
 };
