@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import ClassResultsPage from "./page";
 import { ApiError, apiFetch } from "@/lib/api";
-import { RESULTS_POLL_INTERVAL_MS } from "@/lib/publicResults";
+import { RESULTS_POLL_INTERVAL_MS, type PublicUpNextEntryDto } from "@/lib/publicResults";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "wrong-competition", classId: "class-1" }),
@@ -24,8 +24,28 @@ function renderPage(config = {}) {
 
 const noScore = { placement: null, timeSeconds: null, courseFaultPoints: null, timeFaults: null, totalFaults: null };
 
-function results({ status = 3, timeTaken = true, resultsMayChange }: { status?: number; timeTaken?: boolean; resultsMayChange?: boolean } = {}) {
+const nextUp: PublicUpNextEntryDto[] = [
+  { entryId: "n1", startNumber: 3, dogName: "Molly", handlerName: "Sara Svensson" },
+  { entryId: "n2", startNumber: 4, dogName: "Fido", handlerName: "Olof Olsson" },
+  { entryId: "n3", startNumber: 5, dogName: "Luna", handlerName: "Lena Larsson" },
+];
+
+function results({
+  status = 3,
+  timeTaken = true,
+  resultsMayChange,
+  upNext = [],
+  latestEntryId = null,
+}: {
+  status?: number;
+  timeTaken?: boolean;
+  resultsMayChange?: boolean;
+  upNext?: PublicUpNextEntryDto[];
+  latestEntryId?: string | null;
+} = {}) {
   return {
+    upNext,
+    latestEntryId,
     classInfo: {
       type: 0,
       level: 0,
@@ -94,9 +114,100 @@ describe("ClassResultsPage", () => {
     expect(await screen.findByText("Klassen pågår. Placeringarna kan ändras.")).toBeInTheDocument();
   });
 
+  describe("up next and latest result", () => {
+    it("lists who is up next with start number, dog and handler", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, upNext: nextUp }));
+
+      renderPage();
+
+      const items = within(await screen.findByRole("list", { name: "Näst på tur" })).getAllByRole("listitem");
+      expect(items).toHaveLength(3);
+      expect(items[0]).toHaveTextContent("3");
+      expect(items[0]).toHaveTextContent("Molly");
+      expect(items[0]).toHaveTextContent("Sara Svensson");
+      expect(items[2]).toHaveTextContent("Luna");
+      expect(screen.getByRole("heading", { name: "Näst på tur" })).toBeInTheDocument();
+    });
+
+    it("shows the latest result in its own table above the results", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, latestEntryId: "e1" }));
+
+      renderPage();
+
+      const latest = await screen.findByRole("table", { name: /^Senaste resultat för/ });
+      expect(latest).toHaveAccessibleName("Senaste resultat för Rex");
+      expect(within(latest).getAllByRole("row")).toHaveLength(2); // header + the one dog
+      expect(within(latest).getByRole("row", { name: /Rex/ })).toHaveTextContent("36,75 s");
+
+      const tables = screen.getAllByRole("table");
+      expect(tables).toHaveLength(2);
+      expect(tables[0]).toBe(latest);
+      expect(within(tables[1]).getByRole("row", { name: /Buster/ })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Resultat" })).toBeInTheDocument();
+    });
+
+    it("shows a disqualified latest result as such", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, latestEntryId: "e2" }));
+
+      renderPage();
+
+      const latest = await screen.findByRole("table", { name: /^Senaste resultat för/ });
+      expect(within(latest).getByRole("row", { name: /Buster/ })).toHaveTextContent("Diskvalificerad");
+    });
+
+    it("shows neither block, nor an extra heading, when there is nothing to show", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2 }));
+
+      renderPage();
+
+      await screen.findByRole("table");
+      expect(screen.queryByRole("heading", { name: "Näst på tur" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Senaste resultat" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Resultat" })).not.toBeInTheDocument();
+    });
+
+    it("shows the up-next dogs even before the first result is in", async () => {
+      const noResults = { ...results({ status: 2, upNext: nextUp }), entries: [] };
+      vi.mocked(apiFetch).mockResolvedValue(noResults);
+
+      renderPage();
+
+      expect(await screen.findByText("Molly")).toBeInTheDocument();
+      expect(screen.getByText("Inga resultat att visa.")).toBeInTheDocument();
+    });
+
+    it("shows a dash for a dog without a start number", async () => {
+      const upNext = [{ ...nextUp[0], startNumber: null }];
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, upNext }));
+
+      renderPage();
+
+      expect(await screen.findByRole("listitem")).toHaveTextContent("–");
+    });
+  });
+
   describe("polling", () => {
     beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
     afterEach(() => vi.useRealTimers());
+
+    it("moves the up-next list along at the next poll, and drops it when the class finishes", async () => {
+      vi.mocked(apiFetch)
+        .mockResolvedValueOnce(results({ status: 2, upNext: nextUp }))
+        .mockResolvedValueOnce(results({ status: 2, upNext: nextUp.slice(1), latestEntryId: "e1" }))
+        .mockResolvedValue(results({ status: 3 }));
+
+      renderPage();
+      expect(await screen.findByText("Molly")).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
+      await waitFor(() => expect(screen.queryByText("Molly")).not.toBeInTheDocument());
+      expect(screen.getByText("Fido")).toBeInTheDocument();
+      expect(screen.getByRole("table", { name: /^Senaste resultat för/ })).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
+      await waitFor(() => expect(screen.queryByText("Fido")).not.toBeInTheDocument());
+      expect(screen.queryByRole("table", { name: /^Senaste resultat för/ })).not.toBeInTheDocument();
+    });
 
     it("fetches new results every 15 seconds while the class is running", async () => {
       const updated = results({ status: 2 });

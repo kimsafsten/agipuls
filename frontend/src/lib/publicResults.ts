@@ -81,6 +81,14 @@ export type PublicResultEntryDto = {
   totalFaults: number | null;
 };
 
+// A dog that has not run yet: only what a spectator needs to recognise it.
+export type PublicUpNextEntryDto = {
+  entryId: string;
+  startNumber: number | null;
+  dogName: string;
+  handlerName: string;
+};
+
 export type PublicClassResultsDto = {
   classInfo: {
     type: number;
@@ -98,4 +106,8 @@ export type PublicClassResultsDto = {
   resultsMayChange: boolean;
   };
   entries: PublicResultEntryDto[];
+  // Only while the class is running: the next dogs in running order, and the last dog with a
+  // finished run (one of the entries). Empty/null otherwise.
+  upNext: PublicUpNextEntryDto[];
+  latestEntryId: string | null;
 };
