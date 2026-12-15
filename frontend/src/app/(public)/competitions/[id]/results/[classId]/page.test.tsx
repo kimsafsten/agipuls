@@ -120,7 +120,7 @@ describe("ClassResultsPage", () => {
 
       renderPage();
 
-      const items = within(await screen.findByRole("list")).getAllByRole("listitem");
+      const items = within(await screen.findByRole("list", { name: "Näst på tur" })).getAllByRole("listitem");
       expect(items).toHaveLength(3);
       expect(items[0]).toHaveTextContent("3");
       expect(items[0]).toHaveTextContent("Molly");
@@ -134,7 +134,8 @@ describe("ClassResultsPage", () => {
 
       renderPage();
 
-      const latest = await screen.findByRole("table", { name: "Senaste resultat" });
+      const latest = await screen.findByRole("table", { name: /^Senaste resultat för/ });
+      expect(latest).toHaveAccessibleName("Senaste resultat för Rex");
       expect(within(latest).getAllByRole("row")).toHaveLength(2); // header + the one dog
       expect(within(latest).getByRole("row", { name: /Rex/ })).toHaveTextContent("36,75 s");
 
@@ -150,7 +151,7 @@ describe("ClassResultsPage", () => {
 
       renderPage();
 
-      const latest = await screen.findByRole("table", { name: "Senaste resultat" });
+      const latest = await screen.findByRole("table", { name: /^Senaste resultat för/ });
       expect(within(latest).getByRole("row", { name: /Buster/ })).toHaveTextContent("Diskvalificerad");
     });
 
@@ -201,11 +202,11 @@ describe("ClassResultsPage", () => {
       await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
       await waitFor(() => expect(screen.queryByText("Molly")).not.toBeInTheDocument());
       expect(screen.getByText("Fido")).toBeInTheDocument();
-      expect(screen.getByRole("table", { name: "Senaste resultat" })).toBeInTheDocument();
+      expect(screen.getByRole("table", { name: /^Senaste resultat för/ })).toBeInTheDocument();
 
       await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
       await waitFor(() => expect(screen.queryByText("Fido")).not.toBeInTheDocument());
-      expect(screen.queryByRole("table", { name: "Senaste resultat" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("table", { name: /^Senaste resultat för/ })).not.toBeInTheDocument();
     });
 
     it("fetches new results every 15 seconds while the class is running", async () => {

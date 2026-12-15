@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import LatestResult from "@/components/LatestResult";
 import ResultTable from "@/components/ResultTable";
 import UpNext from "@/components/UpNext";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -73,7 +74,8 @@ export default function ClassResultsPage() {
         </p>
       )}
 
-      <UpNext upNext={upNext} latest={latest} timeTaken={classInfo.timeTaken} />
+      <UpNext upNext={upNext} />
+      {latest && <LatestResult latest={latest} timeTaken={classInfo.timeTaken} />}
 
       {entries.length === 0 ? (
         <p className="mt-6 text-gray-700">Inga resultat att visa.</p>
