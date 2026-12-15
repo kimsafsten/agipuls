@@ -139,11 +139,11 @@ namespace AgiPuls.Api.Controllers
                 .ToListAsync();
 
             var published = classEntity.Status != ClassStatus.Draft;
-            var swedish = StringComparer.Create(new CultureInfo("sv-SE"), ignoreCase: true);
 
+            // The page leads with the dog's name, so that is what the alphabetical order follows.
             var ordered = published
                 ? RunningOrderMover.InRunningOrder(entries)
-                : entries.OrderBy(e => e.Dog!.Handler!.Name, swedish).ThenBy(e => e.Dog!.Name, swedish).ToList();
+                : entries.OrderBy(e => e.Dog!.Name, Swedish).ThenBy(e => e.Dog!.Handler!.Name, Swedish).ToList();
 
             var rows = ordered
                 .Select(e => new PublicStartListEntryDto(
@@ -222,6 +222,8 @@ namespace AgiPuls.Api.Controllers
 
             return new PublicClassResultsDto(classInfo, rows);
         }
+
+        private static readonly StringComparer Swedish = StringComparer.Create(new CultureInfo("sv-SE"), ignoreCase: true);
 
         private DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 

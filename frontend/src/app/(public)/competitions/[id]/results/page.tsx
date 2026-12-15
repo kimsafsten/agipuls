@@ -24,8 +24,8 @@ export default function CompetitionResultsPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href="/" className="text-sm text-purple hover:underline">
-        ← Alla tävlingar
+      <Link href="/results" className="text-sm text-purple hover:underline">
+        ← Alla resultat
       </Link>
 
       <h1 className="mt-4 font-heading text-3xl font-extrabold text-navy">{competition.name}</h1>

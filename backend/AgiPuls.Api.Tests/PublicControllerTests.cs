@@ -57,9 +57,10 @@ public class PublicControllerTests
     }
 
     private static void AddEntry(
-        AgiPulsDbContext db, Class classEntity, int? startNumber, string dogName, Result result)
+        AgiPulsDbContext db, Class classEntity, int? startNumber, string dogName, Result result,
+        string? handlerName = null)
     {
-        var handler = new Handler { Name = $"{dogName}s förare", Email = "secret@example.com" };
+        var handler = new Handler { Name = handlerName ?? $"{dogName}s förare", Email = "secret@example.com" };
         var dog = new Dog
         {
             Name = dogName,
@@ -87,8 +88,45 @@ public class PublicControllerTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
+    // A given UTC moment seen in Swedish time, to tell the Swedish date apart from the UTC date.
+    private sealed class StockholmClock(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+
+        public override TimeZoneInfo LocalTimeZone => new StockholmTimeProvider().LocalTimeZone;
+    }
+
     private static PublicController CreateController(AgiPulsDbContext db) =>
         new(db, new FixedTimeProvider(Today));
+
+    [Theory]
+    [InlineData("2026-12-14T23:30:00Z", "2026-12-15")] // winter, UTC+1: already the 15th in Sweden
+    [InlineData("2026-06-14T22:30:00Z", "2026-06-15")] // summer, UTC+2: already the 15th in Sweden
+    [InlineData("2026-12-15T22:30:00Z", "2026-12-15")] // winter: 23:30 in Sweden, still the 15th
+    [InlineData("2026-06-15T22:30:00Z", "2026-06-16")] // summer: 00:30 in Sweden, already the 16th
+    public async Task ListTodaysCompetitions_follows_the_date_in_Sweden_not_in_UTC(string utcNow, string swedishDate)
+    {
+        using var db = CreateDb();
+        var date = DateOnly.Parse(swedishDate);
+        AddCompetition(db, "Yesterday", date.AddDays(-1));
+        AddCompetition(db, "Today", date);
+        AddCompetition(db, "Tomorrow", date.AddDays(1));
+        await db.SaveChangesAsync();
+        var controller = new PublicController(db, new StockholmClock(DateTimeOffset.Parse(utcNow)));
+
+        var response = await controller.ListTodaysCompetitions();
+
+        Assert.Equal(["Today"], response.Value!.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void StockholmTimeProvider_is_one_hour_ahead_of_UTC_in_winter_and_two_in_summer()
+    {
+        var zone = new StockholmTimeProvider().LocalTimeZone;
+
+        Assert.Equal(TimeSpan.FromHours(1), zone.GetUtcOffset(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero)));
+        Assert.Equal(TimeSpan.FromHours(2), zone.GetUtcOffset(new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero)));
+    }
 
     private static Result Run(decimal time, int courseFaults = 0) =>
         new() { TimeSeconds = time, CourseFaults = courseFaults, IsCompleted = true };
@@ -208,6 +246,25 @@ public class PublicControllerTests
         Assert.False(startList.StartListPublished);
         Assert.Equal(["Alma", "Zeta", "Åsa"], startList.Entries.Select(e => e.DogName));
         Assert.All(startList.Entries, e => Assert.Null(e.StartNumber));
+    }
+
+    [Fact]
+    public async Task GetStartList_orders_a_draft_class_by_dog_name_then_handler_name()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today.AddDays(7));
+        var classEntity = AddClass(db, competition, ClassStatus.Draft);
+        // The handler order (Anna, Zorro, Berit) differs from the dog order (Alma, Alma, Zeta).
+        AddEntry(db, classEntity, null, "Zeta", new Result(), handlerName: "Anna");
+        AddEntry(db, classEntity, null, "Alma", new Result(), handlerName: "Zorro");
+        AddEntry(db, classEntity, null, "Alma", new Result(), handlerName: "Berit");
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetStartList(classEntity.Id);
+
+        var entries = response.Value!.Entries;
+        Assert.Equal(["Alma", "Alma", "Zeta"], entries.Select(e => e.DogName));
+        Assert.Equal(["Berit", "Zorro", "Anna"], entries.Select(e => e.HandlerName));
     }
 
     [Theory]

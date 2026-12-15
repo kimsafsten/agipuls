@@ -30,7 +30,7 @@ export default function CompetitionPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href="/" className="text-sm text-purple hover:underline">
+      <Link href="/competitions" className="text-sm text-purple hover:underline">
         ← Alla tävlingar
       </Link>
 

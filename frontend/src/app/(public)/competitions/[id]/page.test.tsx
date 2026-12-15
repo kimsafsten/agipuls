@@ -64,6 +64,14 @@ describe("CompetitionPage", () => {
     expect(screen.getByRole("link", { name: "info@klubben.se" })).toHaveAttribute("href", "mailto:info@klubben.se");
   });
 
+  it("links back to the list of all competitions", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([]));
+
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: "← Alla tävlingar" })).toHaveAttribute("href", "/competitions");
+  });
+
   it("tells a visitor that a draft class has no start order yet, without calling it a draft", async () => {
     vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status: 0 })]));
 
