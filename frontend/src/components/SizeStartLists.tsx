@@ -1,0 +1,59 @@
+"use client";
+
+import { useId, useState, type ReactNode } from "react";
+import StartList from "@/components/StartList";
+import { SIZE_CATEGORIES } from "@/lib/classEnums";
+
+// The sizes of one class, one below the other. Each start list opens right under its own row, and
+// any number can be open at once, so opening one never moves the rows that are already on screen.
+// renderActions puts extra controls (such as a delete button) at the end of a size's row.
+export default function SizeStartLists<T extends { id: string; sizeCategory: number }>({
+  sizes,
+  renderActions,
+}: {
+  sizes: T[];
+  renderActions?: (size: T) => ReactNode;
+}) {
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
+  const panelIdPrefix = useId();
+
+  function toggle(id: string) {
+    setOpenIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <ul className="mt-2 divide-y rounded border bg-white">
+      {sizes.map((c) => {
+        const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
+        const isOpen = openIds.has(c.id);
+        const panelId = `${panelIdPrefix}-${c.id}`;
+        return (
+          <li key={c.id}>
+            <div className="flex items-center">
+              <button
+                type="button"
+                onClick={() => toggle(c.id)}
+                aria-expanded={isOpen}
+                aria-controls={isOpen ? panelId : undefined}
+                className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 px-3 text-left text-sm text-navy hover:bg-lavender focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple"
+              >
+                <span>{sizeLabel} · Startlista</span>
+                <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
+              </button>
+              {renderActions && <div className="shrink-0 px-2">{renderActions(c)}</div>}
+            </div>
+            {isOpen && (
+              <div id={panelId} className="px-3 pb-3">
+                <StartList classId={c.id} />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

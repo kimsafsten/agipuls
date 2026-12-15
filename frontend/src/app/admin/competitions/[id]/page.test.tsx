@@ -126,36 +126,44 @@ describe("EditCompetitionPage", () => {
     expect(await screen.findByText(/kunde inte ladda tävlingen/i)).toBeInTheDocument();
   });
 
-  it("renders the pre-filled form and the grouped class list", async () => {
+  it("shows the competition and the grouped class list, with the form folded away", async () => {
     mockApi();
 
     renderPage();
 
-    expect(await screen.findByLabelText("Namn")).toHaveValue("Club Championship");
+    expect(await screen.findByRole("heading", { name: "Club Championship" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument();
     expect(screen.getByText(/a · blåbär/i)).toBeInTheDocument();
     expect(screen.getByText(/kim/i)).toBeInTheDocument();
     expect(screen.getByText(/standard 2024/i)).toBeInTheDocument();
     expect(screen.getByText(/xs/i)).toBeInTheDocument();
   });
 
-  it("saves the competition and redirects to /admin", async () => {
+  it("saves the competition, stays on the page and shows the new details", async () => {
     mockApi();
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findByLabelText("Namn");
+    await user.click(await screen.findByRole("button", { name: "Redigera tävling" }));
+    const name = screen.getByLabelText("Namn");
+    expect(name).toHaveValue("Club Championship");
+    await user.clear(name);
+    await user.type(name, "Vårtävlingen");
     await user.click(screen.getByRole("button", { name: "Spara" }));
 
     expect(apiFetch).toHaveBeenCalledWith("/api/competitions/comp-1", {
       method: "PUT",
       body: JSON.stringify({
-        name: "Club Championship",
+        name: "Vårtävlingen",
         location: "Malmö",
         date: "2027-05-01",
         contactEmail: "admin@example.com",
       }),
     });
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+    await waitFor(() => expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Redigera tävling" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Vårtävlingen" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Tävlingen är sparad.");
   });
 
   it("creates a class via the create form", async () => {
@@ -307,8 +315,19 @@ describe("EditCompetitionPage", () => {
       );
     });
 
-    it("closes the start list of a size that was deleted", async () => {
+    it("drops the row, and its open start list, of a size that was deleted", async () => {
       mockApi(allSizes);
+      // Like the real API, the classes no longer include the size once it is deleted.
+      const normal = vi.mocked(apiFetch).getMockImplementation()!;
+      let deleted = false;
+      vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+        const method = options.method ?? "GET";
+        if (path === "/api/classes/size-1" && method === "DELETE") deleted = true;
+        if (path === "/api/competitions/comp-1/classes" && method === "GET" && deleted) {
+          return allSizes.filter((c) => c.id !== "size-1");
+        }
+        return normal(path, options);
+      });
       confirmSpy.mockReturnValue(true);
       const user = userEvent.setup();
       renderPage();
@@ -319,6 +338,7 @@ describe("EditCompetitionPage", () => {
       await user.click(screen.getByRole("button", { name: "Ta bort S i A · Blåbär" }));
 
       await waitFor(() => expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: /^S · startlista/i })).not.toBeInTheDocument();
     });
 
     it("explains that a size with entries cannot be deleted", async () => {
