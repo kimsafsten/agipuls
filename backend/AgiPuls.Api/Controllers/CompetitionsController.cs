@@ -97,6 +97,44 @@ namespace AgiPuls.Api.Controllers
             return CompetitionDto.FromModel(competition);
         }
 
+        // Only a competition without entries can be deleted, so no handler, dog or result is ever lost.
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> Delete(Guid id)
+        {
+            var organizerId = GetOrganizerId();
+
+            var competition = await Db.Competitions
+                .SingleOrDefaultAsync(c => c.Id == id && c.OrganizerId == organizerId);
+
+            if (competition is null)
+            {
+                return NotFound();
+            }
+
+            var classes = await Db.Classes.Where(c => c.CompetitionId == id).ToListAsync();
+
+            if (await AnyEntriesAsync(classes.Select(c => c.Id).ToList()))
+            {
+                return Conflict("A competition with entries cannot be deleted.");
+            }
+
+            // The classes are removed as tracked rows, so an entry added after the check above
+            // changes a concurrency token and fails the save instead of being deleted with them.
+            Db.Classes.RemoveRange(classes);
+            Db.Competitions.Remove(competition);
+
+            try
+            {
+                await Db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Conflict("The competition changed while it was being deleted. Try again.");
+            }
+
+            return NoContent();
+        }
+
         private static bool TryValidate(CompetitionRequest request, out string? error)
         {
             if (string.IsNullOrWhiteSpace(request.Name))

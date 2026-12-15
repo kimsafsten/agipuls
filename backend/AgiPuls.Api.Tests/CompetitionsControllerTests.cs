@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Tests;
 
-public class CompetitionsControllerTests
+public partial class CompetitionsControllerTests
 {
     private static AgiPulsDbContext CreateDb() =>
         new(new DbContextOptionsBuilder<AgiPulsDbContext>()

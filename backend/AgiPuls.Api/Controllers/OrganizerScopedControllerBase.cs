@@ -20,6 +20,10 @@ namespace AgiPuls.Api.Controllers
             return classEntity is not null && await OwnsCompetition(classEntity.CompetitionId) ? classEntity : null;
         }
 
+        // A class with entries can't be deleted. A result always belongs to an entry, so this covers results too.
+        protected async Task<bool> AnyEntriesAsync(List<Guid> classIds) =>
+            await Db.Entries.AnyAsync(e => classIds.Contains(e.ClassId));
+
         // Shared by the admin's and the secretary's move endpoints; they differ only in which
         // class status they allow. The move itself is RunningOrderMover.MoveAsync; this only maps
         // its outcome to a response.
