@@ -338,6 +338,41 @@ public class PublicControllerTests
         Assert.Equal([started.Id, finished.Id], response.Value!.Classes.Select(c => c.Id));
     }
 
+    // Today is 2026-12-15 in these tests.
+    [Theory]
+    [InlineData("2026-12-15", ClassStatus.Draft, true)]            // a class that has not started may still start
+    [InlineData("2026-12-15", ClassStatus.StartListPublished, true)]
+    [InlineData("2026-12-15", ClassStatus.Started, true)]
+    [InlineData("2026-12-15", ClassStatus.Finished, false)]        // every class is finished
+    [InlineData("2026-12-14", ClassStatus.Started, true)]          // yesterday: a class may run past midnight
+    [InlineData("2026-12-13", ClassStatus.Draft, false)]           // an abandoned draft must not poll forever
+    [InlineData("2026-12-13", ClassStatus.Started, false)]
+    public async Task GetCompetition_says_whether_the_results_may_still_change(
+        string date, ClassStatus otherClass, bool expected)
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", DateOnly.Parse(date));
+        AddClass(db, competition, ClassStatus.Finished, SizeCategory.L);
+        AddClass(db, competition, otherClass, SizeCategory.M);
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetCompetition(competition.Id);
+
+        Assert.Equal(expected, response.Value!.ResultsMayChange);
+    }
+
+    [Fact]
+    public async Task GetCompetition_says_the_results_may_change_when_the_competition_has_no_classes_yet()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today);
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetCompetition(competition.Id);
+
+        Assert.True(response.Value!.ResultsMayChange);
+    }
+
     [Fact]
     public async Task GetCompetition_returns_NotFound_for_unknown_competition()
     {

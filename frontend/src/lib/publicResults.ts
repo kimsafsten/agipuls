@@ -23,6 +23,8 @@ export type PublicClassDto = {
 export type PublicCompetitionDetailsDto = {
   competition: PublicCompetitionDto;
   classes: PublicClassDto[];
+  // False once every class is finished or the competition is over: then nothing more can show up.
+  resultsMayChange: boolean;
 };
 
 export type PublicEntryClassDto = PublicClassDto & { entryCount: number };

@@ -13,8 +13,12 @@ export default function CompetitionResultsPage() {
   const { data, error } = useSWR<PublicCompetitionDetailsDto>(
     `/api/public/competitions/${id}`,
     apiFetch,
-    // A class only shows up here once it has started, and the next one can start at any time, so this keeps polling.
-    { ...publicSwrOptions, refreshInterval: RESULTS_POLL_INTERVAL_MS },
+    {
+      ...publicSwrOptions,
+      // A class only shows up here once it has started, so polling goes on while one may still start.
+      // The server says when that is no longer so (all classes finished, or the competition is over).
+      refreshInterval: (latest) => (latest?.resultsMayChange === false ? 0 : RESULTS_POLL_INTERVAL_MS),
+    },
   );
 
   // The error is checked first, so that it stays up while SWR retries.

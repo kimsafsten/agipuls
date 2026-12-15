@@ -122,6 +122,24 @@ describe("ClassResultsPage", () => {
       expect(apiFetch).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps the old results and polls on after a failed refresh", async () => {
+      vi.mocked(apiFetch)
+        .mockResolvedValueOnce(results({ status: 2 }))
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue(results({ status: 3 }));
+
+      renderPage();
+      await screen.findByRole("row", { name: /Rex/ });
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
+      expect(await screen.findByText(/Kunde inte uppdatera/)).toBeInTheDocument();
+      expect(screen.getByRole("row", { name: /Rex/ })).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
+      await waitFor(() => expect(screen.queryByText(/Kunde inte uppdatera/)).not.toBeInTheDocument());
+      expect(screen.queryByText(/Klassen pågår/)).not.toBeInTheDocument();
+    });
+
     it("stops polling and drops the running notice once the class finishes", async () => {
       vi.mocked(apiFetch).mockResolvedValueOnce(results({ status: 2 })).mockResolvedValue(results({ status: 3 }));
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import CompetitionResultsPage from "./page";
@@ -22,7 +22,7 @@ function renderPage() {
   );
 }
 
-function competitionWith(classes: object[]) {
+function competitionWith(classes: object[], resultsMayChange = true) {
   return {
     competition: {
       id: "comp-1",
@@ -32,6 +32,7 @@ function competitionWith(classes: object[]) {
       contactEmail: "info@klubben.se",
     },
     classes,
+    resultsMayChange,
   };
 }
 
@@ -72,16 +73,16 @@ describe("CompetitionResultsPage", () => {
     expect(await screen.findByText(/Inga resultat än/)).toBeInTheDocument();
   });
 
-  it("picks up a class that starts after the page was opened", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      vi.mocked(apiFetch)
-        .mockResolvedValueOnce(competitionWith([]))
-        .mockResolvedValue(
-          competitionWith([
-            { id: "class-1", type: 0, level: 0, customLevelName: "", sizeCategory: 2, judgeName: "", status: 2 },
-          ]),
-        );
+  describe("polling", () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    const startedClass = {
+      id: "class-1", type: 0, level: 0, customLevelName: "", sizeCategory: 2, judgeName: "", status: 2,
+    };
+
+    it("picks up a class that starts after the page was opened", async () => {
+      vi.mocked(apiFetch).mockResolvedValueOnce(competitionWith([])).mockResolvedValue(competitionWith([startedClass]));
 
       renderPage();
       await screen.findByText(/Inga resultat än/);
@@ -89,9 +90,33 @@ describe("CompetitionResultsPage", () => {
       await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
 
       expect(await screen.findByRole("link", { name: /Blåbär/ })).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    });
+
+    it("stops polling once the server says the results can no longer change", async () => {
+      vi.mocked(apiFetch)
+        .mockResolvedValueOnce(competitionWith([startedClass]))
+        .mockResolvedValue(competitionWith([{ ...startedClass, status: 3 }], false));
+
+      renderPage();
+      await screen.findByText("Pågår");
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
+      await screen.findByText("Avslutad");
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS * 3));
+      expect(apiFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not poll a competition that is already over", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(competitionWith([{ ...startedClass, status: 3 }], false));
+
+      renderPage();
+      await screen.findByText("Avslutad");
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS * 3));
+
+      expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("shows an error when loading fails", async () => {
