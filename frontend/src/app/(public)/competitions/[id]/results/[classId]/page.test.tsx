@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import ClassResultsPage from "./page";
 import { ApiError, apiFetch } from "@/lib/api";
+import { RESULTS_POLL_INTERVAL_MS } from "@/lib/publicResults";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "wrong-competition", classId: "class-1" }),
@@ -90,6 +91,49 @@ describe("ClassResultsPage", () => {
     renderPage();
 
     expect(await screen.findByText("Klassen pågår. Placeringarna kan ändras.")).toBeInTheDocument();
+  });
+
+  describe("polling", () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    it("fetches new results every 15 seconds while the class is running", async () => {
+      const updated = results({ status: 2 });
+      updated.entries[0].dogName = "Newcomer";
+      vi.mocked(apiFetch).mockResolvedValueOnce(results({ status: 2 })).mockResolvedValue(updated);
+
+      renderPage();
+      await screen.findByRole("row", { name: /Rex/ });
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
+
+      expect(await screen.findByRole("row", { name: /Newcomer/ })).toBeInTheDocument();
+      expect(apiFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not poll a class that is finished", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 3 }));
+
+      renderPage();
+      await screen.findByRole("table");
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS * 3));
+
+      expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops polling and drops the running notice once the class finishes", async () => {
+      vi.mocked(apiFetch).mockResolvedValueOnce(results({ status: 2 })).mockResolvedValue(results({ status: 3 }));
+
+      renderPage();
+      await screen.findByText("Klassen pågår. Placeringarna kan ändras.");
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
+      await waitFor(() => expect(screen.queryByText(/Klassen pågår/)).not.toBeInTheDocument());
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS * 3));
+      expect(apiFetch).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("links back to the competition the class belongs to", async () => {

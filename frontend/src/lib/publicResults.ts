@@ -30,6 +30,9 @@ export const publicSwrOptions = {
   shouldRetryOnError: (error: unknown) => !(error instanceof ApiError && error.status === 404),
 };
 
+// How often the public pages ask for fresh data while results can still change.
+export const RESULTS_POLL_INTERVAL_MS = 15_000;
+
 export const SCORE_STATE = { Ranked: 0, Disqualified: 1 } as const;
 
 export type PublicResultEntryDto = {

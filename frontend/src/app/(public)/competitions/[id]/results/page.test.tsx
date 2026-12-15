@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import CompetitionResultsPage from "./page";
 import { apiFetch } from "@/lib/api";
+import { RESULTS_POLL_INTERVAL_MS } from "@/lib/publicResults";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "comp-1" }),
@@ -61,6 +62,28 @@ describe("CompetitionResultsPage", () => {
     renderPage();
 
     expect(await screen.findByText(/Inga resultat än/)).toBeInTheDocument();
+  });
+
+  it("picks up a class that starts after the page was opened", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(apiFetch)
+        .mockResolvedValueOnce(competitionWith([]))
+        .mockResolvedValue(
+          competitionWith([
+            { id: "class-1", type: 0, level: 0, customLevelName: "", sizeCategory: 2, judgeName: "", status: 2 },
+          ]),
+        );
+
+      renderPage();
+      await screen.findByText(/Inga resultat än/);
+
+      await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
+
+      expect(await screen.findByRole("link", { name: /Blåbär/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows an error when loading fails", async () => {

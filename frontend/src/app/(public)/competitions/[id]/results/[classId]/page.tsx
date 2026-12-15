@@ -8,14 +8,19 @@ import ResultTable from "@/components/ResultTable";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds } from "@/lib/parseDecimal";
-import { publicSwrOptions, type PublicClassResultsDto } from "@/lib/publicResults";
+import { publicSwrOptions, RESULTS_POLL_INTERVAL_MS, type PublicClassResultsDto } from "@/lib/publicResults";
 
 export default function ClassResultsPage() {
   const { classId } = useParams<{ classId: string }>();
   const { data, error } = useSWR<PublicClassResultsDto>(
     `/api/public/classes/${classId}/results`,
     apiFetch,
-    publicSwrOptions,
+    {
+      ...publicSwrOptions,
+      // Only a running class changes, so polling stops once it is finished. Hidden tabs are not polled (SWR default).
+      refreshInterval: (latest) =>
+        latest?.classInfo.status === CLASS_STATUS.Started ? RESULTS_POLL_INTERVAL_MS : 0,
+    },
   );
 
   // The error is checked first, so that it stays up while SWR retries.
