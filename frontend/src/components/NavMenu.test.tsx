@@ -32,12 +32,13 @@ describe("NavMenu", () => {
       .map((link) => [link.textContent, link.getAttribute("aria-current")]);
   }
 
-  it("offers the competitions and log in when signed out", () => {
+  it("offers the competitions, the results and log in when signed out", () => {
     render(<NavMenu />);
 
     expect(screen.getByRole("navigation", { name: "Huvudmeny" })).toBeInTheDocument();
     expect(links()).toEqual([
-      ["Tävlingar", "/"],
+      ["Tävlingar", "/competitions"],
+      ["Resultat", "/results"],
       ["Logga in", "/login"],
     ]);
     expect(screen.queryByRole("button", { name: "Logga ut" })).not.toBeInTheDocument();
@@ -73,13 +74,18 @@ describe("NavMenu", () => {
   });
 
   it.each([
-    [null, "/", "Tävlingar", "page"],
-    [null, "/competitions/c1/results", "Tävlingar", "true"],
+    [null, "/competitions", "Tävlingar", "page"],
+    [null, "/competitions/c1", "Tävlingar", "true"],
+    [null, "/competitions/c1/classes/k1", "Tävlingar", "true"],
+    [null, "/results", "Resultat", "page"],
+    [null, "/competitions/c1/results", "Resultat", "true"],
+    [null, "/competitions/c1/results/k1", "Resultat", "true"],
     [null, "/login", "Logga in", "page"],
     ["Admin", "/admin", "Tävlingar", "page"],
     ["Admin", "/admin/competitions/c1/entries", "Tävlingar", "true"],
     ["Admin", "/admin/settings", "Sekreterarkonton", "page"],
     ["Admin", "/competitions/c1/results", "Publik vy", "true"],
+    ["Admin", "/results", "Publik vy", "true"],
     ["Secretary", "/secretary", "Välj klass", "page"],
     ["Secretary", "/secretary/class-1", "Välj klass", "true"],
   ])("marks one link for %s on %s", (role, path, label, current) => {

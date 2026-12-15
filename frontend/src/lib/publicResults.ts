@@ -25,6 +25,36 @@ export type PublicCompetitionDetailsDto = {
   classes: PublicClassDto[];
 };
 
+export type PublicEntryClassDto = PublicClassDto & { entryCount: number };
+
+export type PublicCompetitionEntryClassesDto = {
+  competition: PublicCompetitionDto;
+  classes: PublicEntryClassDto[];
+};
+
+export type PublicStartListEntryDto = {
+  entryId: string;
+  startNumber: number | null; // null until the start list is published
+  dogName: string;
+  dogBreed: string;
+  handlerName: string;
+};
+
+export type PublicStartListDto = {
+  classInfo: {
+    type: number;
+    level: number;
+    customLevelName: string;
+    sizeCategory: number;
+    judgeName: string;
+    status: number;
+    competitionId: string;
+    competitionName: string;
+  };
+  startListPublished: boolean;
+  entries: PublicStartListEntryDto[];
+};
+
 // A 404 will not fix itself, so SWR should not keep asking. Other errors are retried.
 export const publicSwrOptions = {
   shouldRetryOnError: (error: unknown) => !(error instanceof ApiError && error.status === 404),
