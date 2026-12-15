@@ -5,7 +5,13 @@ import SizeStartLists from "./SizeStartLists";
 
 vi.mock("@/components/StartList", () => ({
   __esModule: true,
-  default: ({ classId }: { classId: string }) => <div>stub-start-list {classId}</div>,
+  // The real start list has buttons and links of its own, so the stub has a button too.
+  default: ({ classId }: { classId: string }) => (
+    <div>
+      stub-start-list {classId}
+      <button type="button">stub-action {classId}</button>
+    </div>
+  ),
 }));
 
 const sizes = [
@@ -73,7 +79,11 @@ describe("SizeStartLists", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: /^xs · startlista/i })).toHaveFocus();
     await user.keyboard("{Enter}");
+    // The start list comes right after its own row, before the next size.
     await user.tab();
+    expect(screen.getByRole("button", { name: "stub-action c1" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: /^s · startlista/i })).toHaveFocus();
     await user.keyboard(" ");
 
     expect(screen.getByText("stub-start-list c1")).toBeInTheDocument();

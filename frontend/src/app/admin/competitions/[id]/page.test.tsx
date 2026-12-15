@@ -75,17 +75,12 @@ const classes = [
 const ruleSets = [{ id: "rs-1", name: "Standard 2024" }];
 
 function mockApi() {
-  // The server keeps what was saved, so the refetch after a save returns it.
-  let saved = competition;
   vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
     const method = options.method ?? "GET";
-    if (path === "/api/competitions/comp-1" && method === "GET") return saved;
+    if (path === "/api/competitions/comp-1" && method === "GET") return competition;
     if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
     if (path === "/api/rulesets" && method === "GET") return ruleSets;
-    if (path === "/api/competitions/comp-1" && method === "PUT") {
-      saved = { ...saved, ...JSON.parse(options.body as string) };
-      return undefined;
-    }
+    if (path === "/api/competitions/comp-1" && method === "PUT") return undefined;
     if (path === "/api/competitions/comp-1/classes" && method === "POST") return undefined;
     if (path === "/api/competitions/comp-1/classes/group" && method === "PUT") return undefined;
     throw new Error(`Unexpected request: ${method} ${path}`);
@@ -150,6 +145,7 @@ describe("EditCompetitionPage", () => {
     await waitFor(() => expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Redigera tävling" })).toHaveFocus();
     expect(screen.getByRole("heading", { name: "Vårtävlingen" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Tävlingen är sparad.");
   });
 
   it("creates a class via the create form", async () => {

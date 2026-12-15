@@ -28,9 +28,12 @@ describe("CompetitionHeader", () => {
     await user.click(screen.getByRole("button", { name: "Redigera tävling" }));
 
     expect(screen.getByLabelText("Namn")).toHaveValue("Club Championship");
-    expect(screen.getByRole("button", { name: "Stäng" })).toHaveAttribute("aria-expanded", "true");
+    const toggle = screen.getByRole("button", { name: "Redigera tävling" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
 
-    await user.click(screen.getByRole("button", { name: "Stäng" }));
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
 
     expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument();
   });
@@ -46,7 +49,7 @@ describe("CompetitionHeader", () => {
     expect(screen.getByLabelText("Namn")).toBeInTheDocument();
   });
 
-  it("saves, closes the form and puts the focus back on the button", async () => {
+  it("saves, closes the form, says so and puts the focus back on the button", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
     render(<CompetitionHeader competition={competition} onSave={onSave} />);
@@ -62,6 +65,11 @@ describe("CompetitionHeader", () => {
     });
     await waitFor(() => expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Redigera tävling" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Tävlingen är sparad.");
+
+    // Opening the form again clears the message.
+    await user.click(screen.getByRole("button", { name: "Redigera tävling" }));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("keeps the form open with an error message when saving fails", async () => {
@@ -74,5 +82,6 @@ describe("CompetitionHeader", () => {
 
     expect(await screen.findByText(/kunde inte spara/i)).toBeInTheDocument();
     expect(screen.getByLabelText("Namn")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });

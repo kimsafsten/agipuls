@@ -13,12 +13,14 @@ export default function CompetitionHeader({
   onSave: (values: CompetitionFormValues) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const formId = useId();
 
   async function handleSubmit(values: CompetitionFormValues) {
     await onSave(values);
     setEditing(false);
+    setSaved(true);
     // The form, and the button that was focused in it, is gone: keep the focus on the page.
     toggleRef.current?.focus();
   }
@@ -35,14 +37,22 @@ export default function CompetitionHeader({
         <button
           ref={toggleRef}
           type="button"
-          onClick={() => setEditing((v) => !v)}
+          onClick={() => {
+            setEditing((v) => !v);
+            setSaved(false);
+          }}
           aria-expanded={editing}
           aria-controls={editing ? formId : undefined}
           className="rounded bg-purple px-4 py-2 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
         >
-          {editing ? "Stäng" : "Redigera tävling"}
+          Redigera tävling
         </button>
       </div>
+
+      {/* Always in the page, so that screen readers pick up the text when it appears. */}
+      <p role="status" className="mt-2 text-sm text-green-700">
+        {saved ? "Tävlingen är sparad." : ""}
+      </p>
 
       {editing && (
         <div id={formId} className="mt-4">

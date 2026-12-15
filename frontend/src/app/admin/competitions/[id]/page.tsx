@@ -33,7 +33,8 @@ export default function EditCompetitionPage() {
       method: "PUT",
       body: JSON.stringify(values),
     });
-    await mutateCompetition();
+    // Show what was saved at once. A refetch could fail and then replace the whole page with an error.
+    await mutateCompetition((current) => current && { ...current, ...values }, { revalidate: false });
   }
 
   async function handleCreateClass(values: CreateClassGroupValues) {
