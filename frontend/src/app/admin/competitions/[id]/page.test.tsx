@@ -249,6 +249,24 @@ describe("EditCompetitionPage", () => {
       await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
     });
 
+    it("removes the deleted competition from the cached list before going back to it", async () => {
+      mockApi();
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      const cache = new Map();
+      cache.set("/api/competitions", { data: [{ id: "comp-1" }, { id: "comp-2" }] });
+      render(
+        <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}>
+          <EditCompetitionPage />
+        </SWRConfig>,
+      );
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+      expect(cache.get("/api/competitions").data).toEqual([{ id: "comp-2" }]);
+    });
+
     it("does nothing when the competition deletion is not confirmed", async () => {
       mockApi();
       confirmSpy.mockReturnValue(false);
@@ -402,7 +420,28 @@ describe("EditCompetitionPage", () => {
       await user.click(await screen.findByRole("button", { name: "+ Lägg till storlek" }));
       await user.click(screen.getByRole("button", { name: "Lägg till M i A · Blåbär" }));
 
-      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/har redan den storleken/i);
+      expect(alert).not.toHaveTextContent(/anmälningar/i);
+      // The list is refetched, since the size is most likely there already.
+      await waitFor(() =>
+        expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/api/competitions/comp-1/classes")).toHaveLength(2),
+      );
+    });
+
+    it("clears an earlier error when another form is opened", async () => {
+      mockApi(twoSizes);
+      failWith(409, (path, method) => path.endsWith("/sizes") && method === "POST");
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "+ Lägg till storlek" }));
+      await user.click(screen.getByRole("button", { name: "Lägg till M i A · Blåbär" }));
+      await screen.findByRole("alert");
+
+      await user.click(screen.getByRole("button", { name: "Redigera klass" }));
+
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
   });
 });

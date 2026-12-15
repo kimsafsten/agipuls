@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import CompetitionHeader from "@/components/CompetitionHeader";
 import { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
 import ClassGroupForm, { CreateClassGroupValues, RuleSetDto } from "@/components/ClassGroupForm";
@@ -19,10 +19,12 @@ const DELETE_ICON_BUTTON_CLASS =
 
 const groupKeyOf = (c: ClassDto) => `${c.type}-${c.level}-${c.customLevelName}`;
 
-function describeActionError(err: unknown) {
-  return err instanceof ApiError && err.status === 409
-    ? "Kan inte tas bort eftersom den har anmälningar. Ta först bort anmälningarna."
-    : "Något gick fel. Försök igen.";
+const HAS_ENTRIES_MESSAGE = "Kan inte tas bort eftersom den har anmälningar. Ta först bort anmälningarna.";
+const SIZE_EXISTS_MESSAGE = "Klassen har redan den storleken. Listan har uppdaterats.";
+
+// conflictMessage says what a 409 means for the request that failed.
+function describeActionError(err: unknown, conflictMessage: string) {
+  return err instanceof ApiError && err.status === 409 ? conflictMessage : "Något gick fel. Försök igen.";
 }
 
 function countLabel(count: number, singular: string, plural: string) {
@@ -42,6 +44,7 @@ type ClassDto = {
 export default function EditCompetitionPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const { mutate } = useSWRConfig();
   const { data, error, isLoading, mutate: mutateCompetition } = useSWR<CompetitionDto>(`/api/competitions/${id}`, apiFetch);
   const { data: classes, mutate: mutateClasses } = useSWR<ClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
   const { data: ruleSets } = useSWR<RuleSetDto[]>("/api/rulesets", apiFetch);
@@ -78,13 +81,13 @@ export default function EditCompetitionPage() {
   }
 
   // Runs a delete or add request, showing why it failed. Returns whether it went through.
-  async function runAction(action: () => Promise<unknown>) {
+  async function runAction(action: () => Promise<unknown>, conflictMessage: string) {
     setActionError(null);
     try {
       await action();
       return true;
     } catch (err) {
-      setActionError(describeActionError(err));
+      setActionError(describeActionError(err, conflictMessage));
       return false;
     }
   }
@@ -95,7 +98,11 @@ export default function EditCompetitionPage() {
       return;
     }
 
-    if (await runAction(() => apiFetch(`/api/competitions/${id}`, { method: "DELETE" }))) {
+    if (await runAction(() => apiFetch(`/api/competitions/${id}`, { method: "DELETE" }), HAS_ENTRIES_MESSAGE)) {
+      // Drop it from the cached list at once, so the list does not show it until it has been refetched.
+      await mutate<CompetitionDto[]>("/api/competitions", (list) => list?.filter((c) => c.id !== id), {
+        revalidate: false,
+      });
       router.push("/admin");
     }
   }
@@ -117,8 +124,9 @@ export default function EditCompetitionPage() {
     }
 
     const query = group.map((c) => `ids=${c.id}`).join("&");
-    const ok = await runAction(() =>
-      apiFetch(`/api/competitions/${id}/classes/group?${query}`, { method: "DELETE" }),
+    const ok = await runAction(
+      () => apiFetch(`/api/competitions/${id}/classes/group?${query}`, { method: "DELETE" }),
+      HAS_ENTRIES_MESSAGE,
     );
     if (ok) await afterClassesDeleted(group, groupKey);
   }
@@ -128,16 +136,18 @@ export default function EditCompetitionPage() {
       return;
     }
 
-    if (await runAction(() => apiFetch(`/api/classes/${c.id}`, { method: "DELETE" }))) {
+    if (await runAction(() => apiFetch(`/api/classes/${c.id}`, { method: "DELETE" }), HAS_ENTRIES_MESSAGE)) {
       await afterClassesDeleted([c], groupKeyOf(c));
     }
   }
 
   async function handleAddSize(group: ClassDto[], sizeCategory: number) {
-    const ok = await runAction(() =>
-      apiFetch(`/api/classes/${group[0].id}/sizes`, { method: "POST", body: JSON.stringify({ sizeCategory }) }),
+    await runAction(
+      () => apiFetch(`/api/classes/${group[0].id}/sizes`, { method: "POST", body: JSON.stringify({ sizeCategory }) }),
+      SIZE_EXISTS_MESSAGE,
     );
-    if (ok) await mutateClasses();
+    // Also after a refusal: the size is most likely there already, so the list on screen is out of date.
+    await mutateClasses();
   }
 
   if (isLoading) return <p>Laddar…</p>;
@@ -148,7 +158,7 @@ export default function EditCompetitionPage() {
   const groups = new Map<string, ClassDto[]>();
   for (const c of classes ?? []) {
     const key = groupKeyOf(c);
-    groups.set(key,[...(groups.get(key) ?? []), c]);
+    groups.set(key, [...(groups.get(key) ?? []), c]);
   }
 
   return (
@@ -159,7 +169,10 @@ export default function EditCompetitionPage() {
         <h2 className="font-heading text-2xl font-bold text-navy">Klasser</h2>
         <div className="flex items-center gap-4">
           <button
-            onClick={() => setShowAddClassForm((v) => !v)}
+            onClick={() => {
+              setActionError(null);
+              setShowAddClassForm((v) => !v);
+            }}
             className="rounded bg-purple px-4 py-2 font-medium text-white"
           >
             {showAddClassForm ? "Stäng" : "+ Ny klass"}
@@ -203,7 +216,10 @@ export default function EditCompetitionPage() {
                 </div>
                 <div className="flex items-center gap-4">
                   <button
-                    onClick={() => setEditingKey(editingKey === key ? null : key)}
+                    onClick={() => {
+                      setActionError(null);
+                      setEditingKey(editingKey === key ? null : key);
+                    }}
                     className="text-sm text-purple hover:underline"
                   >
                     {editingKey === key ? "Stäng" : "Redigera klass"}
@@ -239,7 +255,10 @@ export default function EditCompetitionPage() {
               {missingSizes.length > 0 && (
                 <div className="mt-2 flex flex-wrap items-center gap-3">
                   <button
-                    onClick={() => setAddSizeKey(addSizeKey === key ? null : key)}
+                    onClick={() => {
+                      setActionError(null);
+                      setAddSizeKey(addSizeKey === key ? null : key);
+                    }}
                     aria-expanded={addSizeKey === key}
                     className="text-sm text-purple hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
                   >

@@ -3,6 +3,7 @@ using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace AgiPuls.Api.Controllers
 {
@@ -249,7 +250,7 @@ namespace AgiPuls.Api.Controllers
             {
                 await Db.SaveChangesAsync();
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
                 // Two requests adding the same size at once; the unique index lets only one through.
                 return Conflict("This class already has that size.");
