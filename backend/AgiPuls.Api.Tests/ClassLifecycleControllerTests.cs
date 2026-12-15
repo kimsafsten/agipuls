@@ -560,7 +560,7 @@ public class ClassLifecycleControllerTests
 
         var secretary = await new ResultsController(db) { ControllerContext = lifecycle.ControllerContext }
             .GetClassResults(classId);
-        var visitor = await new PublicController(db).GetClassResults(classId);
+        var visitor = await new PublicController(db, TimeProvider.System).GetClassResults(classId);
         Assert.Equal(1.5m, Assert.Single(secretary.Value!.Entries).Score!.TimeFaults);
         Assert.Equal(1.5m, Assert.Single(visitor.Value!.Entries).TimeFaults);
     }

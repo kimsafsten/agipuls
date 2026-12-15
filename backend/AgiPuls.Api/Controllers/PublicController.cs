@@ -1,5 +1,7 @@
+using System.Globalization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using AgiPuls.Api.Ordering;
 using AgiPuls.Api.Scoring;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +12,7 @@ namespace AgiPuls.Api.Controllers
     // organizer-scoped bases. Only the fields in the records below ever leave the API.
     [ApiController]
     [Route("api/public")]
-    public class PublicController(AgiPulsDbContext db) : ControllerBase
+    public class PublicController(AgiPulsDbContext db, TimeProvider clock) : ControllerBase
     {
         public record PublicCompetitionDto(Guid Id, string Name, string Location, DateOnly Date, string ContactEmail);
 
@@ -35,12 +37,125 @@ namespace AgiPuls.Api.Controllers
         public record PublicClassResultsDto(
             PublicClassInfoDto ClassInfo, IReadOnlyList<PublicResultEntryDto> Entries);
 
+        // The entry count covers every dog entered, whether or not the start order is published.
+        public record PublicEntryClassDto(
+            Guid Id, ClassType Type, ClassLevel Level, string CustomLevelName, SizeCategory SizeCategory,
+            string JudgeName, ClassStatus Status, int EntryCount);
+
+        public record PublicCompetitionEntryClassesDto(
+            PublicCompetitionDto Competition, IReadOnlyList<PublicEntryClassDto> Classes);
+
+        public record PublicStartListClassInfoDto(
+            ClassType Type, ClassLevel Level, string CustomLevelName, SizeCategory SizeCategory,
+            string JudgeName, ClassStatus Status, Guid CompetitionId, string CompetitionName);
+
+        // StartNumber is null until the start list is published.
+        public record PublicStartListEntryDto(
+            Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName);
+
+        public record PublicStartListDto(
+            PublicStartListClassInfoDto ClassInfo, bool StartListPublished,
+            IReadOnlyList<PublicStartListEntryDto> Entries);
+
+        // Competitions that are today or later, the soonest first: entry lists and start lists.
         [HttpGet("competitions")]
-        public async Task<ActionResult<IEnumerable<PublicCompetitionDto>>> ListCompetitions() =>
-            await db.Competitions
+        public async Task<ActionResult<IEnumerable<PublicCompetitionDto>>> ListCompetitions()
+        {
+            var today = Today();
+            return await db.Competitions
+                .Where(c => c.Date >= today)
+                .OrderBy(c => c.Date).ThenBy(c => c.Name)
+                .Select(c => new PublicCompetitionDto(c.Id, c.Name, c.Location, c.Date, c.ContactEmail))
+                .ToListAsync();
+        }
+
+        // The competitions that run today: the start page links straight to their start lists
+        // and results.
+        [HttpGet("competitions/today")]
+        public async Task<ActionResult<IEnumerable<PublicCompetitionDto>>> ListTodaysCompetitions()
+        {
+            var today = Today();
+            return await db.Competitions
+                .Where(c => c.Date == today)
+                .OrderBy(c => c.Name)
+                .Select(c => new PublicCompetitionDto(c.Id, c.Name, c.Location, c.Date, c.ContactEmail))
+                .ToListAsync();
+        }
+
+        // Competitions that are today or earlier, the latest first: results. Today is in both
+        // lists, since a competition has a start list and results on the same day.
+        [HttpGet("results")]
+        public async Task<ActionResult<IEnumerable<PublicCompetitionDto>>> ListResultCompetitions()
+        {
+            var today = Today();
+            return await db.Competitions
+                .Where(c => c.Date <= today)
                 .OrderByDescending(c => c.Date).ThenBy(c => c.Name)
                 .Select(c => new PublicCompetitionDto(c.Id, c.Name, c.Location, c.Date, c.ContactEmail))
                 .ToListAsync();
+        }
+
+        // Every class, whatever its status, so the entries can be seen before the competition.
+        [HttpGet("competitions/{competitionId}/classes")]
+        public async Task<ActionResult<PublicCompetitionEntryClassesDto>> GetCompetitionClasses(Guid competitionId)
+        {
+            var competition = await db.Competitions.SingleOrDefaultAsync(c => c.Id == competitionId);
+            if (competition is null)
+            {
+                return NotFound();
+            }
+
+            var classes = await db.Classes
+                .Where(c => c.CompetitionId == competitionId)
+                .OrderBy(c => c.Type).ThenBy(c => c.Level).ThenBy(c => c.CustomLevelName).ThenBy(c => c.SizeCategory)
+                .Select(c => new PublicEntryClassDto(
+                    c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.JudgeName, c.Status,
+                    db.Entries.Count(e => e.ClassId == c.Id)))
+                .ToListAsync();
+
+            return new PublicCompetitionEntryClassesDto(
+                new PublicCompetitionDto(
+                    competition.Id, competition.Name, competition.Location, competition.Date, competition.ContactEmail),
+                classes);
+        }
+
+        // Before the start list is published the entries are listed alphabetically and without
+        // start numbers: the order may already have been generated, and it must stay hidden until
+        // the organizer publishes it. After that it is the running order, as the admin sees it.
+        [HttpGet("classes/{classId}/start-list")]
+        public async Task<ActionResult<PublicStartListDto>> GetStartList(Guid classId)
+        {
+            var classEntity = await db.Classes
+                .Include(c => c.Competition)
+                .SingleOrDefaultAsync(c => c.Id == classId);
+            if (classEntity is null)
+            {
+                return NotFound();
+            }
+
+            var entries = await db.Entries
+                .Where(e => e.ClassId == classId)
+                .Include(e => e.Dog).ThenInclude(d => d!.Handler)
+                .ToListAsync();
+
+            var published = classEntity.Status != ClassStatus.Draft;
+
+            // The page leads with the dog's name, so that is what the alphabetical order follows.
+            var ordered = published
+                ? RunningOrderMover.InRunningOrder(entries)
+                : entries.OrderBy(e => e.Dog!.Name, Swedish).ThenBy(e => e.Dog!.Handler!.Name, Swedish).ToList();
+
+            var rows = ordered
+                .Select(e => new PublicStartListEntryDto(
+                    e.Id, published ? e.StartNumber : null, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name))
+                .ToList();
+
+            var classInfo = new PublicStartListClassInfoDto(
+                classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
+                classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, classEntity.Competition!.Name);
+
+            return new PublicStartListDto(classInfo, published, rows);
+        }
 
         // Lists only the classes that have results to show.
         [HttpGet("competitions/{competitionId}")]
@@ -107,6 +222,10 @@ namespace AgiPuls.Api.Controllers
 
             return new PublicClassResultsDto(classInfo, rows);
         }
+
+        private static readonly StringComparer Swedish = StringComparer.Create(new CultureInfo("sv-SE"), ignoreCase: true);
+
+        private DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
         private static PublicResultEntryDto ToRow(Entry entry, EntryScore score, bool timeTaken)
         {
