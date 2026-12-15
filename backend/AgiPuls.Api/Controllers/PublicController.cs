@@ -21,6 +21,9 @@ namespace AgiPuls.Api.Controllers
     {
         public const int CacheSeconds = 5;
 
+        // How many dogs the results page shows as coming up.
+        private const int UpNextCount = 3;
+
         public record PublicCompetitionDto(Guid Id, string Name, string Location, DateOnly Date, string ContactEmail);
 
         public record PublicClassDto(
@@ -42,8 +45,15 @@ namespace AgiPuls.Api.Controllers
             ScoreState State, int? Placement, decimal? TimeSeconds,
             decimal? CourseFaultPoints, decimal? TimeFaults, decimal? TotalFaults);
 
+        // The only fields of a dog that has not run yet that ever leave the API.
+        public record PublicUpNextEntryDto(Guid EntryId, int? StartNumber, string DogName, string HandlerName);
+
+        // UpNext is the next dogs to run, in running order. LatestEntryId is the last dog in running
+        // order with a finished run (it is one of Entries), or null if there is none. Both are empty
+        // unless the class is running, see GetClassResults.
         public record PublicClassResultsDto(
-            PublicClassInfoDto ClassInfo, IReadOnlyList<PublicResultEntryDto> Entries);
+            PublicClassInfoDto ClassInfo, IReadOnlyList<PublicResultEntryDto> Entries,
+            IReadOnlyList<PublicUpNextEntryDto> UpNext, Guid? LatestEntryId);
 
         // The entry count covers every dog entered, whether or not the start order is published.
         public record PublicEntryClassDto(
@@ -228,21 +238,41 @@ namespace AgiPuls.Api.Controllers
             // A run is public once it is over: dogs still waiting or running, and dogs that never
             // arrived, are left out. ScoreState is declared in display order: ranked first.
             var rows = entries
-                .Where(e => scores.TryGetValue(e.Id, out var score)
-                    && score.State is ScoreState.Ranked or ScoreState.Disqualified)
+                .Where(e => IsOver(scores, e))
                 .Select(e => ToRow(e, scores[e.Id], timeTaken))
                 .OrderBy(r => r.State).ThenBy(r => r.Placement).ThenBy(r => r.StartNumber ?? int.MaxValue)
                 .ToList();
 
+            // A class left Started on an old competition is a forgotten one: nobody is scoring it.
+            var running = classEntity.Status == ClassStatus.Started && IsRecent(classEntity.Competition!.Date);
+
             var classInfo = new PublicClassInfoDto(
                 classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
                 classEntity.JudgeName, classEntity.Status, classEntity.CourseLength, classEntity.ReferenceTime,
-                classEntity.CompetitionId, classEntity.Competition!.Name, timeTaken,
-                // A class left Started on an old competition is a forgotten one: nobody is scoring it.
-                classEntity.Status == ClassStatus.Started && IsRecent(classEntity.Competition.Date));
+                classEntity.CompetitionId, classEntity.Competition!.Name, timeTaken, running);
 
-            return new PublicClassResultsDto(classInfo, rows);
+            if (!running)
+            {
+                return new PublicClassResultsDto(classInfo, rows, [], null);
+            }
+
+            // Position in the running order, not start number: a dog that was moved runs when it is
+            // moved to. Nobody has to say who is on course: dogs that are scored or absent are skipped.
+            var inOrder = RunningOrderMover.InRunningOrder(entries);
+            var upNext = inOrder
+                .Where(e => scores.TryGetValue(e.Id, out var score) && score.State == ScoreState.Unscored)
+                .Take(UpNextCount)
+                .Select(e => new PublicUpNextEntryDto(e.Id, e.StartNumber, e.Dog!.Name, e.Dog.Handler!.Name))
+                .ToList();
+            var latest = inOrder.LastOrDefault(e => IsOver(scores, e));
+
+            return new PublicClassResultsDto(classInfo, rows, upNext, latest?.Id);
         }
+
+        // A run is over once it is ranked or disqualified.
+        private static bool IsOver(IReadOnlyDictionary<Guid, EntryScore> scores, Entry entry) =>
+            scores.TryGetValue(entry.Id, out var score)
+            && score.State is ScoreState.Ranked or ScoreState.Disqualified;
 
         private static readonly StringComparer Swedish = StringComparer.Create(new CultureInfo("sv-SE"), ignoreCase: true);
 

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import ResultTable from "@/components/ResultTable";
+import UpNext from "@/components/UpNext";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds } from "@/lib/parseDecimal";
@@ -35,8 +36,9 @@ export default function ClassResultsPage() {
   }
   if (!data) return <p>Laddar…</p>;
 
-  const { classInfo, entries } = data;
+  const { classInfo, entries, upNext, latestEntryId } = data;
   const label = classLabel({ id: classId, ...classInfo });
+  const latest = entries.find((entry) => entry.entryId === latestEntryId);
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -71,10 +73,18 @@ export default function ClassResultsPage() {
         </p>
       )}
 
+      <UpNext upNext={upNext} latest={latest} timeTaken={classInfo.timeTaken} />
+
       {entries.length === 0 ? (
         <p className="mt-6 text-gray-700">Inga resultat att visa.</p>
       ) : (
-        <ResultTable caption={`Resultat för ${label}`} entries={entries} timeTaken={classInfo.timeTaken} />
+        <>
+          {/* The table is the second thing on the page once there is something above it. */}
+          {(upNext.length > 0 || latest) && (
+            <h2 className="mt-6 font-heading text-xl font-extrabold text-navy">Resultat</h2>
+          )}
+          <ResultTable caption={`Resultat för ${label}`} entries={entries} timeTaken={classInfo.timeTaken} />
+        </>
       )}
     </div>
   );
