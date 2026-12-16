@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { RuleSetDto } from "@/components/ClassGroupForm";
+import { ApiError } from "@/lib/api";
 
 export type EditClassGroupValues = {
   ruleSetId: string;
@@ -13,12 +14,14 @@ export default function ClassGroupEditForm({
   ruleSets,
   initialValues,
   showCustomLevelName,
+  ruleSetLocked,
   onSubmit,
   onCancel,
 }: {
   ruleSets: RuleSetDto[];
   initialValues: EditClassGroupValues;
   showCustomLevelName: boolean;
+  ruleSetLocked: boolean;
   onSubmit: (values: EditClassGroupValues) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -27,6 +30,10 @@ export default function ClassGroupEditForm({
   const [customLevelName, setCustomLevelName] = useState(initialValues.customLevelName ?? "");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // A choice made before the lock was known is dropped, so the form never sends a change it can't make.
+  const selectedRuleSetId = ruleSetLocked ? initialValues.ruleSetId : ruleSetId;
+  const lockedNoteId = useId();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -40,12 +47,22 @@ export default function ClassGroupEditForm({
     setSubmitting(true);
     try {
       await onSubmit({
-        ruleSetId,
+        ruleSetId: selectedRuleSetId,
         judgeName: judgeName.trim(),
         customLevelName: showCustomLevelName ? customLevelName.trim() : null,
       });
-    } catch {
-      setError("Kunde inte spara klassen.");
+    } catch (err) {
+      // A 409 can also mean a duplicate level name, so a renamed class gets the general message.
+      const ruleSetRefused =
+        err instanceof ApiError &&
+        err.status === 409 &&
+        selectedRuleSetId !== initialValues.ruleSetId &&
+        (!showCustomLevelName || customLevelName.trim() === initialValues.customLevelName);
+      setError(
+        ruleSetRefused
+          ? "Regelsetet kan inte ändras för en klass som har startat eller avslutats."
+          : "Kunde inte spara klassen.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -64,20 +81,29 @@ export default function ClassGroupEditForm({
         </label>
       )}
 
-      <label className="block">
-        <span className="block text-sm font-medium">Regelset</span>
-        <select
-          className="mt-1 w-full rounded border px-3 py-2"
-          value={ruleSetId}
-          onChange={(e) => setRuleSetId(e.target.value)}
-        >
-          {ruleSets.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div>
+        <label className="block">
+          <span className="block text-sm font-medium">Regelset</span>
+          <select
+            className="mt-1 w-full rounded border px-3 py-2 disabled:opacity-50"
+            value={selectedRuleSetId}
+            onChange={(e) => setRuleSetId(e.target.value)}
+            disabled={ruleSetLocked}
+            aria-describedby={ruleSetLocked ? lockedNoteId : undefined}
+          >
+            {ruleSets.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {ruleSetLocked && (
+          <p id={lockedNoteId} className="mt-1 text-sm text-gray-600">
+            Regelsetet kan inte ändras eftersom klassen har startat eller avslutats.
+          </p>
+        )}
+      </div>
 
       <label className="block">
         <span className="block text-sm font-medium">Domare (valfritt)</span>

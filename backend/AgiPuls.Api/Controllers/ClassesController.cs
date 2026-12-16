@@ -11,6 +11,7 @@ namespace AgiPuls.Api.Controllers
     public class ClassesController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
         private const string ClassChangedMessage = "The class changed while it was being saved. Try again.";
+        private const string RuleSetLockedMessage = "The rule set of a started or finished class cannot be changed.";
 
         public record ClassDto(
             Guid Id,
@@ -121,6 +122,11 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("Unknown RuleSetId.");
             }
 
+            if (WouldChangeLockedRuleSet([classEntity], request.RuleSetId))
+            {
+                return Conflict(RuleSetLockedMessage);
+            }
+
             if (!TryResolveCustomLevelName(classEntity.Level, request.CustomLevelName, classEntity.CustomLevelName, out var customLevelName, out var levelNameError))
             {
                 return BadRequest(levelNameError);
@@ -168,6 +174,11 @@ namespace AgiPuls.Api.Controllers
             if (!await Db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
             {
                 return BadRequest("Unknown RuleSetId.");
+            }
+
+            if (WouldChangeLockedRuleSet(classes, request.RuleSetId))
+            {
+                return Conflict(RuleSetLockedMessage);
             }
 
             var level = classes[0].Level;
@@ -339,6 +350,11 @@ namespace AgiPuls.Api.Controllers
                 return false;
             }
         }
+
+        // Placements are recalculated from the rule set on every read, so a change would alter earlier results.
+        private static bool WouldChangeLockedRuleSet(IReadOnlyCollection<Class> classes, Guid ruleSetId) =>
+            classes.Any(c => c.RuleSetId != ruleSetId)
+            && classes.Any(c => c.Status is ClassStatus.Started or ClassStatus.Finished);
 
         private static bool TryResolveCustomLevelName(ClassLevel level, string? requestedCustomLevelName, string currentCustomLevelName, out string customLevelName, out string? error)
         {
