@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
@@ -42,6 +42,7 @@ export default function ReferenceTime({
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const editing = draft !== null;
+  const effectId = useId();
 
   // The button that opened the form or the confirmation is gone, so focus is moved into it.
   useEffect(() => {
@@ -113,6 +114,7 @@ export default function ReferenceTime({
               className="mt-1 min-h-11 w-32 rounded border bg-white px-3 py-2"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              aria-describedby={isCorrection ? effectId : undefined}
             />
           </label>
           <button type="submit" disabled={submitting} className={primaryButton}>
@@ -126,6 +128,12 @@ export default function ReferenceTime({
           >
             Avbryt
           </button>
+          {/* The results are already public here, and saving has no confirmation step of its own. */}
+          {isCorrection && (
+            <p id={effectId} className="basis-full text-sm text-gray-700">
+              Ändringen räknar om tidsfel och placeringar för hela klassen.
+            </p>
+          )}
         </form>
       );
     }

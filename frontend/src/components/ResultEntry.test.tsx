@@ -741,6 +741,27 @@ describe("ResultEntry correcting a finished class", () => {
     expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
   });
 
+  it("warns that a dog without a result is left out of the result list", async () => {
+    mockApi(makeData({ status: 3 }));
+
+    renderResultEntry({ isCorrection: true });
+
+    expect(await screen.findByText("2 hundar saknar resultat och visas inte i resultatlistan.")).toBeInTheDocument();
+  });
+
+  it("warns once a dog is marked as arrived, since it has no result yet", async () => {
+    const scored = { isCompleted: true, timeSeconds: 30 };
+    mockApi(makeData({ status: 3, first: scored, second: { attendanceStatus: 1 } }), { ...baseResult, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    expect(screen.queryByText(/saknar resultat/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Markera som ankommen" }));
+
+    expect(await screen.findByText("1 hund saknar resultat och visas inte i resultatlistan.")).toBeInTheDocument();
+  });
+
   it("marks a dog that was marked as not arrived by mistake as arrived", async () => {
     mockApi(makeData({ status: 3, second: { attendanceStatus: 1 } }), { ...baseResult, rowVersion: "v2" });
     const user = userEvent.setup();

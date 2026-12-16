@@ -47,7 +47,7 @@ AgiPuls is a web-based competition system for unofficial dog agility competition
 
 AgiPuls has three separate flows depending on role: the admin prepares a competition in advance, the secretary scores it live on-site, and the competitor just follows along, browsing and watching results without an account. All three start from the same entry point and branch by who's logged in.
 
-The diagram below shows the full flow for each of the three roles. Two admin details aren't pictured: classes can be edited after they're created, and the published start list is printed for competition day via the browser's own print dialog.
+The diagram below shows the full flow for each of the three roles. Three admin details aren't pictured: classes can be edited after they're created, the published start list is printed for competition day via the browser's own print dialog, and the results of a finished class can be corrected.
 
 ![Application flow: Admin, Secretary, and Competitor steps through AgiPuls](media/diagram-application-flow.png)
 

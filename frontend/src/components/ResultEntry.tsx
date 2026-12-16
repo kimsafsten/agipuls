@@ -254,13 +254,30 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
     }
   }
 
+  // The public results only list runs that are over, so a correction can make a dog drop out of them.
+  const withoutResult = entries.filter(isUnscored).length;
+
   const finishedNotice = finished && (
-    <p className="mb-4 rounded border border-gray-400 bg-gray-100 px-4 py-2 font-medium">
-      Klassen är avslutad.{" "}
-      {isCorrection
-        ? "Ändringar sparas direkt. Skriv ut resultatlistan igen om den redan är utskriven."
-        : "Resultaten är låsta."}
-    </p>
+    <>
+      <p className="mb-4 rounded border border-gray-400 bg-gray-100 px-4 py-2 font-medium">
+        Klassen är avslutad.{" "}
+        {isCorrection
+          ? "Ändringar sparas direkt. Skriv ut resultatlistan igen om den redan är utskriven."
+          : "Resultaten är låsta."}
+      </p>
+      {/* Always there when correcting, so that screen readers announce the warning when it appears. */}
+      {isCorrection && (
+        <p
+          role="status"
+          className={
+            withoutResult > 0 ? "mb-4 rounded border border-amber-500 bg-amber-50 px-4 py-2 font-medium" : undefined
+          }
+        >
+          {withoutResult > 0 &&
+            `${withoutResult} ${withoutResult === 1 ? "hund" : "hundar"} saknar resultat och visas inte i resultatlistan.`}
+        </p>
+      )}
+    </>
   );
 
   const referenceTimeProps = { classId, classInfo, isCorrection, onChanged: () => mutate() };
@@ -276,7 +293,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
   const finishButton = classInfo.status === CLASS_STATUS.Started && (
     <FinishClassButton
       classId={classId}
-      unscoredCount={entries.filter(isUnscored).length}
+      unscoredCount={withoutResult}
       notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
       hasUnsavedTime={anyUnsavedTime}
       referenceTimeToConfirm={

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Claims;
 using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
@@ -599,17 +600,19 @@ public class ClassLifecycleControllerTests
         Assert.Null((await db.Classes.SingleAsync(c => c.Id == classId)).ReferenceTime);
     }
 
-    [Theory]
-    [InlineData(nameof(ClassLifecycleController.Start))]
-    [InlineData(nameof(ClassLifecycleController.Finish))]
-    [InlineData(nameof(ClassLifecycleController.ConfirmReferenceTime))]
-    public void StartFinishAndConfirm_RequireTheSecretaryRole(string action)
+    // The controller is open to both roles, so an action without the attribute is open to the admin.
+    // Every public method counts, so that a new action can't be forgotten.
+    [Fact]
+    public void EveryActionButSetReferenceTime_RequiresTheSecretaryRole()
     {
-        var attribute = Assert.Single(typeof(ClassLifecycleController)
-            .GetMethod(action)!
-            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+        var actions = typeof(ClassLifecycleController)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Where(m => m.Name != nameof(ClassLifecycleController.SetReferenceTime))
+            .ToList();
 
-        Assert.Equal("Secretary", ((AuthorizeAttribute)attribute).Roles);
+        Assert.NotEmpty(actions);
+        Assert.All(actions, action =>
+            Assert.Equal("Secretary", action.GetCustomAttribute<AuthorizeAttribute>()?.Roles));
     }
 
     [Theory]

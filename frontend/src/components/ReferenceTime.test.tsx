@@ -66,6 +66,28 @@ describe("ReferenceTime", () => {
     expect(button("Ändra referenstid")).toBeInTheDocument();
   });
 
+  it("says what changing the time of a finished class does", async () => {
+    const { user } = renderReferenceTime(
+      { status: 3, referenceTimeConfirmed: true, referenceTimeDue: false },
+      "line",
+      true,
+    );
+
+    await user.click(button("Ändra referenstid"));
+
+    expect(screen.getByRole("textbox", { name: /ny referenstid/i })).toHaveAccessibleDescription(
+      "Ändringen räknar om tidsfel och placeringar för hela klassen.",
+    );
+  });
+
+  it("leaves that out while the class is being scored", async () => {
+    const { user } = renderReferenceTime({ referenceTimeDue: false }, "line");
+
+    await user.click(button("Ändra referenstid"));
+
+    expect(screen.queryByText(/räknar om tidsfel/i)).not.toBeInTheDocument();
+  });
+
   it("has no time to correct when the rule set doesn't use one", () => {
     renderReferenceTime({ status: 3, usesReferenceTime: false, referenceTimeDue: false }, "line", true);
 
