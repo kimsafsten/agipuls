@@ -119,7 +119,7 @@ describe("StartList", () => {
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/publish", { method: "POST" }),
     );
-    expect(await screen.findByRole("link", { name: /skriv ut startlista/i })).toBeInTheDocument();
+    expect(await screen.findByText(/ändra löpordningen/i)).toBeInTheDocument();
   });
 
   it("explains why publishing failed when the class changed", async () => {
@@ -169,31 +169,16 @@ describe("StartList", () => {
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
 
     resolvePublish({ classInfo: { ...classInfo, status: 1 }, entries });
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: /skriv ut startlista/i })).toBeInTheDocument(),
-    );
+    expect(await screen.findByText(/ändra löpordningen/i)).toBeInTheDocument();
   });
 
-  it("disables generate and publish once the class is no longer a draft, and shows the print link", async () => {
+  it("disables generate and publish once the class is no longer a draft", async () => {
     mockApi({ status: 1 });
 
     renderStartList();
 
     expect(await screen.findByRole("button", { name: "Lotta startordning" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
-    expect(screen.getByRole("link", { name: /skriv ut startlista/i })).toHaveAttribute(
-      "href",
-      "/admin/classes/class-1/print-start-list",
-    );
-  });
-
-  it("hides the print link while the class is still a draft", async () => {
-    mockApi({ status: 0 });
-
-    renderStartList();
-
-    await screen.findByText(/buster/i);
-    expect(screen.queryByRole("link", { name: /skriv ut startlista/i })).not.toBeInTheDocument();
   });
 });
 

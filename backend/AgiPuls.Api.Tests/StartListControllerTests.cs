@@ -346,4 +346,77 @@ public class StartListControllerTests
 
         Assert.IsType<NotFoundResult>(result.Result);
     }
+
+    [Fact]
+    public async Task ListForCompetition_ReturnsEveryClassOfTheCompetitionWithItsOwnEntries()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var draftId = await SeedClassAsync(db, competitionId);
+        var publishedId = await SeedClassAsync(db, competitionId, ClassStatus.StartListPublished);
+        await SeedEntryAsync(db, draftId, "Rex");
+        await SeedEntryAsync(db, publishedId, "Buster");
+        var otherCompetitionId = await SeedCompetitionAsync(db, organizerId, "Another one");
+        await SeedEntryAsync(db, await SeedClassAsync(db, otherCompetitionId), "Alfa");
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.ListForCompetition(competitionId);
+
+        var lists = Assert.IsType<List<StartListController.CompetitionStartListDto>>(result.Value);
+        Assert.Equal(2, lists.Count);
+        var draft = lists.Single(l => l.ClassId == draftId);
+        Assert.Equal(ClassStatus.Draft, draft.ClassInfo.Status);
+        Assert.Equal("Club Championship", draft.ClassInfo.CompetitionName);
+        Assert.Equal("Rex", Assert.Single(draft.Entries).DogName);
+        Assert.Equal("Buster", Assert.Single(lists.Single(l => l.ClassId == publishedId).Entries).DogName);
+    }
+
+    [Fact]
+    public async Task ListForCompetition_OrdersClassesByTypeThenLevelThenSize()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+
+        Class NewClass(ClassType type, ClassLevel level, SizeCategory size) => new()
+        {
+            CompetitionId = competitionId,
+            Type = type,
+            Level = level,
+            SizeCategory = size,
+            RuleSetId = Guid.NewGuid(),
+        };
+
+        db.Classes.AddRange(
+            NewClass(ClassType.B, ClassLevel.Blabar, SizeCategory.XS),
+            NewClass(ClassType.A, ClassLevel.Hoppklass, SizeCategory.XS),
+            NewClass(ClassType.A, ClassLevel.Blabar, SizeCategory.L),
+            NewClass(ClassType.A, ClassLevel.Blabar, SizeCategory.S));
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.ListForCompetition(competitionId);
+
+        Assert.Equal(
+            [
+                (ClassType.A, ClassLevel.Blabar, SizeCategory.S),
+                (ClassType.A, ClassLevel.Blabar, SizeCategory.L),
+                (ClassType.A, ClassLevel.Hoppklass, SizeCategory.XS),
+                (ClassType.B, ClassLevel.Blabar, SizeCategory.XS),
+            ],
+            result.Value!.Select(l => (l.ClassInfo.Type, l.ClassInfo.Level, l.ClassInfo.SizeCategory)));
+    }
+
+    [Fact]
+    public async Task ListForCompetition_WhenOrganizerDoesNotOwnCompetition_ReturnsNotFound()
+    {
+        using var db = CreateDb();
+        var competitionId = await SeedCompetitionAsync(db, Guid.NewGuid());
+
+        var controller = CreateController(db, Guid.NewGuid());
+        var result = await controller.ListForCompetition(competitionId);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
 }

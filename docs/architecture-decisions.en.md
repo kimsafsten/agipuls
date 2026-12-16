@@ -16,7 +16,7 @@ When generating the start list: if the same handler has more than one dog in the
 
 ## Drag-and-drop of running order (RunningOrder)
 
-**Implemented in sprint 2.2 (issue #64).** A separate `RunningOrder` field on `Entry`, distinct from the fixed `StartNumber`. It starts out equal to the start number, and a late entry is placed last. Moving an entry only changes the running order, never the start number, and results and placements are unaffected. The lists follow the running order, and the printed start list shows the original start numbers.
+**Implemented in sprint 2.2 (issue #64).** A separate `RunningOrder` field on `Entry`, distinct from the fixed `StartNumber`. It starts out equal to the start number, and a late entry is placed last. Moving an entry only changes the running order, never the start number, and results and placements are unaffected. The lists on screen follow the running order. The printed lists are sorted by start number instead (issue #73).
 
 The work is split by who knows what and when:
 
@@ -32,7 +32,11 @@ One known gap: the rule that nothing can be placed before a completed dog is che
 
 ## Secretariat's printed form
 
-A print view of the start list with empty columns for faults/time/status, intended as a paper-based backup during the competition day in case the technology breaks down. Cut because the whole point of AgiPuls is to avoid the paper process — but worth reintroducing if secretariats in practice want a physical backup.
+**Implemented in sprint 2.2 (issue #73).** A paper backup for the competition day in case the technology breaks down: each class listed with empty cells for refusals, course faults, time and status. It was first cut because the whole point of AgiPuls is to avoid the paper process.
+
+Papers for a competition are usually printed in one go, so printing is done from the competition, not from each class: all start lists, all secretary forms or both, one class per page. This replaces the earlier print page for a single class. Only published classes are included, and the page names the unpublished ones that are left out.
+
+Both kinds of list are sorted by start number, which makes a dog quick to find on paper. The paper therefore doesn't show that a dog has been moved in the running order.
 
 ## Import with matching (find-or-create) against Handler/Dog
 

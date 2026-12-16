@@ -24,7 +24,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="sv"
       className={`${nunito.variable} ${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      {/* Page breaks inside a flex container are unreliable in print, so it is a plain block there. */}
+      <body className="min-h-full flex flex-col print:block">{children}</body>
     </html>
   );
 }
