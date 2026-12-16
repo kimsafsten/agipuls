@@ -12,7 +12,9 @@ Every button press in the secretariat's results view would create a row here ins
 
 ## Start list spread rule
 
-When generating the start list: if the same handler has more than one dog in the same class, spread their runs at least 10 slots apart (or as far as possible if the class is smaller), so no one has to run with two dogs back to back. The MVP just uses a plain random order without this rule.
+When generating the start list: if the same handler has more than one dog in the same class, spread their runs at least 10 slots apart (or as far as possible if the class is smaller), so no one has to run with two dogs back to back.
+
+**Implemented in sprint 2.2 (issue #70).** Handlers are told apart by email (by name if there is none), so a family sharing an email counts as one handler. Late entries are still placed last, and manual moves are not checked against the rule. Small classes leave little to chance: with 8 runs, a handler with two dogs always gets the first and the last.
 
 ## Drag-and-drop of running order (RunningOrder)
 

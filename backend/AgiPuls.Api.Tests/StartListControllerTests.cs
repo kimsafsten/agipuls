@@ -68,9 +68,10 @@ public class StartListControllerTests
         return classEntity.Id;
     }
 
-    private static async Task<Guid> SeedEntryAsync(AgiPulsDbContext db, Guid classId, string dogName)
+    private static async Task<Guid> SeedEntryAsync(
+        AgiPulsDbContext db, Guid classId, string dogName, string email = "anna@example.com")
     {
-        var handler = new Handler { Name = "Anna Andersson", Email = "anna@example.com" };
+        var handler = new Handler { Name = "Anna Andersson", Email = email };
         var dog = new Dog { Name = dogName, Breed = "Border Collie", DateOfBirth = new DateOnly(2022, 6, 5), HandlerId = handler.Id };
         var entry = new Entry { DogId = dog.Id, ClassId = classId };
 
@@ -120,6 +121,27 @@ public class StartListControllerTests
 
         var entries = await db.Entries.Where(e => e.ClassId == classId).ToListAsync();
         Assert.All(entries, e => Assert.Equal(e.StartNumber, e.RunningOrder));
+    }
+
+    [Fact]
+    public async Task Generate_PutsOneHandlersDogsAsFarApartAsTheClassAllows()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        await SeedEntryAsync(db, classId, "Rex");
+        await SeedEntryAsync(db, classId, "Buster");
+        await SeedEntryAsync(db, classId, "Alfa", "bo@example.com");
+        await SeedEntryAsync(db, classId, "Bella", "cia@example.com");
+        await SeedEntryAsync(db, classId, "Molly", "dan@example.com");
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.Generate(classId);
+
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        var annas = dto.Entries.Where(e => e.DogName is "Rex" or "Buster").Select(e => e.StartNumber);
+        Assert.Equal([1, 5], annas);
     }
 
     [Fact]
