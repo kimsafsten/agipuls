@@ -11,8 +11,15 @@ function Sheet({
   title,
   columnCount,
   columns,
+  headingExtra,
   children,
-}: SheetProps & { title: string; columnCount: number; columns: ReactNode; children: ReactNode }) {
+}: SheetProps & {
+  title: string;
+  columnCount: number;
+  columns: ReactNode;
+  headingExtra?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="mt-10 break-before-page first:break-before-auto print:mt-0">
       <table className="w-full border-collapse text-left">
@@ -26,6 +33,7 @@ function Sheet({
                 {classInfo.competitionName}
                 {classInfo.judgeName && <> · Domare: {classInfo.judgeName}</>}
               </p>
+              {headingExtra}
             </th>
           </tr>
           <tr className="border-b">{columns}</tr>
@@ -68,6 +76,8 @@ export function StartListSheet({ list }: SheetProps) {
 // In the same order as the secretary enters them on the tablet.
 const FILL_IN_COLUMNS = ["Vägringar", "5-fel", "Tid", "Status"];
 const CELL_CLASS = "border border-gray-500 px-2";
+// Set once per class, and needed to work out time faults.
+const CLASS_FIELDS = ["Banlängd (meter)", "Referenstid (sekunder)"];
 
 // The paper backup for the secretary, with empty cells to write the results in.
 export function SecretaryFormSheet({ list }: SheetProps) {
@@ -76,6 +86,15 @@ export function SecretaryFormSheet({ list }: SheetProps) {
       list={list}
       title="Sekretariatslista"
       columnCount={2 + FILL_IN_COLUMNS.length}
+      headingExtra={
+        <p className="mt-4 flex flex-wrap gap-x-10 gap-y-4">
+          {CLASS_FIELDS.map((field) => (
+            <span key={field} className="flex gap-2">
+              {field}: <span className="w-32 border-b border-gray-500" />
+            </span>
+          ))}
+        </p>
+      }
       columns={
         <>
           <th className={`${CELL_CLASS} w-12 py-1`}>Nr</th>

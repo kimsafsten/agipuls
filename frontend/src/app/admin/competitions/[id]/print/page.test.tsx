@@ -5,9 +5,11 @@ import { SWRConfig } from "swr";
 import PrintCompetitionPage from "./page";
 import { apiFetch } from "@/lib/api";
 
-function renderPage() {
+// Pass the same cache twice to visit the page again. Deduping is off so that the second visit
+// fetches at once.
+function renderPage(cache = new Map()) {
   return render(
-    <SWRConfig value={{ provider: () => new Map() }}>
+    <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}>
       <PrintCompetitionPage />
     </SWRConfig>,
   );
@@ -83,6 +85,21 @@ describe("PrintCompetitionPage", () => {
     expect(await screen.findByText(/kunde inte ladda startlistorna/i)).toBeInTheDocument();
   });
 
+  it("keeps the lists printable but warns that they may be outdated when they can't be refreshed", async () => {
+    const cache = new Map();
+    mockLists();
+    const firstVisit = renderPage(cache);
+    await screen.findByRole("heading", { name: /startlista ·/i });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    firstVisit.unmount();
+
+    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+    renderPage(cache);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kan vara inaktuella/i);
+    expect(screen.getByRole("button", { name: "Skriv ut" })).toBeEnabled();
+  });
+
   it("asks for the lists of the whole competition", async () => {
     mockLists();
 
@@ -151,6 +168,17 @@ describe("PrintCompetitionPage", () => {
     expect(cells.slice(2).map((c) => c.textContent)).toEqual(["", "", "", ""]);
   });
 
+  it("has room for the course length and reference time on the secretary form only", async () => {
+    mockLists();
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: /sekretariatslista/i });
+    expect(tableOf(/sekretariatslista/i)).toHaveTextContent("Banlängd (meter):");
+    expect(tableOf(/sekretariatslista/i)).toHaveTextContent("Referenstid (sekunder):");
+    expect(tableOf(/startlista ·/i)).not.toHaveTextContent(/banlängd|referenstid/i);
+  });
+
   it("prints only the selected kind of list", async () => {
     mockLists();
     const user = userEvent.setup();
@@ -190,6 +218,23 @@ describe("PrintCompetitionPage", () => {
 
     expect(await screen.findByText(/inte är publicerad/i)).toHaveTextContent("Blåbär A L");
     expect(screen.queryByText("Alfa")).not.toBeInTheDocument();
+  });
+
+  it("includes classes that have started or finished", async () => {
+    mockLists([
+      { ...published, classId: "class-4", classInfo: { ...classInfo, sizeCategory: 0, status: 2 } },
+      { ...published, classId: "class-5", classInfo: { ...classInfo, sizeCategory: 1, status: 3 } },
+    ]);
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Startlista · Blåbär A XS" });
+    expect(sheetHeadings()).toEqual([
+      "Startlista · Blåbär A XS",
+      "Startlista · Blåbär A S",
+      "Sekretariatslista · Blåbär A XS",
+      "Sekretariatslista · Blåbär A S",
+    ]);
   });
 
   it("leaves out classes without entries", async () => {

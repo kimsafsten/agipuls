@@ -40,6 +40,13 @@ export default function PrintCompetitionPage() {
         </Link>
         <h1 className="font-heading text-2xl font-extrabold text-navy">Skriv ut listor</h1>
 
+        {/* There is an error alongside data when the lists on screen are from an earlier fetch. */}
+        {error && (
+          <p role="alert" className="max-w-2xl rounded border border-red-700 bg-red-50 px-4 py-2 text-red-700">
+            Listorna kunde inte uppdateras och kan vara inaktuella. Sena ändringar kan saknas.
+          </p>
+        )}
+
         <fieldset className="flex flex-wrap gap-x-6 gap-y-2">
           <legend className="sr-only">Vilka listor ska skrivas ut?</legend>
           <label className="flex min-h-11 items-center gap-2">

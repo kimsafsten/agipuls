@@ -32,7 +32,7 @@ One known gap: the rule that nothing can be placed before a completed dog is che
 
 ## Secretariat's printed form
 
-**Implemented in sprint 2.2 (issue #73).** A paper backup for the competition day in case the technology breaks down: each class listed with empty cells for refusals, course faults, time and status. It was first cut because the whole point of AgiPuls is to avoid the paper process.
+**Implemented in sprint 2.2 (issue #73).** A paper backup for the competition day in case the technology breaks down: each class listed with empty cells for refusals, course faults, time and status, and with room for the course length and reference time. It was first cut because the whole point of AgiPuls is to avoid the paper process.
 
 Papers for a competition are usually printed in one go, so printing is done from the competition, not from each class: all start lists, all secretary forms or both, one class per page. This replaces the earlier print page for a single class. Only published classes are included, and the page names the unpublished ones that are left out.
 

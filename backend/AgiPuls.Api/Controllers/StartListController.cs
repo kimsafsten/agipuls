@@ -39,7 +39,7 @@ namespace AgiPuls.Api.Controllers
         }
 
         // Everything the competition's printed lists need, in one request, so that a print never
-        // holds just some of the classes. Same class order as the competition page.
+        // holds just some of the classes. Same class order as the public pages.
         [HttpGet("competitions/{competitionId}/start-lists")]
         public async Task<ActionResult<List<CompetitionStartListDto>>> ListForCompetition(Guid competitionId)
         {
