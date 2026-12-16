@@ -40,6 +40,10 @@ Papers for a competition are usually printed in one go, so printing is done from
 
 Both kinds of list are sorted by start number, which makes a dog quick to find on paper. The paper therefore doesn't show that a dog has been moved in the running order.
 
+## Printed result lists
+
+**Implemented in sprint 2.2 (issue #74).** Result lists are printed from the same page as the other lists, not from the public results page, so that the admin can pick the finished classes and say how many get a prize and a rosette. Only finished classes are offered. A shared last place gets the award too. The numbers are not saved, and a competition that only rewards clear runs enters at most as many as there are clear runs. Setting both when the start list is published is a later step (issue #96).
+
 ## Import with matching (find-or-create) against Handler/Dog
 
 **Partly implemented in sprint 2.2 (issue #72): within one competition.** The MVP created a new `Handler` and `Dog` row for every imported row. Import and manual add now reuse the rows already entered in the same competition. Two registrations are the same dog when the handler's email and name and the dog's name match, ignoring casing and extra spaces; the handler's name is part of it because a family often shares one email. A row is never changed, since it is what start lists and results show: it is reused only when it says the same as the new registration, and otherwise a new row is created. A blank breed, a year-only date of birth in the right year and a name or breed written all in lowercase count as saying the same, but only in the new registration: a stored row with a blank breed or a lowercase name is not reused by a fuller one.

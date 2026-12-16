@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
 import { classLabel } from "@/components/AddEntryForm";
+import { faultBreakdown } from "@/components/ResultTable";
+import RosetteIcon from "@/components/RosetteIcon";
+import TrophyIcon from "@/components/TrophyIcon";
+import { formatSeconds } from "@/lib/parseDecimal";
+import { SCORE_STATE, type PublicClassResultsDto, type PublicResultEntryDto } from "@/lib/publicResults";
 import type { CompetitionStartListDto, StartListEntryDto } from "@/lib/startList";
 
 type SheetProps = { list: CompetitionStartListDto };
@@ -120,6 +125,99 @@ export function SecretaryFormSheet({ list }: SheetProps) {
           {FILL_IN_COLUMNS.map((column) => (
             <td key={column} className={CELL_CLASS} />
           ))}
+        </tr>
+      ))}
+    </Sheet>
+  );
+}
+
+// Disqualified runs have no placement, so they never get one. A shared last place gets it too.
+const isAwarded = (entry: PublicResultEntryDto, count: number) =>
+  entry.placement !== null && entry.placement <= count;
+
+function AwardMark({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <span>
+      {icon}
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+export function ResultSheet({
+  list,
+  results: { classInfo, entries },
+  prizes,
+  rosettes,
+}: SheetProps & { results: PublicClassResultsDto; prizes: number; rosettes: number }) {
+  const { timeTaken, courseLength, referenceTime } = classInfo;
+
+  return (
+    <Sheet
+      list={list}
+      title="Resultatlista"
+      columnCount={timeTaken ? 5 : 4}
+      headingExtra={
+        <>
+          <p className="text-gray-700">
+            Banlängd: {courseLength} m
+            {timeTaken && referenceTime !== null && <> · Referenstid: {formatSeconds(referenceTime)} s</>}
+          </p>
+          <p className="mt-2 flex gap-4 text-sm">
+            <span className="flex items-center gap-1">
+              <TrophyIcon /> Pris
+            </span>
+            <span className="flex items-center gap-1">
+              <RosetteIcon /> Rosett
+            </span>
+          </p>
+        </>
+      }
+      columns={
+        <>
+          <th className="py-1 pr-4">Plats</th>
+          <th className="py-1 pr-4">
+            <span className="sr-only">Utmärkelse</span>
+          </th>
+          <th className="py-1 pr-4">Hund och förare</th>
+          {timeTaken && <th className="py-1 pr-4 text-right">Tid</th>}
+          <th className="py-1 text-right">Fel</th>
+        </>
+      }
+    >
+      {entries.map((entry) => (
+        <tr key={entry.entryId} className="break-inside-avoid border-b align-top">
+          <td className="py-1 pr-4 font-medium">{entry.placement ?? "–"}</td>
+          <td className="py-1 pr-4">
+            <span className="flex gap-1">
+              {isAwarded(entry, prizes) && <AwardMark icon={<TrophyIcon />} label="Pris" />}
+              {isAwarded(entry, rosettes) && <AwardMark icon={<RosetteIcon />} label="Rosett" />}
+            </span>
+          </td>
+          <td className="py-1 pr-4">
+            <div>
+              {entry.dogName}
+              {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>}
+            </div>
+            <div className="text-sm">{entry.handlerName}</div>
+          </td>
+          {entry.state === SCORE_STATE.Disqualified ? (
+            <td colSpan={timeTaken ? 2 : 1} className="py-1 text-right">
+              Diskvalificerad
+            </td>
+          ) : (
+            <>
+              {timeTaken && (
+                <td className="py-1 pr-4 text-right">
+                  {entry.timeSeconds === null ? "–" : `${formatSeconds(entry.timeSeconds)} s`}
+                </td>
+              )}
+              <td className="py-1 text-right">
+                {formatSeconds(entry.totalFaults ?? 0)}
+                <span className="block text-xs">{faultBreakdown(entry)}</span>
+              </td>
+            </>
+          )}
         </tr>
       ))}
     </Sheet>
