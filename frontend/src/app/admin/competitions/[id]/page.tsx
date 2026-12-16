@@ -165,9 +165,9 @@ export default function EditCompetitionPage() {
     <div>
       <CompetitionHeader competition={data} onSave={handleSubmit} />
 
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-2xl font-bold text-navy">Klasser</h2>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <button
             onClick={() => {
               setActionError(null);
@@ -182,6 +182,12 @@ export default function EditCompetitionPage() {
             className="rounded bg-purple px-4 py-2 font-medium text-white"
           >
             Hantera anmälningar →
+          </Link>
+          <Link
+            href={`/admin/competitions/${id}/print`}
+            className="rounded border border-purple px-4 py-2 font-medium text-purple"
+          >
+            Skriv ut listor →
           </Link>
         </div>
       </div>

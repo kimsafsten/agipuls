@@ -139,6 +139,17 @@ describe("EditCompetitionPage", () => {
     expect(screen.getByText(/xs/i)).toBeInTheDocument();
   });
 
+  it("links to printing the lists of the whole competition", async () => {
+    mockApi();
+
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: /skriv ut listor/i })).toHaveAttribute(
+      "href",
+      "/admin/competitions/comp-1/print",
+    );
+  });
+
   it("saves the competition, stays on the page and shows the new details", async () => {
     mockApi();
     const user = userEvent.setup();

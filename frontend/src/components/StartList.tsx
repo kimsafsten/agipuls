@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import useSWR from "swr";
 import SortableList from "@/components/SortableList";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -20,7 +19,6 @@ export default function StartList({ classId }: { classId: string }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
   const canEdit = data?.classInfo.status === DRAFT_STATUS;
-  const isPublished = data !== undefined && !canEdit;
   // The admin moves entries between publishing and the start; from then on it is the secretary's.
   const canReorder = data?.classInfo.status === CLASS_STATUS.StartListPublished;
   const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/start-list/move`, data, mutate);
@@ -86,11 +84,6 @@ export default function StartList({ classId }: { classId: string }) {
         >
           Publicera startlista
         </button>
-        {isPublished && (
-          <Link href={`/admin/classes/${classId}/print-start-list`} className="text-sm text-purple hover:underline">
-            Skriv ut startlista →
-          </Link>
-        )}
       </div>
 
       {publishError && (

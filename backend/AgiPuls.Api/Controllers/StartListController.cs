@@ -23,6 +23,9 @@ namespace AgiPuls.Api.Controllers
 
         public record StartListDto(ClassInfoDto ClassInfo, IReadOnlyList<StartListEntryDto> Entries);
 
+        public record CompetitionStartListDto(
+            Guid ClassId, ClassInfoDto ClassInfo, IReadOnlyList<StartListEntryDto> Entries);
+
         [HttpGet("classes/{classId}/start-list")]
         public async Task<ActionResult<StartListDto>> Get(Guid classId)
         {
@@ -33,6 +36,34 @@ namespace AgiPuls.Api.Controllers
             }
 
             return await BuildStartListDto(classEntity);
+        }
+
+        // Everything the competition's printed lists need, in one request, so that a print never
+        // holds just some of the classes. Same class order as the public pages.
+        [HttpGet("competitions/{competitionId}/start-lists")]
+        public async Task<ActionResult<List<CompetitionStartListDto>>> ListForCompetition(Guid competitionId)
+        {
+            if (!await OwnsCompetition(competitionId))
+            {
+                return NotFound();
+            }
+
+            var classes = await Db.Classes
+                .Where(c => c.CompetitionId == competitionId)
+                .Include(c => c.Competition)
+                .OrderBy(c => c.Type).ThenBy(c => c.Level).ThenBy(c => c.CustomLevelName).ThenBy(c => c.SizeCategory)
+                .ToListAsync();
+
+            var classIds = classes.Select(c => c.Id).ToList();
+            var entries = await Db.Entries
+                .Where(e => classIds.Contains(e.ClassId))
+                .Include(e => e.Dog).ThenInclude(d => d!.Handler)
+                .ToListAsync();
+            var entriesByClass = entries.ToLookup(e => e.ClassId);
+
+            return classes
+                .Select(c => new CompetitionStartListDto(c.Id, ToClassInfoDto(c), ToOrderedDtos(entriesByClass[c.Id])))
+                .ToList();
         }
 
         [HttpPost("classes/{classId}/start-list/generate")]
@@ -130,12 +161,13 @@ namespace AgiPuls.Api.Controllers
                 .Include(e => e.Dog).ThenInclude(d => d!.Handler)
                 .ToListAsync();
 
-            var classInfo = new ClassInfoDto(
-                classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
-                classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, classEntity.Competition!.Name);
-
-            return new StartListDto(classInfo, ToOrderedDtos(entries));
+            return new StartListDto(ToClassInfoDto(classEntity), ToOrderedDtos(entries));
         }
+
+        // Competition must be loaded.
+        private static ClassInfoDto ToClassInfoDto(Class classEntity) => new(
+            classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
+            classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, classEntity.Competition!.Name);
 
         // In running order; the start numbers shown are the original ones.
         private static List<StartListEntryDto> ToOrderedDtos(IEnumerable<Entry> entries) =>

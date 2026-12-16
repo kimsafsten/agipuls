@@ -21,3 +21,5 @@ export type StartListDto = {
   classInfo: ClassInfoDto;
   entries: StartListEntryDto[];
 };
+
+export type CompetitionStartListDto = StartListDto & { classId: string };

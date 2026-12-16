@@ -20,7 +20,7 @@ export default function SiteShell({
           <NavMenu />
         </Suspense>
       </header>
-      <main className="flex-1 px-6 py-8">{children}</main>
+      <main className="flex-1 px-6 py-8 print:p-0">{children}</main>
     </>
   );
 }
