@@ -80,7 +80,7 @@ export default function EditCompetitionPage() {
       });
     } catch (err) {
       // A class may have started since the page was loaded, which locks its rule set.
-      mutateClasses();
+      await mutateClasses();
       throw err;
     }
     setEditingKey(null);
