@@ -54,12 +54,12 @@ namespace AgiPuls.Api.Controllers
                 .Include(e => e.Dog).ThenInclude(d => d!.Handler)
                 .ToListAsync();
 
-            var shuffled = entries.OrderBy(_ => Random.Shared.Next()).ToList();
+            var order = StartOrder.Draw(entries, Random.Shared);
 
-            for (var i = 0; i < shuffled.Count; i++)
+            for (var i = 0; i < order.Count; i++)
             {
-                shuffled[i].StartNumber = i + 1;
-                shuffled[i].RunningOrder = i + 1;
+                order[i].StartNumber = i + 1;
+                order[i].RunningOrder = i + 1;
             }
 
             await Db.SaveChangesAsync();
