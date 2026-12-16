@@ -1,7 +1,9 @@
+using System.Reflection;
 using System.Security.Claims;
 using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -36,12 +38,13 @@ public class ClassLifecycleControllerTests
         }
     }
 
-    private static ClassLifecycleController CreateController(AgiPulsDbContext db, Guid organizerId)
+    private static ClassLifecycleController CreateController(
+        AgiPulsDbContext db, Guid organizerId, string role = "Secretary")
     {
         var controller = new ClassLifecycleController(db, TimeProvider.System);
         var user = new ClaimsPrincipal(new ClaimsIdentity(
         [
-            new Claim(ClaimTypes.Role, "Secretary"),
+            new Claim(ClaimTypes.Role, role),
             new Claim("OrganizerId", organizerId.ToString()),
         ]));
 
@@ -529,6 +532,87 @@ public class ClassLifecycleControllerTests
         Assert.IsType<ConflictObjectResult>(result.Result);
         using var check = CreateDb(dbName);
         Assert.Equal(35.5m, (await check.Classes.SingleAsync(c => c.Id == classId)).ReferenceTime);
+    }
+
+    [Fact]
+    public async Task SetReferenceTime_ByAdminOnFinishedClass_ChangesItAndKeepsItConfirmed()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId, ClassStatus.Finished, confirmed: true);
+
+        var result = await CreateController(db, organizerId, "Admin").SetReferenceTime(classId, new(40.25m));
+
+        Assert.Equal(40.25m, result.Value!.ReferenceTime);
+        var saved = await db.Classes.AsNoTracking().SingleAsync(c => c.Id == classId);
+        Assert.Equal(40.25m, saved.ReferenceTime);
+        Assert.True(saved.ReferenceTimeConfirmed);
+        Assert.Equal(ClassStatus.Finished, saved.Status);
+    }
+
+    [Fact]
+    public async Task SetReferenceTime_ByAdmin_IsNotStoppedByASecretarysClassLock()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId, ClassStatus.Finished, confirmed: true);
+        db.ClassLocks.Add(new ClassLock
+        {
+            ClassId = classId,
+            SecretaryId = Guid.NewGuid(),
+            DeviceId = Guid.NewGuid(),
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1),
+        });
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId, "Admin").SetReferenceTime(classId, new(40m));
+
+        Assert.Equal(40m, result.Value!.ReferenceTime);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Draft)]
+    [InlineData(ClassStatus.StartListPublished)]
+    [InlineData(ClassStatus.Started)]
+    public async Task SetReferenceTime_ByAdminOnUnfinishedClass_ReturnsConflict(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId, status);
+
+        var result = await CreateController(db, organizerId, "Admin").SetReferenceTime(classId, new(40m));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(35.5m, (await db.Classes.SingleAsync(c => c.Id == classId)).ReferenceTime);
+    }
+
+    [Fact]
+    public async Task SetReferenceTime_ByAdminWhereTheRuleSetUsesNone_ReturnsConflict()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Finished);
+
+        var result = await CreateController(db, organizerId, "Admin").SetReferenceTime(classId, new(40m));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Null((await db.Classes.SingleAsync(c => c.Id == classId)).ReferenceTime);
+    }
+
+    // The controller is open to both roles, so an action without the attribute is open to the admin.
+    // Every public method counts, so that a new action can't be forgotten.
+    [Fact]
+    public void EveryActionButSetReferenceTime_RequiresTheSecretaryRole()
+    {
+        var actions = typeof(ClassLifecycleController)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+            .Where(m => m.Name != nameof(ClassLifecycleController.SetReferenceTime))
+            .ToList();
+
+        Assert.NotEmpty(actions);
+        Assert.All(actions, action =>
+            Assert.Equal("Secretary", action.GetCustomAttribute<AuthorizeAttribute>()?.Roles));
     }
 
     [Theory]
