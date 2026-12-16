@@ -2,7 +2,7 @@ import { formatSeconds } from "@/lib/parseDecimal";
 import { SCORE_STATE, type PublicResultEntryDto } from "@/lib/publicResults";
 
 // Only worth a second line when there are time faults; otherwise the total is all course faults.
-function faultBreakdown(entry: PublicResultEntryDto): string {
+export function faultBreakdown(entry: PublicResultEntryDto): string {
   if (!entry.timeFaults) return "";
   return `Banfel ${formatSeconds(entry.courseFaultPoints ?? 0)} · Tidsfel ${formatSeconds(entry.timeFaults)}`;
 }
