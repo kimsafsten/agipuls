@@ -25,9 +25,10 @@ public class StartOrderTests
                 Enumerable.Range(0, count).Select(_ => CreateEntry($"handler{handler}@example.com")))
             .ToList();
 
-    // The places between the two closest runs of any one handler.
-    private static int ClosestRuns(List<Entry> order) =>
+    // The places between the two closest runs of any one handler, or of the one with `email`.
+    private static int ClosestRuns(List<Entry> order, string? email = null) =>
         order.Select((entry, place) => (entry.Dog!.Handler!.Email, place))
+            .Where(x => email is null || x.Email == email)
             .GroupBy(x => x.Email)
             .SelectMany(g => g.Zip(g.Skip(1), (a, b) => b.place - a.place))
             .Min();
@@ -57,6 +58,23 @@ public class StartOrderTests
 
             Assert.Equal(entries.Count, order.Distinct().Count());
             Assert.True(ClosestRuns(order) >= expected, $"Seed {seed}: {ClosestRuns(order)} < {expected}");
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 13)]
+    [InlineData(3, 10)]
+    [InlineData(6, 22)]
+    public void Draw_SomeoneWithMoreRuns_DoesNotBringTwoDogsCloser(int dogsOfTheBusiest, int singles)
+    {
+        var entries = CreateClass([dogsOfTheBusiest, 2], singles);
+
+        for (var seed = 0; seed < Draws; seed++)
+        {
+            var order = StartOrder.Draw(entries, new Random(seed));
+
+            var closest = ClosestRuns(order, "handler1@example.com");
+            Assert.True(closest >= 10, $"Seed {seed}: {closest} < 10");
         }
     }
 
