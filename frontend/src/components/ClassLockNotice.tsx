@@ -15,10 +15,13 @@ export default function ClassLockNotice({
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const takeOverRef = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
 
-  // The confirmation replaces the button that had focus, so focus is moved into it.
+  // The confirmation and the button that opens it replace each other, so focus is moved along.
   useEffect(() => {
     if (confirming) headingRef.current?.focus();
+    else if (cancelled.current) takeOverRef.current?.focus();
   }, [confirming]);
 
   if (lock.status === "checking") return <p>Laddar…</p>;
@@ -65,6 +68,7 @@ export default function ClassLockNotice({
           <button
             type="button"
             onClick={() => {
+              cancelled.current = true;
               setFailed(false);
               setConfirming(false);
             }}
@@ -89,6 +93,7 @@ export default function ClassLockNotice({
         </p>
       </div>
       <button
+        ref={takeOverRef}
         type="button"
         onClick={() => setConfirming(true)}
         className="min-h-11 rounded border border-navy px-6 py-2 font-medium text-navy"

@@ -55,7 +55,7 @@ describe("ClassLockNotice", () => {
     await user.click(screen.getByRole("button", { name: "Avbryt" }));
 
     expect(onTakeOver).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Ta över" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ta över" })).toHaveFocus();
   });
 
   it("says when taking over failed, and allows another try", async () => {

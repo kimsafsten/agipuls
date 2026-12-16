@@ -2,7 +2,8 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { ApiError, apiFetch, CLASS_LOCKED_EVENT } from "@/lib/api";
-import { HEARTBEAT_MS, useClassLock } from "@/lib/useClassLock";
+import { RELEASED_KEY } from "@/lib/classLock";
+import { HEARTBEAT_MS, RECLAIM_DELAY_MS, useClassLock } from "@/lib/useClassLock";
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -138,6 +139,21 @@ describe("useClassLock", () => {
     expect(sent()).toEqual(["PUT false", "PUT false"]);
   });
 
+  // Tabs share the device id, so closing one releases the lock the others hold.
+  it("claims the lock again when another tab releases it", async () => {
+    await renderLock();
+    const release = (classId: string) =>
+      act(() => void window.dispatchEvent(new StorageEvent("storage", { key: RELEASED_KEY, newValue: `${classId} 1` })));
+
+    release("class-2");
+    await passTime(RECLAIM_DELAY_MS);
+    expect(sent()).toEqual(["PUT false"]);
+
+    release("class-1");
+    await passTime(RECLAIM_DELAY_MS);
+    expect(sent()).toEqual(["PUT false", "PUT false"]);
+  });
+
   it("reports a failure to get the lock, and tries again", async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const { result } = await renderLock();
@@ -150,7 +166,7 @@ describe("useClassLock", () => {
 
   it("keeps the class through a heartbeat that fails", async () => {
     const { result } = await renderLock();
-    vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(409, "The lock changed. Try again."));
+    vi.mocked(apiFetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
     await passTime(HEARTBEAT_MS);
 

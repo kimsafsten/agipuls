@@ -9,8 +9,9 @@ namespace AgiPuls.Api.Controllers
     [Route("api/classes/{classId}/lock")]
     public class ClassLockController(AgiPulsDbContext db, TimeProvider timeProvider) : SecretaryControllerBase(db)
     {
-        // Long enough to survive a couple of missed heartbeats (sent every 20 seconds).
-        private static readonly TimeSpan LockLifetime = TimeSpan.FromSeconds(60);
+        // Long enough to survive a few missed heartbeats (sent every 20 seconds), and a browser that
+        // slows the timers of a long hidden tab down to once a minute.
+        private static readonly TimeSpan LockLifetime = TimeSpan.FromSeconds(90);
 
         public record AcquireLockRequest(bool TakeOver);
 

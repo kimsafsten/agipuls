@@ -94,7 +94,7 @@ public class ClassLockControllerTests
     }
 
     [Fact]
-    public async Task Acquire_AFreeClass_LocksItForSixtySeconds()
+    public async Task Acquire_AFreeClass_LocksItForNinetySeconds()
     {
         var dbName = Guid.NewGuid().ToString();
         await using var db = CreateDb(dbName);
@@ -108,7 +108,7 @@ public class ClassLockControllerTests
         Assert.NotNull(saved);
         Assert.Equal(Tablet, saved.DeviceId);
         Assert.Equal(seeded.Anna, saved.SecretaryId);
-        Assert.Equal(clock.Now.AddSeconds(60), saved.ExpiresAt);
+        Assert.Equal(clock.Now.AddSeconds(90), saved.ExpiresAt);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class ClassLockControllerTests
         var result = await Acquire(controller, seeded.ClassId, Tablet);
 
         Assert.IsType<NoContentResult>(result);
-        Assert.Equal(clock.Now.AddSeconds(60), (await SavedLockAsync(dbName, seeded.ClassId))!.ExpiresAt);
+        Assert.Equal(clock.Now.AddSeconds(90), (await SavedLockAsync(dbName, seeded.ClassId))!.ExpiresAt);
     }
 
     // Holds for another account and for the same account on a second device alike.
@@ -141,7 +141,7 @@ public class ClassLockControllerTests
         await Acquire(CreateController(db, clock, seeded.OrganizerId, seeded.Anna), seeded.ClassId, Tablet);
         var other = sameAccount ? seeded.Anna : seeded.Bo;
 
-        clock.Now = clock.Now.AddSeconds(59);
+        clock.Now = clock.Now.AddSeconds(89);
         var result = await Acquire(CreateController(db, clock, seeded.OrganizerId, other), seeded.ClassId, Laptop);
 
         var refused = Assert.IsType<ObjectResult>(result);
@@ -181,7 +181,7 @@ public class ClassLockControllerTests
         var clock = new TestClock();
         await Acquire(CreateController(db, clock, seeded.OrganizerId, seeded.Anna), seeded.ClassId, Tablet);
 
-        clock.Now = clock.Now.AddSeconds(60);
+        clock.Now = clock.Now.AddSeconds(90);
         var result = await Acquire(CreateController(db, clock, seeded.OrganizerId, seeded.Bo), seeded.ClassId, Laptop);
 
         Assert.IsType<NoContentResult>(result);
@@ -253,7 +253,7 @@ public class ClassLockControllerTests
         var seeded = await SeedAsync(db);
         var clock = new TestClock();
         await Acquire(CreateController(db, clock, seeded.OrganizerId, seeded.Anna), seeded.ClassId, Tablet);
-        clock.Now = clock.Now.AddSeconds(60);
+        clock.Now = clock.Now.AddSeconds(90);
 
         await using var slowDb = CreateDb(dbName, new BeforeFirstSaveInterceptor(async () =>
         {

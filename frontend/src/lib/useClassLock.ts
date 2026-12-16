@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, CLASS_LOCKED_EVENT } from "@/lib/api";
-import { acquireClassLock, releaseClassLock, releaseClassLockNow, setHeldClass } from "@/lib/classLock";
+import {
+  acquireClassLock,
+  RELEASED_KEY,
+  releaseClassLock,
+  releaseClassLockNow,
+  setHeldClass,
+} from "@/lib/classLock";
 
 export const HEARTBEAT_MS = 20_000;
+// Gives another tab's release time to reach the server before the lock is claimed again.
+export const RECLAIM_DELAY_MS = 1_000;
 
 export type ClassLockState =
   | { status: "checking" }
@@ -55,18 +63,28 @@ export function useClassLock(classId: string, enabled: boolean) {
       if (document.visibilityState === "visible") renew();
     };
     const onPageHide = () => releaseClassLockNow(classId);
+    let reclaim: ReturnType<typeof setTimeout> | undefined;
+    // Only fires for what other tabs write.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== RELEASED_KEY || !event.newValue?.startsWith(`${classId} `)) return;
+      clearTimeout(reclaim);
+      reclaim = setTimeout(renew, RECLAIM_DELAY_MS);
+    };
 
     renew();
     const timer = setInterval(renew, HEARTBEAT_MS);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener(CLASS_LOCKED_EVENT, renew);
+    window.addEventListener("storage", onStorage);
 
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener(CLASS_LOCKED_EVENT, renew);
+      window.removeEventListener("storage", onStorage);
+      clearTimeout(reclaim);
       setHeldClass(null);
       releaseClassLock(classId);
     };

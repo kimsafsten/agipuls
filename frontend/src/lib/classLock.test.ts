@@ -1,14 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import {
   acquireClassLock,
+  RELEASED_KEY,
   releaseClassLock,
   releaseClassLockNow,
   releaseHeldClassLock,
   setHeldClass,
 } from "@/lib/classLock";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return { ...actual, apiFetch: vi.fn() };
+});
 
 const sent = () => vi.mocked(apiFetch).mock.calls.map(([, options]) => options?.method);
 
@@ -18,7 +22,9 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe("classLock", () => {
   afterEach(() => {
     setHeldClass(null);
+    localStorage.clear();
     vi.mocked(apiFetch).mockReset();
+    vi.restoreAllMocks();
   });
 
   it("asks for the lock, saying whether to take it over", async () => {
@@ -70,9 +76,58 @@ describe("classLock", () => {
     releaseClassLockNow("class-1");
 
     expect(sent()).toEqual(["PUT", "DELETE"]);
-    expect(apiFetch).toHaveBeenLastCalledWith("/api/classes/class-1/lock", { method: "DELETE", keepalive: true });
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/classes/class-1/lock", {
+      method: "DELETE",
+      keepalive: true,
+      signal: expect.any(AbortSignal),
+    });
     answer();
     await acquired;
+  });
+
+  it("gives up on a release that gets no answer, so that it can't block the next claim", async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    vi.mocked(apiFetch)
+      .mockImplementationOnce(
+        (_, options) =>
+          new Promise((_resolve, reject) => options!.signal!.addEventListener("abort", () => reject(new Error()))),
+      )
+      .mockResolvedValue(undefined);
+
+    releaseClassLock("class-1");
+    const acquired = acquireClassLock("class-2", false);
+    await settle();
+    expect(sent()).toEqual(["DELETE"]);
+    expect(timeout).toHaveBeenCalledWith(10_000);
+
+    controller.abort();
+    await acquired;
+    expect(sent()).toEqual(["DELETE", "PUT"]);
+  });
+
+  it("tells other tabs which class it released", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(undefined);
+
+    releaseClassLockNow("class-1");
+
+    expect(localStorage.getItem(RELEASED_KEY)).toMatch(/^class-1 \d+$/);
+  });
+
+  it("asks once more when the lock changed at the same moment", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(409, "The lock changed.")).mockResolvedValue(undefined);
+
+    await acquireClassLock("class-1", false);
+
+    expect(sent()).toEqual(["PUT", "PUT"]);
+  });
+
+  it("asks only once more", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new ApiError(409, "The lock changed."));
+
+    await expect(acquireClassLock("class-1", false)).rejects.toThrow("The lock changed.");
+
+    expect(sent()).toEqual(["PUT", "PUT"]);
   });
 
   it("releases the class that is held, and nothing when none is", () => {

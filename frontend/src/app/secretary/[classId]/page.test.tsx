@@ -191,6 +191,26 @@ describe("SecretaryClassPage", () => {
       expect(resultFetches().length).toBeGreaterThan(fetchedBefore);
     });
 
+    it("still has a typed time after the class is lost and taken back", async () => {
+      let takenOver = false;
+      mockClass(2, async (takeOver) => {
+        if (takenOver && !takeOver) throw takenByBo();
+      });
+      const user = userEvent.setup();
+      renderPage();
+      await user.type(await screen.findByRole("textbox"), "32,45");
+
+      takenOver = true;
+      act(() => void window.dispatchEvent(new Event(CLASS_LOCKED_EVENT)));
+      await screen.findByRole("alert");
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Ta över" }));
+      await user.click(screen.getByRole("button", { name: "Ja, ta över" }));
+
+      expect(await screen.findByRole("textbox")).toHaveValue("32,45");
+    });
+
     it("closes the class when another device takes it over", async () => {
       let takenOver = false;
       mockClass(2, async () => {
