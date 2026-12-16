@@ -42,7 +42,7 @@ Both kinds of list are sorted by start number, which makes a dog quick to find o
 
 ## Printed result lists
 
-**Implemented in sprint 2.2 (issue #74).** Result lists are printed from the same page as the other lists, not from the public results page, so that the admin can pick the finished classes and say how many get a prize and a rosette. Only finished classes are offered. A shared last place gets the award too. The numbers are not saved, and a competition that only rewards clear runs enters at most as many as there are clear runs. Setting both when the start list is published is a later step (issue #96).
+**Implemented in sprint 2.2 (issue #74).** Result lists are printed from the same page as the other lists, not from the public results page, so that the admin can pick the finished classes and say how many get a prize and a rosette. Only finished classes are offered. Picking result lists unticks the start lists and secretary forms, unless the admin has ticked those by hand. A shared last place gets the award too. The numbers are not saved, and a competition that only rewards clear runs enters at most as many as there are clear runs. Setting both when the start list is published is a later step (issue #96).
 
 ## Import with matching (find-or-create) against Handler/Dog
 

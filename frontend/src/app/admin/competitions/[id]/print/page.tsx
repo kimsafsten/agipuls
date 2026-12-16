@@ -21,9 +21,13 @@ function byStartNumber(list: CompetitionStartListDto): CompetitionStartListDto {
 export default function PrintCompetitionPage() {
   const { id } = useParams<{ id: string }>();
   const { data, error } = useSWR<CompetitionStartListDto[]>(`/api/competitions/${id}/start-lists`, apiFetch);
-  const [includeStartLists, setIncludeStartLists] = useState(true);
-  const [includeSecretaryForms, setIncludeSecretaryForms] = useState(true);
   const [includeResults, setIncludeResults] = useState(false);
+  // null until the box is clicked. Until then it follows the result lists: those are printed after
+  // the competition, when the other lists are no longer needed.
+  const [startListsChoice, setIncludeStartLists] = useState<boolean | null>(null);
+  const [secretaryFormsChoice, setIncludeSecretaryForms] = useState<boolean | null>(null);
+  const includeStartLists = startListsChoice ?? !includeResults;
+  const includeSecretaryForms = secretaryFormsChoice ?? !includeResults;
   const [choices, setChoices] = useState<Record<string, ResultChoice>>({});
   const selectedIds = includeResults ? Object.keys(choices).filter((classId) => choices[classId].selected) : [];
   // One request per class, but all or nothing, so a print never holds just some of them.

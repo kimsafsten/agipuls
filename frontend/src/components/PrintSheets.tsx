@@ -163,14 +163,20 @@ export function ResultSheet({
             Banlängd: {courseLength} m
             {timeTaken && referenceTime !== null && <> · Referenstid: {formatSeconds(referenceTime)} s</>}
           </p>
-          <p className="mt-2 flex gap-4 text-sm">
-            <span className="flex items-center gap-1">
-              <TrophyIcon /> Pris
-            </span>
-            <span className="flex items-center gap-1">
-              <RosetteIcon /> Rosett
-            </span>
-          </p>
+          {(prizes > 0 || rosettes > 0) && (
+            <p className="mt-2 flex gap-4 text-sm">
+              {prizes > 0 && (
+                <span className="flex items-center gap-1">
+                  <TrophyIcon /> Pris
+                </span>
+              )}
+              {rosettes > 0 && (
+                <span className="flex items-center gap-1">
+                  <RosetteIcon /> Rosett
+                </span>
+              )}
+            </p>
+          )}
         </>
       }
       columns={
@@ -208,11 +214,11 @@ export function ResultSheet({
           ) : (
             <>
               {timeTaken && (
-                <td className="py-1 pr-4 text-right">
+                <td className="py-1 pr-4 text-right whitespace-nowrap">
                   {entry.timeSeconds === null ? "–" : `${formatSeconds(entry.timeSeconds)} s`}
                 </td>
               )}
-              <td className="py-1 text-right">
+              <td className="py-1 text-right whitespace-nowrap">
                 {formatSeconds(entry.totalFaults ?? 0)}
                 <span className="block text-xs">{faultBreakdown(entry)}</span>
               </td>
