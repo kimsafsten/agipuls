@@ -42,14 +42,22 @@ vi.mock("@/components/ClassGroupForm", () => ({
 vi.mock("@/components/ClassGroupEditForm", () => ({
   __esModule: true,
   default: ({
+    ruleSetLocked,
     onSubmit,
     onCancel,
   }: {
+    ruleSetLocked: boolean;
     onSubmit: (values: unknown) => Promise<void>;
     onCancel: () => void;
   }) => (
     <div>
-      <button onClick={() => onSubmit({ ruleSetId: "rs-1", judgeName: "Uppdaterad", customLevelName: null })}>
+      {ruleSetLocked && <p>stub-rule-set-locked</p>}
+      <button
+        onClick={() =>
+          // The real form catches a failed save and shows a message.
+          onSubmit({ ruleSetId: "rs-1", judgeName: "Uppdaterad", customLevelName: null }).catch(() => {})
+        }
+      >
         stub-save-class
       </button>
       <button onClick={onCancel}>stub-cancel</button>
@@ -71,7 +79,7 @@ const competition = {
 };
 
 const classes = [
-  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim" },
+  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0 },
 ];
 
 const ruleSets = [{ id: "rs-1", name: "Standard 2024" }];
@@ -210,6 +218,33 @@ describe("EditCompetitionPage", () => {
       }),
     );
     expect(screen.queryByText("stub-save-class")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [1, false],
+    [2, true],
+    [3, true],
+  ])("locks the rule set when one size has status %i: %s", async (status, locked) => {
+    mockApi(allSizes.map((c, i) => (i === 4 ? { ...c, status } : c)));
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Redigera klass" }));
+
+    expect(screen.queryByText("stub-rule-set-locked") !== null).toBe(locked);
+  });
+
+  it("locks the rule set after a save refused because the class has started", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Redigera klass" }));
+
+    mockApi([{ ...classes[0], status: 2 }]);
+    failWith(409, (path, method) => method === "PUT" && path === "/api/competitions/comp-1/classes/group");
+    await user.click(screen.getByText("stub-save-class"));
+
+    expect(await screen.findByText("stub-rule-set-locked")).toBeInTheDocument();
   });
 
   it("closes the edit form when cancelled", async () => {
