@@ -1,6 +1,7 @@
 "use client";
 
 import { clearSession } from "@/lib/auth";
+import { releaseHeldClassLock } from "@/lib/classLock";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
 import { useSession } from "@/lib/useSession";
 
@@ -16,6 +17,8 @@ export default function LogoutButton() {
       // Already confirmed, so the browser must not ask a second time.
       setUnsavedChanges(false);
     }
+    // Before the session is cleared, since releasing needs it.
+    releaseHeldClassLock();
     clearSession();
     // A full page load on purpose, so no data cached for the old session survives.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination

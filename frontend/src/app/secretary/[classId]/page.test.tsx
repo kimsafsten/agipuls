@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import SecretaryClassPage from "./page";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, CLASS_LOCKED_EVENT } from "@/lib/api";
 import { setUnsavedChanges } from "@/lib/unsavedChanges";
 
 vi.mock("next/navigation", () => ({
@@ -143,5 +143,81 @@ describe("SecretaryClassPage", () => {
 
     expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
+  });
+
+  describe("class lock", () => {
+    const LOCK_PATH = "/api/classes/class-1/lock";
+    const takenByBo = () => new ApiError(423, JSON.stringify({ holderName: "bo" }));
+
+    // Answers the class with `status`, and lets `lock` decide each claim of the lock.
+    function mockClass(status: number, lock: (takeOver: boolean) => Promise<void> = async () => {}) {
+      vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+        if (path !== LOCK_PATH) return resultsWithStatus(status);
+        if (options?.method === "PUT") await lock(JSON.parse(options.body as string).takeOver);
+        return undefined;
+      });
+    }
+
+    const lockCalls = () => vi.mocked(apiFetch).mock.calls.filter(([path]) => path === LOCK_PATH);
+    const resultFetches = () => vi.mocked(apiFetch).mock.calls.filter(([path]) => path.endsWith("/results"));
+
+    it.each([
+      ["a published start list", 1],
+      ["a started class", 2],
+    ])("keeps %s from a second device", async (_, status) => {
+      mockClass(status, async () => {
+        throw takenByBo();
+      });
+
+      renderPage();
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("bo har klassen öppen på en annan enhet.");
+      expect(screen.queryByLabelText(/banlängd/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Öka 5-fel" })).not.toBeInTheDocument();
+    });
+
+    it("opens the class, freshly fetched, once it is taken over", async () => {
+      mockClass(2, async (takeOver) => {
+        if (!takeOver) throw takenByBo();
+      });
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta över" }));
+      const fetchedBefore = resultFetches().length;
+      await user.click(screen.getByRole("button", { name: "Ja, ta över" }));
+
+      expect(await screen.findByRole("button", { name: "Öka 5-fel" })).toBeEnabled();
+      expect(resultFetches().length).toBeGreaterThan(fetchedBefore);
+    });
+
+    it("closes the class when another device takes it over", async () => {
+      let takenOver = false;
+      mockClass(2, async () => {
+        if (takenOver) throw takenByBo();
+      });
+      renderPage();
+      await screen.findByRole("button", { name: "Öka 5-fel" });
+
+      takenOver = true;
+      await act(async () => {
+        window.dispatchEvent(new Event(CLASS_LOCKED_EVENT));
+      });
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("bo har tagit över klassen");
+      expect(screen.queryByRole("button", { name: "Öka 5-fel" })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["Draft", 0, /startlistan är inte publicerad än/i],
+      ["Finished", 3, /klassen är avslutad/i],
+    ])("takes no lock for a %s class", async (_, status, text) => {
+      mockClass(status);
+
+      renderPage();
+
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(lockCalls()).toHaveLength(0);
+    });
   });
 });
