@@ -10,7 +10,11 @@ vi.mock("@/lib/api", async () => {
   return { ...actual, apiFetch: vi.fn() };
 });
 
-function renderReferenceTime(changes: Partial<ResultClassInfoDto> = {}, variant: "line" | "box" = "box") {
+function renderReferenceTime(
+  changes: Partial<ResultClassInfoDto> = {},
+  variant: "line" | "box" = "box",
+  isCorrection = false,
+) {
   const classInfo: ResultClassInfoDto = {
     type: 0,
     level: 0,
@@ -31,7 +35,15 @@ function renderReferenceTime(changes: Partial<ResultClassInfoDto> = {}, variant:
     ...changes,
   };
   const onChanged = vi.fn();
-  render(<ReferenceTime classId="class-1" classInfo={classInfo} onChanged={onChanged} variant={variant} />);
+  render(
+    <ReferenceTime
+      classId="class-1"
+      classInfo={classInfo}
+      onChanged={onChanged}
+      variant={variant}
+      isCorrection={isCorrection}
+    />,
+  );
   return { onChanged, user: userEvent.setup() };
 }
 
@@ -46,6 +58,18 @@ describe("ReferenceTime", () => {
     renderReferenceTime();
 
     expect(screen.getByRole("status")).toHaveTextContent("5 hundar har gått i mål. Fastställ referenstiden.");
+  });
+
+  it("lets a confirmed time be changed when correcting a finished class", () => {
+    renderReferenceTime({ status: 3, referenceTimeConfirmed: true, referenceTimeDue: false }, "line", true);
+
+    expect(button("Ändra referenstid")).toBeInTheDocument();
+  });
+
+  it("has no time to correct when the rule set doesn't use one", () => {
+    renderReferenceTime({ status: 3, usesReferenceTime: false, referenceTimeDue: false }, "line", true);
+
+    expect(screen.queryByRole("button", { name: "Ändra referenstid" })).not.toBeInTheDocument();
   });
 
   it("saves a new time typed with a decimal comma", async () => {

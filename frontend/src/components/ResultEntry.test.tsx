@@ -108,10 +108,10 @@ function actionCalls() {
 }
 
 // Each test gets its own SWR cache so state from one test can't leak into the next.
-function renderResultEntry() {
+function renderResultEntry(props: { isCorrection?: boolean } = {}) {
   return render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <ResultEntry classId="class-1" />
+      <ResultEntry classId="class-1" {...props} />
     </SWRConfig>,
   );
 }
@@ -720,6 +720,41 @@ describe("ResultEntry", () => {
 
       expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("31,5");
     });
+  });
+});
+
+describe("ResultEntry correcting a finished class", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it("leaves the controls open and says to print the result list again", async () => {
+    mockApi(makeData({ status: 3 }));
+
+    renderResultEntry({ isCorrection: true });
+
+    expect(await screen.findByText(/skriv ut resultatlistan igen/i)).toBeInTheDocument();
+    expect(screen.queryByText(/resultaten är låsta/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Spara tid" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ändra referenstid" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
+  });
+
+  it("marks a dog that was marked as not arrived by mistake as arrived", async () => {
+    mockApi(makeData({ status: 3, second: { attendanceStatus: 1 } }), { ...baseResult, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    await user.click(screen.getByRole("button", { name: "Markera som ankommen" }));
+
+    expect(actionCalls()).toEqual([
+      [
+        "/api/entries/e2/result/attendance",
+        { method: "PUT", body: JSON.stringify({ attendanceStatus: 0, rowVersion: "v1" }) },
+      ],
+    ]);
   });
 });
 

@@ -158,6 +158,16 @@ describe("EditCompetitionPage", () => {
     );
   });
 
+  it("links to correcting the results of finished sizes only", async () => {
+    mockApi(allSizes.map((c) => (c.id === "size-2" ? { ...c, status: 3 } : c)));
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Rätta resultat för M i A · Blåbär" });
+    expect(link).toHaveAttribute("href", "/admin/competitions/comp-1/results/size-2");
+    expect(screen.getAllByRole("link", { name: /rätta resultat/i })).toHaveLength(1);
+  });
+
   it("saves the competition, stays on the page and shows the new details", async () => {
     mockApi();
     const user = userEvent.setup();

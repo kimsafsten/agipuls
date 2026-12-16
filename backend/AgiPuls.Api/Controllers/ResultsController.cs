@@ -1,13 +1,17 @@
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using AgiPuls.Api.Scoring;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
 {
+    // Both roles, so not a SecretaryControllerBase: its requirement would still apply on top of
+    // this one. Which of them may edit a class depends on its status, see ScoringStatus.
     [Route("api")]
-    public class ResultsController(AgiPulsDbContext db, TimeProvider timeProvider) : SecretaryControllerBase(db)
+    [Authorize(Roles = "Admin,Secretary")]
+    public class ResultsController(AgiPulsDbContext db, TimeProvider timeProvider) : OrganizerScopedControllerBase(db)
     {
         private const int RunsBeforeReferenceTimeIsDue = 5;
         private const int MaxDeltaAttempts = 5;
@@ -103,8 +107,9 @@ namespace AgiPuls.Api.Controllers
                 ruleSet.UsesReferenceTime, classEntity.ReferenceTimeConfirmed, referenceTimeDue);
 
             // A finished class no longer lists the entries that didn't show up. Their rows stay in
-            // the database; they are only left out of what is returned.
-            var visibleEntries = classEntity.Status == ClassStatus.Finished
+            // the database; they are only left out of what is returned. The admin still sees them,
+            // to be able to correct one that was marked by mistake.
+            var visibleEntries = classEntity.Status == ClassStatus.Finished && !IsAdmin
                 ? entries.Where(e => e.Result?.AttendanceStatus != AttendanceStatus.NotArrived)
                 : entries;
 
@@ -271,8 +276,8 @@ namespace AgiPuls.Api.Controllers
         }
 
         // Returns the tracked Result and the class's RuleSet, or the error to send back: 404 if the entry isn't in one
-        // of this organizer's classes, 409 if the class isn't Started (not started yet, or
-        // Finished and locked), 423 if another device holds the class, 400/409 for a malformed/stale RowVersion when one is required.
+        // of this organizer's classes, 409 if the class isn't in the caller's ScoringStatus, 423 if another
+        // device holds the class, 400/409 for a malformed/stale RowVersion when one is required.
         private async Task<(Result? Result, RuleSet? RuleSet, ActionResult? Error)> LoadEditableResultAsync(
             Guid entryId, string? expectedRowVersion = null)
         {
@@ -291,9 +296,11 @@ namespace AgiPuls.Api.Controllers
                 return (null, null, NotFound());
             }
 
-            if (classEntity.Status != ClassStatus.Started)
+            if (classEntity.Status != ScoringStatus)
             {
-                return (null, null, Conflict("Results can only be edited while the class is started."));
+                return (null, null, Conflict(IsAdmin
+                    ? "The admin can only correct results in a finished class."
+                    : "Results can only be edited while the class is started."));
             }
 
             if (await RefuseIfLockedByOtherAsync(classEntity.Id, timeProvider.GetUtcNow()) is { } locked)
@@ -337,7 +344,7 @@ namespace AgiPuls.Api.Controllers
             await TrySaveAsync() ? ResultDto.FromModel(result) : Conflict(ChangedByOthersMessage);
 
         // False if a concurrent request changed this Result (its RowVersion) or moved the class
-        // on from Started (its Status) between our load and this save.
+        // to another status between our load and this save.
         private async Task<bool> TrySaveAsync()
         {
             try

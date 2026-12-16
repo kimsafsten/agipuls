@@ -21,6 +21,7 @@ export default function ReferenceTime({
   classInfo,
   onChanged,
   variant,
+  isCorrection = false,
   announce = true,
   className = "",
 }: {
@@ -28,6 +29,7 @@ export default function ReferenceTime({
   classInfo: ResultClassInfoDto;
   onChanged: () => unknown;
   variant: "line" | "box";
+  isCorrection?: boolean; // the admin correcting a finished class
   announce?: boolean; // false where something outside reads the warning out
   className?: string; // spacing, left out while nothing is shown
 }) {
@@ -48,7 +50,10 @@ export default function ReferenceTime({
   }, [confirming, editing]);
 
   const seconds = classInfo.referenceTime;
-  const canChange = classInfo.status !== CLASS_STATUS.Finished && !classInfo.referenceTimeConfirmed;
+  // A correction can change a confirmed time, but only where the rule set uses it.
+  const canChange = isCorrection
+    ? classInfo.usesReferenceTime
+    : classInfo.status !== CLASS_STATUS.Finished && !classInfo.referenceTimeConfirmed;
   const due = classInfo.referenceTimeDue;
   const timeText = `Referenstid ${seconds === null ? "–" : `${formatSeconds(seconds)} s`}`;
 

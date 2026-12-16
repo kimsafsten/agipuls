@@ -11,6 +11,46 @@ namespace AgiPuls.Api.Controllers
     {
         protected AgiPulsDbContext Db { get; } = db;
 
+        protected bool IsAdmin => User.IsInRole("Admin");
+
+        // The status a class must have for the caller to change its scoring: the secretary scores it
+        // while it is started, and the admin corrects mistakes once it is finished.
+        protected ClassStatus ScoringStatus => IsAdmin ? ClassStatus.Finished : ClassStatus.Started;
+
+        protected const string DeviceIdHeader = "X-Device-Id";
+
+        public record LockHolderDto(string HolderName);
+
+        // The response to send if another device holds the class, otherwise null. A free class is let
+        // through: only two devices in the same class is a problem. The admin is always let through, since
+        // the admin only corrects finished classes, which no secretary is scoring. A takeover between this
+        // check and the caller's save is not caught; the window is milliseconds, and the concurrency tokens
+        // on Class and Result still stop one change from silently overwriting another.
+        protected async Task<ObjectResult?> RefuseIfLockedByOtherAsync(Guid classId, DateTimeOffset now)
+        {
+            if (IsAdmin)
+            {
+                return null;
+            }
+
+            // A missing or malformed header gives Guid.Empty, which never matches a holder.
+            Guid.TryParse(Request.Headers[DeviceIdHeader].ToString(), out var deviceId);
+
+            var classLock = await Db.ClassLocks.AsNoTracking().SingleOrDefaultAsync(l => l.ClassId == classId);
+            return classLock is not null && classLock.IsHeldByAnother(deviceId, now)
+                ? await LockedByAsync(classLock.SecretaryId)
+                : null;
+        }
+
+        protected async Task<ObjectResult> LockedByAsync(Guid secretaryId)
+        {
+            var holderName = await Db.Secretaries
+                .Where(s => s.Id == secretaryId)
+                .Select(s => s.Username)
+                .SingleAsync();
+            return StatusCode(StatusCodes.Status423Locked, new LockHolderDto(holderName));
+        }
+
         protected async Task<bool> OwnsCompetition(Guid competitionId) =>
             await Db.Competitions.AnyAsync(c => c.Id == competitionId && c.OrganizerId == GetOrganizerId());
 
@@ -48,8 +88,8 @@ namespace AgiPuls.Api.Controllers
             };
         }
 
-        // Safe only because the role-scoped [Authorize] attribute on the concrete
-        // controller base (Admin or Secretary) guarantees JwtTokenService issued this claim.
+        // Safe only because the role-scoped [Authorize] attribute on the concrete controller or
+        // its base (Admin or Secretary) guarantees JwtTokenService issued this claim.
         protected Guid GetOrganizerId() => Guid.Parse(User.FindFirst("OrganizerId")!.Value);
     }
 }
