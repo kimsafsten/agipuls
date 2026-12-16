@@ -9,14 +9,10 @@ namespace AgiPuls.Api.Controllers
     [Route("api/classes/{classId}/lock")]
     public class ClassLockController(AgiPulsDbContext db, TimeProvider timeProvider) : SecretaryControllerBase(db)
     {
-        private const string DeviceIdHeader = "X-Device-Id";
-
         // Long enough to survive a couple of missed heartbeats (sent every 20 seconds).
         private static readonly TimeSpan LockLifetime = TimeSpan.FromSeconds(60);
 
         public record AcquireLockRequest(bool TakeOver);
-
-        public record LockHolderDto(string HolderName);
 
         // Takes the lock, or renews it: the client's heartbeat is this same call.
         [HttpPut]
@@ -41,13 +37,9 @@ namespace AgiPuls.Api.Controllers
                 classLock = new ClassLock { ClassId = classId };
                 Db.ClassLocks.Add(classLock);
             }
-            else if (classLock.DeviceId != deviceId && classLock.ExpiresAt > now && !request.TakeOver)
+            else if (classLock.IsHeldByAnother(deviceId, now) && !request.TakeOver)
             {
-                var holderName = await Db.Secretaries
-                    .Where(s => s.Id == classLock.SecretaryId)
-                    .Select(s => s.Username)
-                    .SingleAsync();
-                return StatusCode(StatusCodes.Status423Locked, new LockHolderDto(holderName));
+                return await LockedByAsync(classLock.SecretaryId);
             }
 
             classLock.DeviceId = deviceId;

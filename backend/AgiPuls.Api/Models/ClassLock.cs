@@ -7,4 +7,6 @@ public class ClassLock
     public Guid SecretaryId { get; set; }
     public Guid DeviceId { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
+
+    public bool IsHeldByAnother(Guid deviceId, DateTimeOffset now) => DeviceId != deviceId && ExpiresAt > now;
 }

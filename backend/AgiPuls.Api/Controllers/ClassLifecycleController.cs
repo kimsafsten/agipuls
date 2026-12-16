@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AgiPuls.Api.Controllers
 {
     [Route("api")]
-    public class ClassLifecycleController(AgiPulsDbContext db) : SecretaryControllerBase(db)
+    public class ClassLifecycleController(AgiPulsDbContext db, TimeProvider timeProvider) : SecretaryControllerBase(db)
     {
         public record StartClassRequest(int CourseLength, decimal ReferenceTime);
 
@@ -19,6 +19,11 @@ namespace AgiPuls.Api.Controllers
             if (classEntity is null)
             {
                 return NotFound();
+            }
+
+            if (await RefuseIfLockedByOtherAsync(classId, timeProvider.GetUtcNow()) is { } locked)
+            {
+                return locked;
             }
 
             if (request.CourseLength <= 0 || !Seconds.IsValid(request.ReferenceTime))
@@ -64,6 +69,11 @@ namespace AgiPuls.Api.Controllers
             if (classEntity is null)
             {
                 return NotFound();
+            }
+
+            if (await RefuseIfLockedByOtherAsync(classId, timeProvider.GetUtcNow()) is { } locked)
+            {
+                return locked;
             }
 
             if (classEntity.Status != ClassStatus.Started)
@@ -134,6 +144,11 @@ namespace AgiPuls.Api.Controllers
             if (classEntity is null)
             {
                 return NotFound();
+            }
+
+            if (await RefuseIfLockedByOtherAsync(classId, timeProvider.GetUtcNow()) is { } locked)
+            {
+                return locked;
             }
 
             if (!Seconds.IsValid(request.ReferenceTime))

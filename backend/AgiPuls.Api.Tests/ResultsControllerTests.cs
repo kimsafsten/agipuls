@@ -23,7 +23,7 @@ public class ResultsControllerTests
 
     private static ResultsController CreateController(AgiPulsDbContext db, Guid organizerId)
     {
-        var controller = new ResultsController(db);
+        var controller = new ResultsController(db, TimeProvider.System);
         var user = new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim(ClaimTypes.Role, "Secretary"),

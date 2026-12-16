@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AgiPuls.Api.Controllers
 {
     [Route("api")]
-    public class ResultsController(AgiPulsDbContext db) : SecretaryControllerBase(db)
+    public class ResultsController(AgiPulsDbContext db, TimeProvider timeProvider) : SecretaryControllerBase(db)
     {
         private const int RunsBeforeReferenceTimeIsDue = 5;
         private const int MaxDeltaAttempts = 5;
@@ -272,7 +272,7 @@ namespace AgiPuls.Api.Controllers
 
         // Returns the tracked Result and the class's RuleSet, or the error to send back: 404 if the entry isn't in one
         // of this organizer's classes, 409 if the class isn't Started (not started yet, or
-        // Finished and locked), 400/409 for a malformed/stale RowVersion when one is required.
+        // Finished and locked), 423 if another device holds the class, 400/409 for a malformed/stale RowVersion when one is required.
         private async Task<(Result? Result, RuleSet? RuleSet, ActionResult? Error)> LoadEditableResultAsync(
             Guid entryId, string? expectedRowVersion = null)
         {
@@ -294,6 +294,11 @@ namespace AgiPuls.Api.Controllers
             if (classEntity.Status != ClassStatus.Started)
             {
                 return (null, null, Conflict("Results can only be edited while the class is started."));
+            }
+
+            if (await RefuseIfLockedByOtherAsync(classEntity.Id, timeProvider.GetUtcNow()) is { } locked)
+            {
+                return (null, null, locked);
             }
 
             // Class.Status is a concurrency token. Marking it modified (to the same value) makes
