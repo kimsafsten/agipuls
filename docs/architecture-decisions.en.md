@@ -50,11 +50,11 @@ Both kinds of list are sorted by start number, which makes a dog quick to find o
 
 ## Full CI/CD pipeline
 
-The MVP now has a lightweight version from sprint 1: tests-on-push via GitHub Actions and Render/Vercel's own auto-deploy on push to main, but the deploy isn't gated on the tests passing. The full version would have a custom pipeline where a failing test blocks the deploy, plus a staging environment to deploy to before production — not needed for a one-club tool with a single developer who can just watch the Actions run and deploy manually if something looks wrong.
+The MVP has a lightweight version: tests-on-push via GitHub Actions, and a deploy job that sends merges on main to the VPS once the backend tests and the frontend build have passed. The full version would also have a staging environment to deploy to before production — not needed for a one-club tool with a single developer.
 
-## Self-hosted VPS deployment (agipuls.se)
+## Self-hosted VPS deployment (agipuls.se) — no longer deferred
 
-A VPS and the domain `agipuls.se` have been purchased, with the intent to eventually deploy AgiPuls there via a custom GitHub Actions pipeline instead of Render/Vercel/Neon. This is deferred past the 6-week MVP: it replaces infrastructure Render/Vercel/Neon provide for free (reverse proxy, TLS certificates, process supervision, deploy automation) with work the student would have to build and maintain instead — nginx or similar, certbot, systemd/Docker, SSH secrets in Actions — which is exactly the "custom pipeline" complexity already deferred under "Full CI/CD pipeline" above. For the MVP, Render (API) + Vercel (frontend) + Neon (Postgres) remains the deployment target; the VPS migration afterward will also need a decision on whether PostgreSQL moves off Neon onto the VPS or stays managed.
+This was first deferred past the 6-week MVP, because a VPS would need a reverse proxy, TLS certificates, process supervision and deploy automation that Render and Vercel provide for free. It was brought into the MVP once the same server already ran another of the student's projects with a shared Caddy (HTTPS) and a working Docker Compose and GitHub Actions setup that AgiPuls can reuse. The database stays on Neon. Render and Vercel are kept running until `agipuls.se` has been verified. See `deploy/README.md`.
 
 ## Second round of cuts (117 SP → 92 SP → 75 SP)
 

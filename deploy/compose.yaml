@@ -1,0 +1,33 @@
+name: agipuls
+
+services:
+  api:
+    build: ../backend
+    restart: unless-stopped
+    environment:
+      # Secrets come from deploy/.env, which is never committed.
+      ConnectionStrings__AgiPulsDb: ${DB_CONNECTION_STRING:?Set DB_CONNECTION_STRING in deploy/.env}
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in deploy/.env}
+    # No published ports: the shared Caddy reaches the app over "proxy".
+    networks:
+      default:
+      proxy:
+        aliases:
+          - agipuls-api
+
+  web:
+    build:
+      context: ../frontend
+      args:
+        NEXT_PUBLIC_API_URL: https://agipuls.se
+    restart: unless-stopped
+    networks:
+      default:
+      proxy:
+        aliases:
+          - agipuls-web
+
+networks:
+  # Already exists on the server, shared with the Caddy that owns ports 80/443.
+  proxy:
+    external: true
