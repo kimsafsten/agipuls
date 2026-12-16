@@ -303,7 +303,7 @@ public partial class EntriesControllerTests
         using var db = CreateDb(name, new BeforeFirstSaveInterceptor(async () =>
         {
             using var otherDevice = CreateDb(name);
-            var lifecycle = new ClassLifecycleController(otherDevice)
+            var lifecycle = new ClassLifecycleController(otherDevice, TimeProvider.System)
             {
                 ControllerContext = setup.Controller.ControllerContext,
             };
@@ -329,7 +329,7 @@ public partial class EntriesControllerTests
             var moved = await CreateController(otherDevice, setup.OrganizerId).Move(entryId, To(targetId));
             Assert.NotNull(moved.Value);
         }));
-        var lifecycle = new ClassLifecycleController(db) { ControllerContext = setup.Controller.ControllerContext };
+        var lifecycle = new ClassLifecycleController(db, TimeProvider.System) { ControllerContext = setup.Controller.ControllerContext };
 
         var response = await lifecycle.Start(sourceId, new ClassLifecycleController.StartClassRequest(120, 35.5m));
 

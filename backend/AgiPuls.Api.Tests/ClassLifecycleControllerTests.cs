@@ -38,7 +38,7 @@ public class ClassLifecycleControllerTests
 
     private static ClassLifecycleController CreateController(AgiPulsDbContext db, Guid organizerId)
     {
-        var controller = new ClassLifecycleController(db);
+        var controller = new ClassLifecycleController(db, TimeProvider.System);
         var user = new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim(ClaimTypes.Role, "Secretary"),
@@ -558,7 +558,7 @@ public class ClassLifecycleControllerTests
 
         await lifecycle.SetReferenceTime(classId, new(38m));
 
-        var secretary = await new ResultsController(db) { ControllerContext = lifecycle.ControllerContext }
+        var secretary = await new ResultsController(db, TimeProvider.System) { ControllerContext = lifecycle.ControllerContext }
             .GetClassResults(classId);
         var visitor = await new PublicController(db, TimeProvider.System).GetClassResults(classId);
         Assert.Equal(1.5m, Assert.Single(secretary.Value!.Entries).Score!.TimeFaults);

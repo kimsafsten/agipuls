@@ -3,12 +3,14 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LogoutButton from "./LogoutButton";
 import { getRole, getToken, setSession } from "@/lib/auth";
+import { setHeldClass } from "@/lib/classLock";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
 
 describe("LogoutButton", () => {
   afterEach(() => {
     localStorage.clear();
     setUnsavedChanges(false);
+    setHeldClass(null);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -41,6 +43,22 @@ describe("LogoutButton", () => {
     expect(getRole()).toBeNull();
     expect(assign).toHaveBeenCalledWith("/login");
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("releases the class lock while the session can still be used", async () => {
+    setSession("abc123", "Secretary");
+    setHeldClass("class-1");
+    stubNavigation();
+    const fetch = vi.fn<typeof window.fetch>(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+    render(<LogoutButton />);
+
+    await clickLogout();
+
+    const [url, options] = fetch.mock.calls[0];
+    expect(url).toContain("/api/classes/class-1/lock");
+    expect(options?.method).toBe("DELETE");
+    expect(new Headers(options?.headers).get("Authorization")).toBe("Bearer abc123");
   });
 
   it("stays signed in when the user does not want to lose unsaved input", async () => {

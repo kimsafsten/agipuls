@@ -823,7 +823,7 @@ public partial class EntriesControllerTests
         var classId = await SeedMediumClassAsync(seedDb, competitionId, ClassStatus.StartListPublished);
 
         using var db = CreateDbWithLateEntry(name, organizerId, competitionId, classId);
-        var controller = new ClassLifecycleController(db)
+        var controller = new ClassLifecycleController(db, TimeProvider.System)
         {
             ControllerContext = CreateController(db, organizerId).ControllerContext,
         };

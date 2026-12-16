@@ -42,7 +42,7 @@ public class RunningOrderTests
         WithUser(new StartListController(db), "Admin", organizerId);
 
     private static RunningOrderController SecretaryController(AgiPulsDbContext db, Guid organizerId) =>
-        WithUser(new RunningOrderController(db), "Secretary", organizerId);
+        WithUser(new RunningOrderController(db, TimeProvider.System), "Secretary", organizerId);
 
     // A class with the given dogs. Start numbers and running order both start out as 1..n in the
     // order given; a dog marked completed has a finished Result.
@@ -526,7 +526,7 @@ public class RunningOrderTests
         await SecretaryController(db, seeded.OrganizerId)
             .Move(seeded.ClassId, new MoveEntryRequest(seeded.EntryIds["Alfa"], 1));
 
-        var results = WithUser(new ResultsController(db), "Secretary", seeded.OrganizerId);
+        var results = WithUser(new ResultsController(db, TimeProvider.System), "Secretary", seeded.OrganizerId);
         var dto = Assert.IsType<ResultsController.ClassResultsDto>((await results.GetClassResults(seeded.ClassId)).Value);
 
         Assert.Equal(["Alfa", "Rex", "Buster"], dto.Entries.Select(e => e.DogName));
