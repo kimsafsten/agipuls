@@ -1,18 +1,29 @@
-﻿using AgiPuls.Api.Auth;
+using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
+using System.Text;
+using AgiPuls.Api.Auth;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace AgiPuls.Api.Controllers
 {
     [ApiController]
     [Route("api/auth")]
-    public class AuthController(AgiPulsDbContext db, JwtTokenService tokenService) : ControllerBase
+    public class AuthController(AgiPulsDbContext db, JwtTokenService tokenService, IConfiguration configuration)
+        : ControllerBase
     {
+        private const int MaxNameLength = 100;
+        private const int MaxEmailLength = 254;
+        private const int MinPasswordLength = 8;
+        private const string EmailTakenMessage = "The email address is already in use.";
+
         public record LoginRequest(string Identifier, string Password);
         public record LoginResponse(string Token, string Role);
+        public record RegisterRequest(string Name, string Email, string Password, string InviteCode);
 
         [HttpPost("login")]
         public async Task<ActionResult<LoginResponse>> Login(LoginRequest request)
@@ -38,6 +49,87 @@ namespace AgiPuls.Api.Controllers
             }
 
             return Unauthorized();
+        }
+
+        // Creates a new organizer (admin) account and signs it in. The site is public, so the
+        // invite code is what keeps strangers from creating accounts.
+        [HttpPost("register")]
+        public async Task<ActionResult<LoginResponse>> Register(RegisterRequest request)
+        {
+            if (!IsValidInviteCode(request.InviteCode))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var name = request.Name?.Trim() ?? "";
+            var email = request.Email?.Trim().ToLowerInvariant() ?? "";
+
+            if (!IsValidRegistration(name, email, request.Password, out var error))
+            {
+                return BadRequest(error);
+            }
+
+            // Login accepts an organizer's email and a secretary's username in the same field,
+            // so an email that is already a username would make that login ambiguous.
+            if (await db.Organizers.AnyAsync(o => o.Email.ToLower() == email)
+                || await db.Secretaries.AnyAsync(s => s.Username.ToLower() == email))
+            {
+                return Conflict(EmailTakenMessage);
+            }
+
+            var organizer = new Organizer { Name = name, Email = email, PasswordHash = "" };
+            organizer.PasswordHash = new PasswordHasher<Organizer>().HashPassword(organizer, request.Password);
+            db.Organizers.Add(organizer);
+
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+                when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // The unique index on Email catches a concurrent request that took the same email
+                // after the check above.
+                return Conflict(EmailTakenMessage);
+            }
+
+            return new LoginResponse(tokenService.CreateToken(organizer), "Admin");
+        }
+
+        // No configured code means registration is closed, not open to everyone.
+        private bool IsValidInviteCode(string? candidate)
+        {
+            var expected = configuration["Registration:InviteCode"];
+            if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(candidate))
+            {
+                return false;
+            }
+
+            return CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(candidate.Trim()),
+                Encoding.UTF8.GetBytes(expected));
+        }
+
+        private static bool IsValidRegistration(string name, string email, string? password, out string? error)
+        {
+            if (name.Length == 0 || name.Length > MaxNameLength)
+            {
+                error = $"Name is required and must be at most {MaxNameLength} characters.";
+            }
+            else if (email.Length > MaxEmailLength || !new EmailAddressAttribute().IsValid(email))
+            {
+                error = "A valid email address is required.";
+            }
+            else if (string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength)
+            {
+                error = $"Password must be at least {MinPasswordLength} characters.";
+            }
+            else
+            {
+                error = null;
+            }
+
+            return error is null;
         }
 
         private static bool VerifyPassword<T>(T user, string passwordHash, string password) where T : class =>

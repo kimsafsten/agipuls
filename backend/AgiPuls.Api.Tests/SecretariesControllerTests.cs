@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -65,7 +66,7 @@ public class SecretariesControllerTests
             ExpiryMinutes = 60,
         }));
 
-        var result = await new AuthController(db, tokenService).Login(new(username, password));
+        var result = await new AuthController(db, tokenService, new ConfigurationBuilder().Build()).Login(new(username, password));
 
         return result.Value?.Role == "Secretary";
     }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { homePathForRole, setSession } from "@/lib/auth";
@@ -67,6 +68,13 @@ export default function LoginPage() {
       >
         {submitting ? "Loggar in…" : "Logga in"}
       </button>
+
+      <p className="text-sm">
+        Ny förening?{" "}
+        <Link href="/register" className="underline">
+          Skapa konto
+        </Link>
+      </p>
     </form>
   );
 }

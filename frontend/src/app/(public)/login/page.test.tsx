@@ -62,4 +62,10 @@ describe("LoginPage", () => {
     expect(push).not.toHaveBeenCalled();
     expect(getToken()).toBeNull();
   });
+
+  it("links to the registration page", () => {
+    render(<LoginPage />);
+
+    expect(screen.getByRole("link", { name: /skapa konto/i })).toHaveAttribute("href", "/register");
+  });
 });
