@@ -27,7 +27,11 @@ const classInfo = {
   status: 0,
   competitionId: "comp-1",
   competitionName: "Club Championship",
+  prize: { rule: null, count: null, clearOnly: false },
+  rosette: { rule: null, count: null, clearOnly: false },
 };
+
+const UNSET = { rule: null, count: null, clearOnly: false };
 
 const entries = [
   { entryId: "e1", startNumber: 1, dogName: "Buster", dogBreed: "", handlerName: "Erik Eriksson" },
@@ -140,7 +144,10 @@ describe("StartList", () => {
     await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
 
     await waitFor(() =>
-      expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/publish", { method: "POST" }),
+      expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/publish", {
+        method: "POST",
+        body: JSON.stringify({ prize: UNSET, rosette: UNSET, applyToSameLevel: false }),
+      }),
     );
     expect(await screen.findByText(/ändra löpordningen/i)).toBeInTheDocument();
   });
@@ -202,6 +209,361 @@ describe("StartList", () => {
 
     expect(await screen.findByRole("button", { name: "Lotta startordning" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
+  });
+});
+
+describe("StartList prizes and rosettes", () => {
+  const AWARDS_PATH = "/api/classes/class-1/awards";
+  const PUBLISH_PATH = "/api/classes/class-1/start-list/publish";
+  const top3Clear = { rule: 2, count: null, clearOnly: true };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  // Serves a class with the given status and award settings; a PUT to awards answers like the backend.
+  // spreadTo is how many other classes the backend says were given the rule when asked to.
+  function mockAwards({
+    status = 0,
+    prize = UNSET,
+    rosette = UNSET,
+    awardsError,
+    spreadTo = 0,
+  }: { status?: number; prize?: object; rosette?: object; awardsError?: Error; spreadTo?: number } = {}) {
+    let current = { status, prize, rosette };
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      if (path === "/api/classes/class-1/start-list") return { classInfo: { ...classInfo, ...current }, entries };
+      if (path === PUBLISH_PATH) {
+        const { prize, rosette } = JSON.parse(String(options.body));
+        current = { ...current, status: 1, prize, rosette };
+        return { classInfo: { ...classInfo, ...current }, entries };
+      }
+      if (path === AWARDS_PATH) {
+        if (awardsError) throw awardsError;
+        const { prize, rosette, applyToSameLevel } = JSON.parse(String(options.body));
+        current = { ...current, prize, rosette };
+        return { prize, rosette, spreadToClasses: applyToSameLevel ? spreadTo : 0 };
+      }
+      throw new Error(`Unexpected request: ${options.method ?? "GET"} ${path}`);
+    });
+  }
+
+  const group = (name: string) => within(screen.getByRole("group", { name }));
+
+  it("offers the five choices for both, with declining preselected", async () => {
+    mockAwards();
+    renderStartList();
+
+    await screen.findByRole("group", { name: "Rosett" });
+    for (const name of ["Rosett", "Pris"]) {
+      const radios = group(name).getAllByRole("radio");
+      expect(radios.map((r) => r.closest("label")?.textContent)).toEqual([
+        "Alla i mål",
+        "Alla felfria",
+        "Topp 3",
+        "15 % bästa",
+        "Antal:",
+        "Avböj – ange senare",
+      ]);
+      expect(group(name).getByRole("radio", { name: "Avböj – ange senare" })).toBeChecked();
+    }
+  });
+
+  it("publishes without anything picked, since declining is the default", async () => {
+    mockAwards();
+    renderStartList();
+
+    expect(await screen.findByRole("button", { name: "Publicera startlista" })).toBeEnabled();
+  });
+
+  it("publishes with the choices that were made", async () => {
+    mockAwards();
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await screen.findByRole("group", { name: "Rosett" });
+    await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
+    await user.click(group("Rosett").getByRole("checkbox", { name: "Bara felfria" }));
+    await user.click(group("Pris").getByRole("radio", { name: "Antal:" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Antal priser" }), "4");
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(PUBLISH_PATH, {
+        method: "POST",
+        body: JSON.stringify({ prize: { rule: 4, count: 4, clearOnly: false }, rosette: top3Clear, applyToSameLevel: false }),
+      }),
+    );
+  });
+
+  describe("copying to the other classes of the level", () => {
+    const top3 = { rule: 2, count: null, clearOnly: false };
+
+    it("asks on publishing, naming the level, and passes the answer on", async () => {
+      mockAwards();
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+      const user = userEvent.setup();
+      renderStartList();
+
+      await screen.findByRole("group", { name: "Rosett" });
+      await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
+      await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("alla andra Blåbär-klasser"));
+      await waitFor(() =>
+        expect(apiFetch).toHaveBeenCalledWith(PUBLISH_PATH, {
+          method: "POST",
+          body: JSON.stringify({ prize: UNSET, rosette: top3, applyToSameLevel: true }),
+        }),
+      );
+    });
+
+    it("publishes just this class when the admin says no", async () => {
+      mockAwards();
+      vi.spyOn(window, "confirm").mockReturnValue(false);
+      const user = userEvent.setup();
+      renderStartList();
+
+      await screen.findByRole("group", { name: "Rosett" });
+      await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
+      await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+      await waitFor(() =>
+        expect(apiFetch).toHaveBeenCalledWith(PUBLISH_PATH, {
+          method: "POST",
+          body: JSON.stringify({ prize: UNSET, rosette: top3, applyToSameLevel: false }),
+        }),
+      );
+    });
+
+    it("doesn't ask when nothing is picked, or only a count", async () => {
+      mockAwards();
+      const confirm = vi.spyOn(window, "confirm");
+      const user = userEvent.setup();
+      renderStartList();
+
+      await screen.findByRole("group", { name: "Rosett" });
+      await user.click(group("Pris").getByRole("radio", { name: "Antal:" }));
+      await user.type(screen.getByRole("spinbutton", { name: "Antal priser" }), "4");
+      await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+      await waitFor(() => expect(apiFetch).toHaveBeenCalledWith(PUBLISH_PATH, expect.anything()));
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("starts the form from what the class has, and doesn't ask again about it", async () => {
+      mockAwards({ prize: top3 });
+      const confirm = vi.spyOn(window, "confirm");
+      const user = userEvent.setup();
+      renderStartList();
+
+      await screen.findByRole("group", { name: "Pris" });
+      expect(group("Pris").getByRole("radio", { name: "Topp 3" })).toBeChecked();
+      await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+      await waitFor(() =>
+        expect(apiFetch).toHaveBeenCalledWith(PUBLISH_PATH, {
+          method: "POST",
+          body: JSON.stringify({ prize: top3, rosette: UNSET, applyToSameLevel: false }),
+        }),
+      );
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("asks on saving later too, and says how many classes got the rule", async () => {
+      mockAwards({ status: 1, spreadTo: 2 });
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      const user = userEvent.setup();
+      renderStartList();
+
+      await user.click(await screen.findByRole("button", { name: "Ange priser och rosetter" }));
+      await user.click(group("Rosett").getByRole("radio", { name: "15 % bästa" }));
+      await user.click(screen.getByRole("button", { name: "Spara" }));
+
+      expect(await screen.findByText("Gäller nu även 2 andra klasser.")).toBeInTheDocument();
+      expect(apiFetch).toHaveBeenCalledWith(AWARDS_PATH, {
+        method: "PUT",
+        body: expect.stringContaining('"applyToSameLevel":true'),
+      });
+    });
+
+    it("doesn't ask when saving changes nothing that can be copied", async () => {
+      mockAwards({ status: 1, rosette: top3 });
+      const confirm = vi.spyOn(window, "confirm");
+      const user = userEvent.setup();
+      renderStartList();
+
+      await user.click(await screen.findByRole("button", { name: "Ändra priser och rosetter" }));
+      await user.click(group("Pris").getByRole("radio", { name: "Antal:" }));
+      await user.type(screen.getByRole("spinbutton", { name: "Antal priser" }), "3");
+      await user.click(screen.getByRole("button", { name: "Spara" }));
+
+      expect(await screen.findByText("Pris: Antal: 3")).toBeInTheDocument();
+      expect(confirm).not.toHaveBeenCalled();
+    });
+  });
+
+  it("can't publish with a count chosen but not filled in", async () => {
+    mockAwards();
+    const user = userEvent.setup();
+    renderStartList();
+
+    await screen.findByRole("group", { name: "Rosett" });
+    await user.click(group("Rosett").getByRole("radio", { name: "Antal:" }));
+
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
+    await user.type(screen.getByRole("spinbutton", { name: "Antal rosetter" }), "0");
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeEnabled();
+  });
+
+  it("only offers 'bara felfria' for the rules that go by placement", async () => {
+    mockAwards();
+    const user = userEvent.setup();
+    renderStartList();
+    const rosette = await screen.findByRole("group", { name: "Rosett" });
+
+    expect(within(rosette).queryByRole("checkbox")).not.toBeInTheDocument();
+    for (const [name, offered] of [["Topp 3", true], ["15 % bästa", true], ["Alla felfria", false], ["Alla i mål", false]] as const) {
+      await user.click(within(rosette).getByRole("radio", { name }));
+      expect(within(rosette).queryByRole("checkbox", { name: "Bara felfria" }) !== null).toBe(offered);
+    }
+  });
+
+  it("forgets 'bara felfria' when a rule without it is picked", async () => {
+    mockAwards();
+    const user = userEvent.setup();
+    renderStartList();
+    const rosette = await screen.findByRole("group", { name: "Rosett" });
+
+    await user.click(within(rosette).getByRole("radio", { name: "Topp 3" }));
+    await user.click(within(rosette).getByRole("checkbox", { name: "Bara felfria" }));
+    await user.click(within(rosette).getByRole("radio", { name: "Alla felfria" }));
+    await user.click(within(rosette).getByRole("radio", { name: "Topp 3" }));
+
+    expect(within(rosette).getByRole("checkbox", { name: "Bara felfria" })).not.toBeChecked();
+  });
+
+  it("shows what was set once published, with a way to set it", async () => {
+    mockAwards({ status: 1 });
+    renderStartList();
+
+    expect(await screen.findByText("Rosett: Ej angivet")).toBeInTheDocument();
+    expect(screen.getByText("Pris: Ej angivet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ange priser och rosetter" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Rosett" })).not.toBeInTheDocument();
+  });
+
+  it("describes the settings that were made", async () => {
+    mockAwards({ status: 1, prize: { rule: 4, count: 3, clearOnly: false }, rosette: top3Clear });
+    renderStartList();
+
+    expect(await screen.findByText("Rosett: Topp 3, bara felfria")).toBeInTheDocument();
+    expect(screen.getByText("Pris: Antal: 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ändra priser och rosetter" })).toBeInTheDocument();
+  });
+
+  it("sets them after publishing and shows the new settings", async () => {
+    mockAwards({ status: 1 });
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Ange priser och rosetter" }));
+    await user.click(group("Rosett").getByRole("radio", { name: "15 % bästa" }));
+    await user.click(screen.getByRole("button", { name: "Spara" }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(AWARDS_PATH, {
+        method: "PUT",
+        body: JSON.stringify({
+          prize: UNSET,
+          rosette: { rule: 3, count: null, clearOnly: false },
+          acknowledgeFinished: false,
+          applyToSameLevel: false,
+        }),
+      }),
+    );
+    expect(await screen.findByText("Rosett: 15 % bästa")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Spara" })).not.toBeInTheDocument();
+  });
+
+  it("starts from the settings that are there, and can be cancelled", async () => {
+    mockAwards({ status: 2, rosette: top3Clear });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Ändra priser och rosetter" }));
+    expect(group("Rosett").getByRole("radio", { name: "Topp 3" })).toBeChecked();
+    expect(group("Rosett").getByRole("checkbox", { name: "Bara felfria" })).toBeChecked();
+
+    await user.click(group("Rosett").getByRole("radio", { name: "Alla i mål" }));
+    await user.click(screen.getByRole("button", { name: "Avbryt" }));
+
+    expect(screen.getByText("Rosett: Topp 3, bara felfria")).toBeInTheDocument();
+    expect(apiFetch).not.toHaveBeenCalledWith(AWARDS_PATH, expect.anything());
+  });
+
+  it("asks before changing a setting of a finished class, and says it was acknowledged", async () => {
+    mockAwards({ status: 3, rosette: top3Clear });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Ändra priser och rosetter" }));
+    await user.click(group("Rosett").getByRole("radio", { name: "Alla i mål" }));
+    await user.click(screen.getByRole("button", { name: "Spara" }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Klassen är avslutad"));
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(AWARDS_PATH, {
+        method: "PUT",
+        body: expect.stringContaining('"acknowledgeFinished":true'),
+      }),
+    );
+  });
+
+  it("changes nothing when the admin doesn't confirm", async () => {
+    mockAwards({ status: 3, rosette: top3Clear });
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Ändra priser och rosetter" }));
+    await user.click(group("Rosett").getByRole("radio", { name: "Alla i mål" }));
+    await user.click(screen.getByRole("button", { name: "Spara" }));
+
+    expect(apiFetch).not.toHaveBeenCalledWith(AWARDS_PATH, expect.anything());
+    expect(screen.getByRole("button", { name: "Spara" })).toBeEnabled();
+  });
+
+  it("doesn't ask when a finished class gets a setting for the first time", async () => {
+    mockAwards({ status: 3 });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Ange priser och rosetter" }));
+    await user.click(group("Rosett").getByRole("radio", { name: "Alla i mål" }));
+    await user.click(screen.getByRole("button", { name: "Spara" }));
+
+    expect(await screen.findByText("Rosett: Alla i mål")).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalledWith(expect.stringContaining("Klassen är avslutad"));
+  });
+
+  it("says so when saving fails, and keeps the form open", async () => {
+    mockAwards({ status: 1, awardsError: new Error("boom") });
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Ange priser och rosetter" }));
+    await user.click(group("Rosett").getByRole("radio", { name: "Alla i mål" }));
+    await user.click(screen.getByRole("button", { name: "Spara" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Kunde inte spara priser och rosetter");
+    expect(screen.getByRole("button", { name: "Spara" })).toBeEnabled();
   });
 });
 

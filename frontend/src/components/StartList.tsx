@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
+import AwardSettingsFields, { awardsFrom, UNSET_CHOICES, type AwardChoices } from "@/components/AwardSettingsFields";
+import ClassAwards from "@/components/ClassAwards";
 import SortableList from "@/components/SortableList";
 import Struck from "@/components/Struck";
 import { ApiError, apiFetch } from "@/lib/api";
-import { CLASS_STATUS } from "@/lib/classEnums";
+import { CLASS_STATUS, levelLabel } from "@/lib/classEnums";
+import { choiceFrom, hasSpreadableChange, spreadQuestion, UNSET_AWARD, type AwardsDto } from "@/lib/awards";
 import type { StartListDto } from "@/lib/startList";
 import { useMoveEntry } from "@/lib/useMoveEntry";
 
@@ -19,13 +22,23 @@ export default function StartList({ classId }: { classId: string }) {
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const { mutate: mutateAny } = useSWRConfig();
+  // What the admin has picked, or null until they touch it. Until then the form shows what the class
+  // has: declined ("Avböj"), so publishing never waits for this, or a rule copied from another class.
+  const [pickedChoices, setPickedChoices] = useState<AwardChoices | null>(null);
+  const saved: AwardsDto = data
+    ? { prize: data.classInfo.prize, rosette: data.classInfo.rosette }
+    : { prize: UNSET_AWARD, rosette: UNSET_AWARD };
+  const awardChoices: AwardChoices =
+    pickedChoices ?? (data ? { prize: choiceFrom(saved.prize), rosette: choiceFrom(saved.rosette) } : UNSET_CHOICES);
+  const awards = awardsFrom(awardChoices);
   const canEdit = data?.classInfo.status === DRAFT_STATUS;
   // The admin moves entries between publishing and the start; from then on it is the secretary's.
   const canReorder = data?.classInfo.status === CLASS_STATUS.StartListPublished;
   const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/start-list/move`, data, mutate);
   const hasGeneratedStartOrder = data?.entries.every((entry) => entry.isStruck || entry.startNumber !== null) ?? false;
   const canGenerate = canEdit && !isSubmitting;
-  const canPublish = canEdit && hasGeneratedStartOrder && !isSubmitting;
+  const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting;
 
   async function handleGenerate() {
     setIsSubmitting(true);
@@ -39,14 +52,26 @@ export default function StartList({ classId }: { classId: string }) {
     }
   }
 
+  // The other classes of the level may have been given the rule too, so what is cached for them is stale.
+  function refreshOtherClasses() {
+    void mutateAny((key) => typeof key === "string" && /\/start-lists?$/.test(key));
+  }
+
   async function handlePublish() {
+    if (!data || !awards) return;
+    const applyToSameLevel =
+      hasSpreadableChange(saved, awards) &&
+      confirm(spreadQuestion(levelLabel(data.classInfo.level, data.classInfo.customLevelName)));
+
     setIsSubmitting(true);
     setPublishError(null);
     try {
       const published = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/publish`, {
         method: "POST",
+        body: JSON.stringify({ ...awards, applyToSameLevel }),
       });
       await mutate(published, { revalidate: false });
+      if (applyToSameLevel) refreshOtherClasses();
     } catch (err) {
       setPublishError(
         err instanceof ApiError && err.status === 409
@@ -58,6 +83,11 @@ export default function StartList({ classId }: { classId: string }) {
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function handleAwardsSaved(savedAwards: AwardsDto, spreadToClasses: number) {
+    void mutate((current) => current && { ...current, classInfo: { ...current.classInfo, ...savedAwards } }, { revalidate: false });
+    if (spreadToClasses > 0) refreshOtherClasses();
   }
 
   return (
@@ -79,13 +109,30 @@ export default function StartList({ classId }: { classId: string }) {
               ? "Startlistan är redan publicerad"
               : !hasGeneratedStartOrder
                 ? "Lotta startordningen innan du publicerar startlistan"
-                : undefined
+                : awards === null
+                  ? "Fyll i antal för pris och rosett, eller avböj"
+                  : undefined
           }
           className="rounded bg-navy px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           Publicera startlista
         </button>
       </div>
+
+      {canEdit && (
+        <div className="mt-3">
+          <AwardSettingsFields value={awardChoices} onChange={setPickedChoices} disabled={isSubmitting} />
+        </div>
+      )}
+      {data && !canEdit && (
+        <ClassAwards
+          classId={classId}
+          status={data.classInfo.status}
+          levelName={levelLabel(data.classInfo.level, data.classInfo.customLevelName)}
+          awards={{ prize: data.classInfo.prize, rosette: data.classInfo.rosette }}
+          onSaved={handleAwardsSaved}
+        />
+      )}
 
       {publishError && (
         <p role="alert" className="mt-2 text-sm text-red-600">

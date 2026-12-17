@@ -4,8 +4,9 @@ import { faultBreakdown } from "@/components/ResultTable";
 import RosetteIcon from "@/components/RosetteIcon";
 import Struck from "@/components/Struck";
 import TrophyIcon from "@/components/TrophyIcon";
+import { describeAward } from "@/lib/awards";
 import { formatSeconds } from "@/lib/parseDecimal";
-import { SCORE_STATE, type PublicClassResultsDto, type PublicResultEntryDto } from "@/lib/publicResults";
+import { SCORE_STATE, type PublicClassResultsDto } from "@/lib/publicResults";
 import type { CompetitionStartListDto, StartListEntryDto } from "@/lib/startList";
 
 type SheetProps = { list: CompetitionStartListDto };
@@ -134,10 +135,6 @@ export function SecretaryFormSheet({ list }: SheetProps) {
   );
 }
 
-// Disqualified runs have no placement, so they never get one. A shared last place gets it too.
-const isAwarded = (entry: PublicResultEntryDto, count: number) =>
-  entry.placement !== null && entry.placement <= count;
-
 function AwardMark({ icon, label }: { icon: ReactNode; label: string }) {
   return (
     <span>
@@ -150,10 +147,8 @@ function AwardMark({ icon, label }: { icon: ReactNode; label: string }) {
 export function ResultSheet({
   list,
   results: { classInfo, entries },
-  prizes,
-  rosettes,
-}: SheetProps & { results: PublicClassResultsDto; prizes: number; rosettes: number }) {
-  const { timeTaken, courseLength, referenceTime } = classInfo;
+}: SheetProps & { results: PublicClassResultsDto }) {
+  const { timeTaken, courseLength, referenceTime, prize, rosette } = classInfo;
 
   return (
     <Sheet
@@ -166,16 +161,16 @@ export function ResultSheet({
             Banlängd: {courseLength} m
             {timeTaken && referenceTime !== null && <> · Referenstid: {formatSeconds(referenceTime)} s</>}
           </p>
-          {(prizes > 0 || rosettes > 0) && (
+          {(prize.rule !== null || rosette.rule !== null) && (
             <p className="mt-2 flex gap-4 text-sm">
-              {prizes > 0 && (
+              {prize.rule !== null && (
                 <span className="flex items-center gap-1">
-                  <TrophyIcon /> Pris
+                  <TrophyIcon /> Pris: {describeAward(prize)}
                 </span>
               )}
-              {rosettes > 0 && (
+              {rosette.rule !== null && (
                 <span className="flex items-center gap-1">
-                  <RosetteIcon /> Rosett
+                  <RosetteIcon /> Rosett: {describeAward(rosette)}
                 </span>
               )}
             </p>
@@ -199,8 +194,8 @@ export function ResultSheet({
           <td className="py-1 pr-4 font-medium">{entry.placement ?? "–"}</td>
           <td className="py-1 pr-4">
             <span className="flex gap-1">
-              {isAwarded(entry, prizes) && <AwardMark icon={<TrophyIcon />} label="Pris" />}
-              {isAwarded(entry, rosettes) && <AwardMark icon={<RosetteIcon />} label="Rosett" />}
+              {entry.hasPrize && <AwardMark icon={<TrophyIcon />} label="Pris" />}
+              {entry.hasRosette && <AwardMark icon={<RosetteIcon />} label="Rosett" />}
             </span>
           </td>
           <td className="py-1 pr-4">

@@ -17,7 +17,9 @@ namespace AgiPuls.Api.Controllers
             string JudgeName,
             ClassStatus Status,
             Guid CompetitionId,
-            string CompetitionName);
+            string CompetitionName,
+            AwardSetting Prize,
+            AwardSetting Rosette);
 
         public record StartListEntryDto(
             Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName, bool IsStruck);
@@ -107,8 +109,14 @@ namespace AgiPuls.Api.Controllers
             return await BuildStartListDto(classEntity, entries);
         }
 
+        // Both settings are optional: leaving one out (declining) keeps what the class has, which is
+        // nothing until the admin says. They can be set or changed later, see ClassAwardsController.
+        // ApplyToSameLevel also gives the other classes of this level in the competition the rule(s)
+        // set here, see AdminControllerBase.SpreadAwardsAsync.
+        public record PublishStartListRequest(AwardSetting? Prize, AwardSetting? Rosette, bool ApplyToSameLevel = false);
+
         [HttpPost("classes/{classId}/start-list/publish")]
-        public async Task<ActionResult<StartListDto>> Publish(Guid classId)
+        public async Task<ActionResult<StartListDto>> Publish(Guid classId, PublishStartListRequest? request = null)
         {
             var classEntity = await GetOwnedClassAsync(classId);
             if (classEntity is null)
@@ -119,6 +127,12 @@ namespace AgiPuls.Api.Controllers
             if (classEntity.Status != ClassStatus.Draft)
             {
                 return Conflict("The start list can only be published while the class is still a draft.");
+            }
+
+            var invalid = request?.Prize?.Validate() ?? request?.Rosette?.Validate();
+            if (invalid is not null)
+            {
+                return BadRequest(invalid);
             }
 
             var entries = await Db.Entries
@@ -145,7 +159,17 @@ namespace AgiPuls.Api.Controllers
                 struck.RunningOrder = ++lastRunningOrder;
             }
 
+            if (request is { ApplyToSameLevel: true })
+            {
+                await SpreadAwardsAsync(
+                    classEntity,
+                    AwardSetting.ToSpread(request.Prize, classEntity.Prize),
+                    AwardSetting.ToSpread(request.Rosette, classEntity.Rosette));
+            }
+
             classEntity.Status = ClassStatus.StartListPublished;
+            classEntity.Prize = request?.Prize ?? classEntity.Prize;
+            classEntity.Rosette = request?.Rosette ?? classEntity.Rosette;
 
             try
             {
@@ -190,7 +214,8 @@ namespace AgiPuls.Api.Controllers
         // Competition must be loaded.
         private static ClassInfoDto ToClassInfoDto(Class classEntity) => new(
             classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
-            classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, classEntity.Competition!.Name);
+            classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, classEntity.Competition!.Name,
+            classEntity.Prize, classEntity.Rosette);
 
         // In running order; the start numbers shown are the original ones.
         private static List<StartListEntryDto> ToOrderedDtos(IEnumerable<Entry> entries) =>

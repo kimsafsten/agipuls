@@ -334,6 +334,126 @@ public class StartListControllerTests
         Assert.Equal(ClassStatus.StartListPublished, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
     }
 
+    private static async Task<(StartListController Controller, Guid ClassId)> SeedNumberedClassAsync(AgiPulsDbContext db)
+    {
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        var entryId = await SeedEntryAsync(db, classId, "Rex");
+        (await db.Entries.SingleAsync(e => e.Id == entryId)).StartNumber = 1;
+        await db.SaveChangesAsync();
+
+        return (CreateController(db, organizerId), classId);
+    }
+
+    [Fact]
+    public async Task Publish_WithoutAwardSettings_PublishesAndLeavesThemUnset()
+    {
+        using var db = CreateDb();
+        var (controller, classId) = await SeedNumberedClassAsync(db);
+
+        var result = await controller.Publish(classId);
+
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Equal(AwardSetting.Unset, dto.ClassInfo.Prize);
+        Assert.Equal(AwardSetting.Unset, dto.ClassInfo.Rosette);
+    }
+
+    [Fact]
+    public async Task Publish_SavesTheAwardSettings()
+    {
+        using var db = CreateDb();
+        var (controller, classId) = await SeedNumberedClassAsync(db);
+        var prize = new AwardSetting(AwardRule.Count, 4, true);
+        var rosette = new AwardSetting(AwardRule.AllFinished, null, false);
+
+        var result = await controller.Publish(classId, new StartListController.PublishStartListRequest(prize, rosette));
+
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Equal(prize, dto.ClassInfo.Prize);
+        Assert.Equal(rosette, dto.ClassInfo.Rosette);
+        var saved = await db.Classes.AsNoTracking().SingleAsync(c => c.Id == classId);
+        Assert.Equal(prize, saved.Prize);
+        Assert.Equal(rosette, saved.Rosette);
+    }
+
+    [Fact]
+    public async Task Publish_DecliningOneSetting_StillSavesTheOther()
+    {
+        using var db = CreateDb();
+        var (controller, classId) = await SeedNumberedClassAsync(db);
+        var rosette = new AwardSetting(AwardRule.Top3, null, true);
+
+        await controller.Publish(classId, new StartListController.PublishStartListRequest(AwardSetting.Unset, rosette));
+
+        var saved = await db.Classes.AsNoTracking().SingleAsync(c => c.Id == classId);
+        Assert.Equal(AwardSetting.Unset, saved.Prize);
+        Assert.Equal(rosette, saved.Rosette);
+    }
+
+    [Fact]
+    public async Task Publish_WithoutAwardSettings_KeepsOnesAlreadySet()
+    {
+        using var db = CreateDb();
+        var (controller, classId) = await SeedNumberedClassAsync(db);
+        var prize = new AwardSetting(AwardRule.Top3, null, false);
+        (await db.Classes.SingleAsync(c => c.Id == classId)).Prize = prize;
+        await db.SaveChangesAsync();
+
+        await controller.Publish(classId, new StartListController.PublishStartListRequest(null, null));
+
+        Assert.Equal(prize, (await db.Classes.AsNoTracking().SingleAsync(c => c.Id == classId)).Prize);
+    }
+
+    [Theory]
+    [InlineData(true, AwardRule.Top3)]
+    [InlineData(false, null)]
+    public async Task Publish_GivesTheOtherClassesOfTheSameLevelTheRuleOnlyWhenAsked(bool apply, AwardRule? expected)
+    {
+        using var db = CreateDb();
+        var (controller, classId) = await SeedNumberedClassAsync(db);
+        var competitionId = (await db.Classes.SingleAsync(c => c.Id == classId)).CompetitionId;
+        var sameLevel = await SeedClassAsync(db, competitionId);
+        var hallon = await SeedClassAsync(db, competitionId);
+        (await db.Classes.SingleAsync(c => c.Id == hallon)).Level = ClassLevel.Hallon;
+        await db.SaveChangesAsync();
+        var top3 = new AwardSetting(AwardRule.Top3, null, false);
+
+        await controller.Publish(classId, new StartListController.PublishStartListRequest(top3, null, apply));
+
+        Assert.Equal(expected, (await db.Classes.AsNoTracking().SingleAsync(c => c.Id == sameLevel)).PrizeRule);
+        Assert.Null((await db.Classes.AsNoTracking().SingleAsync(c => c.Id == hallon)).PrizeRule);
+        Assert.Equal(AwardRule.Top3, (await db.Classes.AsNoTracking().SingleAsync(c => c.Id == classId)).PrizeRule);
+    }
+
+    [Fact]
+    public async Task Publish_WithAnInvalidAwardSetting_DoesNotSpreadItEither()
+    {
+        using var db = CreateDb();
+        var (controller, classId) = await SeedNumberedClassAsync(db);
+        var competitionId = (await db.Classes.SingleAsync(c => c.Id == classId)).CompetitionId;
+        var sameLevel = await SeedClassAsync(db, competitionId);
+        var invalid = new AwardSetting(AwardRule.Top3, 3, false);
+
+        var result = await controller.Publish(classId, new StartListController.PublishStartListRequest(invalid, null, true));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Null((await db.Classes.AsNoTracking().SingleAsync(c => c.Id == sameLevel)).PrizeRule);
+    }
+
+    [Fact]
+    public async Task Publish_WithAnInvalidAwardSetting_ReturnsBadRequestAndPublishesNothing()
+    {
+        using var db = CreateDb();
+        var (controller, classId) = await SeedNumberedClassAsync(db);
+        var invalid = new AwardSetting(AwardRule.Count, null, false);
+
+        var result = await controller.Publish(classId, new StartListController.PublishStartListRequest(null, invalid));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(ClassStatus.Draft, (await db.Classes.AsNoTracking().SingleAsync(c => c.Id == classId)).Status);
+    }
+
     [Fact]
     public async Task Publish_NumbersAStruckEntryWithoutNumbersLast()
     {

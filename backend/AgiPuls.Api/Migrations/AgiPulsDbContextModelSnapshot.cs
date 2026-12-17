@@ -16,7 +16,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217075914_AddEntryIsStruck";
+    public override string LastMigrationId => "20261217100342_AddClassAwardSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -54,6 +54,15 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("Level")
                     .HasColumnType("integer");
 
+                b.Property<bool>("PrizeClearOnly")
+                    .HasColumnType("boolean");
+
+                b.Property<int?>("PrizeCount")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("PrizeRule")
+                    .HasColumnType("integer");
+
                 b.Property<decimal?>("ReferenceTime")
                     .IsConcurrencyToken()
                     .HasPrecision(6, 2)
@@ -62,6 +71,15 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("ReferenceTimeConfirmed")
                     .IsConcurrencyToken()
                     .HasColumnType("boolean");
+
+                b.Property<bool>("RosetteClearOnly")
+                    .HasColumnType("boolean");
+
+                b.Property<int?>("RosetteCount")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("RosetteRule")
+                    .HasColumnType("integer");
 
                 b.Property<Guid>("RuleSetId")
                     .HasColumnType("uuid");

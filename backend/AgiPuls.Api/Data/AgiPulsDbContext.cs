@@ -106,6 +106,9 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
         modelBuilder.Entity<Class>().Property(c => c.ReferenceTimeConfirmed).IsConcurrencyToken();
         modelBuilder.Entity<Result>().Property(r => r.TimeSeconds).HasPrecision(6, 2);
 
+        // Prize and Rosette are the three columns of each award setting, seen as one value.
+        modelBuilder.Entity<Class>().Ignore(c => c.Prize).Ignore(c => c.Rosette);
+
         // ClassId as the key lets the database guarantee at most one lock per class.
         modelBuilder.Entity<ClassLock>().HasKey(l => l.ClassId);
         modelBuilder.Entity<ClassLock>()

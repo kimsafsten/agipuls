@@ -33,6 +33,8 @@ const classInfo = {
   status: 1,
   competitionId: "comp-1",
   competitionName: "Club Championship",
+  prize: { rule: null, count: null, clearOnly: false },
+  rosette: { rule: null, count: null, clearOnly: false },
 };
 
 // In running order: Buster (start number 2) has been moved ahead of Rex.
@@ -267,9 +269,16 @@ describe("PrintCompetitionPage", () => {
     );
   });
 
-  const finished = { ...published, classId: "class-6", classInfo: { ...classInfo, sizeCategory: 0, status: 3 } };
+  const prizeFor2 = { rule: 4, count: 2, clearOnly: false };
+  const rosetteForTop3Clear = { rule: 2, count: null, clearOnly: true };
 
-  const resultRow = (entryId: string, dogName: string, placement: number | null) => {
+  const finished = {
+    ...published,
+    classId: "class-6",
+    classInfo: { ...classInfo, sizeCategory: 0, status: 3, prize: prizeFor2, rosette: rosetteForTop3Clear },
+  };
+
+  const resultRow = (entryId: string, dogName: string, placement: number | null, awards = { prize: false, rosette: false }) => {
     const ranked = placement !== null;
     return {
       entryId,
@@ -283,16 +292,18 @@ describe("PrintCompetitionPage", () => {
       courseFaultPoints: ranked ? 0 : null,
       timeFaults: ranked ? 0 : null,
       totalFaults: ranked ? 0 : null,
+      hasPrize: awards.prize,
+      hasRosette: awards.rosette,
     };
   };
 
   const finishedResults = {
     classInfo: { ...finished.classInfo, courseLength: 150, referenceTime: 40, timeTaken: true, resultsMayChange: false },
-    // Two dogs share second place, and the last one is disqualified.
+    // Two dogs share second place, and the last one is disqualified. The server says who gets what.
     entries: [
-      resultRow("r1", "Rex", 1),
-      resultRow("r2", "Buster", 2),
-      resultRow("r3", "Alfa", 2),
+      resultRow("r1", "Rex", 1, { prize: true, rosette: true }),
+      resultRow("r2", "Buster", 2, { prize: true, rosette: false }),
+      resultRow("r3", "Alfa", 2, { prize: true, rosette: false }),
       resultRow("r4", "Bamse", null),
     ],
     upNext: [],
@@ -309,7 +320,6 @@ describe("PrintCompetitionPage", () => {
     await user.click(screen.getByRole("checkbox", { name: "Blåbär A XS" }));
   }
 
-  const countField = (name: string) => screen.getByRole("spinbutton", { name: `${name} Blåbär A XS` });
   const printButton = () => screen.getByRole("button", { name: "Skriv ut" });
 
   it("offers only finished classes for result lists, none of them picked", async () => {
@@ -331,28 +341,32 @@ describe("PrintCompetitionPage", () => {
     expect(screen.getByText(/när en klass är avslutad/i)).toBeInTheDocument();
   });
 
-  it("requires both counts before printing", async () => {
+  it("shows what is set for each class, and asks for no numbers", async () => {
+    mockFinished();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("checkbox", { name: "Resultatlistor" }));
+
+    expect(screen.getByText("Rosett: Topp 3, bara felfria · Pris: Antal: 2")).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+  });
+
+  it("prints a picked class at once", async () => {
     mockFinished();
     const user = userEvent.setup();
     renderPage();
     await pickFinishedClass(user);
 
-    await user.type(countField("Antal priser"), "2");
-    expect(printButton()).toBeDisabled();
-    expect(screen.getByText(/fyll i antal/i)).toBeInTheDocument();
-
-    await user.type(countField("Antal rosetter"), "0");
     await screen.findByRole("heading", { name: /resultatlista ·/i });
     expect(printButton()).toBeEnabled();
   });
 
-  it("marks prizes and rosettes by placement, including a shared last place", async () => {
+  it("marks the runs that the result says get a prize or a rosette, including a shared place", async () => {
     mockFinished();
     const user = userEvent.setup();
     renderPage();
     await pickFinishedClass(user);
-    await user.type(countField("Antal priser"), "2");
-    await user.type(countField("Antal rosetter"), "1");
 
     await screen.findByRole("heading", { name: /resultatlista ·/i });
     const table = tableOf(/resultatlista ·/i);
@@ -365,6 +379,18 @@ describe("PrintCompetitionPage", () => {
       "",
     ]);
     expect(rows[3]).toHaveTextContent("Diskvalificerad");
+  });
+
+  it("says on the list what the prizes and rosettes are", async () => {
+    mockFinished();
+    const user = userEvent.setup();
+    renderPage();
+    await pickFinishedClass(user);
+
+    await screen.findByRole("heading", { name: /resultatlista ·/i });
+    const table = tableOf(/resultatlista ·/i);
+    expect(table).toHaveTextContent("Pris: Antal: 2");
+    expect(table).toHaveTextContent("Rosett: Topp 3, bara felfria");
   });
 
   it("leaves out the start lists and forms when result lists are picked", async () => {
@@ -400,18 +426,45 @@ describe("PrintCompetitionPage", () => {
     expect(screen.getByRole("checkbox", { name: "Sekretariatslistor" })).not.toBeChecked();
   });
 
-  it("only explains the icons that are used", async () => {
-    mockFinished();
+  it("only explains the icons of what is set", async () => {
+    const results = {
+      ...finishedResults,
+      classInfo: { ...finishedResults.classInfo, rosette: { rule: null, count: null, clearOnly: false } },
+    };
+    mockFinished(async () => results);
     const user = userEvent.setup();
     renderPage();
     await pickFinishedClass(user);
-    await user.type(countField("Antal priser"), "2");
-    await user.type(countField("Antal rosetter"), "0");
 
     await screen.findByRole("heading", { name: /resultatlista ·/i });
     const table = within(tableOf(/resultatlista ·/i));
-    expect(table.queryAllByText("Pris")).not.toHaveLength(0);
-    expect(table.queryAllByText("Rosett")).toHaveLength(0);
+    expect(table.queryAllByText(/^Pris/)).not.toHaveLength(0);
+    expect(table.queryByText(/Rosett:/)).not.toBeInTheDocument();
+  });
+
+  it("prints a class without settings, with no marks, and points to where they are set", async () => {
+    const unset = { rule: null, count: null, clearOnly: false };
+    vi.mocked(apiFetch).mockImplementation((async (path: string) =>
+      path.startsWith("/api/public/")
+        ? {
+            ...finishedResults,
+            classInfo: { ...finishedResults.classInfo, prize: unset, rosette: unset },
+            entries: finishedResults.entries.map((entry) => ({ ...entry, hasPrize: false, hasRosette: false })),
+          }
+        : [{ ...finished, classInfo: { ...finished.classInfo, prize: unset, rosette: unset } }]) as typeof apiFetch);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("checkbox", { name: "Resultatlistor" }));
+    expect(screen.getByText("Rosett: Ej angivet · Pris: Ej angivet")).toBeInTheDocument();
+    expect(screen.getByText(/ange dem under klassen/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Blåbär A XS" }));
+    await screen.findByRole("heading", { name: /resultatlista ·/i });
+    const table = within(tableOf(/resultatlista ·/i));
+    expect(table.queryByText("Pris")).not.toBeInTheDocument();
+    expect(table.queryByText("Rosett")).not.toBeInTheDocument();
+    expect(printButton()).toBeEnabled();
   });
 
   it("leaves out time and reference time in a class without time", async () => {
@@ -423,8 +476,6 @@ describe("PrintCompetitionPage", () => {
     const user = userEvent.setup();
     renderPage();
     await pickFinishedClass(user);
-    await user.type(countField("Antal priser"), "1");
-    await user.type(countField("Antal rosetter"), "1");
 
     await screen.findByRole("heading", { name: /resultatlista ·/i });
     const table = tableOf(/resultatlista ·/i);
@@ -440,8 +491,6 @@ describe("PrintCompetitionPage", () => {
     const user = userEvent.setup();
     renderPage();
     await pickFinishedClass(user);
-    await user.type(countField("Antal priser"), "2");
-    await user.type(countField("Antal rosetter"), "1");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte ladda resultaten/i);
     expect(printButton()).toBeDisabled();
