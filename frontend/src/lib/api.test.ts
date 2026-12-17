@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError, CLASS_LOCKED_EVENT } from "@/lib/api";
+import { renderHook, waitFor } from "@testing-library/react";
+import { apiFetch, ApiError, CLASS_LOCKED_EVENT, NetworkError, REQUEST_TIMEOUT_MS } from "@/lib/api";
 import { clearSession, getRole, getToken, setSession } from "@/lib/auth";
+import { setOnline, useOnline } from "@/lib/connection";
 import { getDeviceId } from "@/lib/device";
 
 describe("apiFetch", () => {
@@ -52,6 +54,53 @@ describe("apiFetch", () => {
     await expect(apiFetch("/api/competitions")).rejects.toMatchObject(
       new ApiError(400, "Name is required."),
     );
+  });
+
+  describe("without an answer from the server", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      setOnline(true);
+    });
+
+    it("throws a NetworkError, not an ApiError, when the request cannot be sent", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+
+      const error = await apiFetch("/api/competitions").catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(NetworkError);
+      expect(error).not.toBeInstanceOf(ApiError);
+    });
+
+    it("gives up on a request that gets no answer within the time limit", async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init?: RequestInit) =>
+            new Promise((_, reject) => {
+              init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+            }),
+        ),
+      );
+
+      const result = apiFetch("/api/competitions").catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+      expect(await result).toBeInstanceOf(NetworkError);
+    });
+
+    it("notes that the connection is gone, and that it is back once a request gets an answer", async () => {
+      const { result } = renderHook(() => useOnline());
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")));
+
+      await expect(apiFetch("/api/competitions")).rejects.toBeInstanceOf(NetworkError);
+      await waitFor(() => expect(result.current).toBe(false));
+
+      // Even an error from the server shows that it can be reached.
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("No", { status: 500 })));
+      await expect(apiFetch("/api/competitions")).rejects.toBeInstanceOf(ApiError);
+      await waitFor(() => expect(result.current).toBe(true));
+    });
   });
 
   it("says which device is asking when a token is sent", async () => {

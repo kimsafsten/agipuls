@@ -83,6 +83,10 @@ These were cut in a second round, after the first round (above) still left the p
 
 When editing a class group (sprint 1, "create a class + edit"), the admin can currently only change the RuleSet, judge, and custom level name shared by all five `SizeCategory` rows created together — not remove one of the five if, say, no XS entries are expected for a given level. Deferred because deleting a `Class` row cascades (`Entry` → `Class` is `OnDelete(DeleteBehavior.Cascade)`) and would silently drop any entries already registered in that size; a safe version needs its own precondition check (block the delete, or ask for confirmation, when entries exist) rather than being folded into the edit form as a quick addition.
 
+## Offline queue for the result screen
+
+If the connection drops while scoring, the result screen shows that it is gone (and when it is back), and a save that gets no answer is reported as unconfirmed. Nothing is queued or retried automatically, and nothing is stored on the device. Refusal and course-fault counters are sent as relative `+1`/`-1` changes, so a request whose answer was lost cannot safely be sent again (it could count twice); a queue would need idempotent requests, storage that survives a reload, and a way to settle changes against a class whose lock has moved to another device. The printed secretary forms are the fallback during an outage. A typed time stays in its field and the screen asks before it is left.
+
 ## Other items moved to this document earlier (see also project-description.md's own "Planned for later" sections)
 
 These are already documented directly in `project-description.md` under their respective sections, but are mentioned here for context:

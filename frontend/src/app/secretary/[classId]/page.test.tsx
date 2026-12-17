@@ -3,7 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import SecretaryClassPage from "./page";
-import { ApiError, apiFetch, CLASS_LOCKED_EVENT } from "@/lib/api";
+import { ApiError, apiFetch, CLASS_LOCKED_EVENT, NetworkError } from "@/lib/api";
 import { setUnsavedChanges } from "@/lib/unsavedChanges";
 
 vi.mock("next/navigation", () => ({
@@ -94,6 +94,15 @@ describe("SecretaryClassPage", () => {
     renderPage();
 
     expect(await screen.findByText(/kunde inte ladda klassen/i)).toBeInTheDocument();
+  });
+
+  it("says the connection is missing, not that the class is broken, when a reload gets no answer", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new NetworkError());
+
+    renderPage();
+
+    expect(await screen.findByText(/ingen anslutning\. klassen laddas om/i)).toBeInTheDocument();
+    expect(screen.queryByText(/kunde inte ladda klassen/i)).not.toBeInTheDocument();
   });
 
   it("shows the competition, class and judge with a link back to the class picker", async () => {

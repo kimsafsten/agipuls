@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
+import ConnectionNotice from "@/components/ConnectionNotice";
 import FinishClassButton from "@/components/FinishClassButton";
 import ReferenceTime, { REFERENCE_TIME_WARNING } from "@/components/ReferenceTime";
 import ResultControls,{ type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
 import Struck from "@/components/Struck";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ClassResultsDto, ResultClassInfoDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
@@ -248,6 +249,13 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
       if (err instanceof ApiError && err.status === 409) {
         setError("Resultatet har ändrats av någon annan, anmälan har strukits eller klassen är låst. Uppdaterar…");
         await mutate();
+      } else if (err instanceof NetworkError) {
+        // The typed time is still in the field. A count may have reached the server without the
+        // answer getting back, so it is checked before tapping again; it is refetched when back.
+        const isCounter = action.type === "refusals" || action.type === "courseFaults";
+        setError(
+          `Ingen anslutning: ändringen är inte bekräftad som sparad.${isCounter ? " Kontrollera antalet innan du trycker igen." : " Försök igen när anslutningen är tillbaka."}`,
+        );
       } else {
         setError("Kunde inte spara. Försök igen.");
       }
@@ -258,6 +266,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
 
   // The public results only list runs that are over, so a correction can make a dog drop out of them.
   const withoutResult = entries.filter(isUnscored).length;
+
+  // Refetches when the connection is back, so that the screen shows what the server actually has.
+  const connectionNotice = <ConnectionNotice onRestored={() => void mutate()} />;
 
   const finishedNotice = finished && (
     <>
@@ -320,6 +331,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
   if (entries.length === 0) {
     return (
       <div>
+        {connectionNotice}
         {finishedNotice}
         {referenceTimeLine}
         <p className="text-gray-600">
@@ -378,6 +390,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
 
   return (
     <div>
+      {connectionNotice}
       {finishedNotice}
       {referenceTimeLine}
 
