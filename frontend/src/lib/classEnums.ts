@@ -14,6 +14,10 @@ export const CLASS_LEVELS = [
 
 export const ANNAT_LEVEL = 4;
 
+// The level as shown to people; "Annat" classes go by the name the admin gave them.
+export const levelLabel = (level: number, customLevelName: string) =>
+  level === ANNAT_LEVEL ? customLevelName : (CLASS_LEVELS.find((l) => l.value === level)?.label ?? "");
+
 export const SIZE_CATEGORIES = [
   { value: 0, label: "XS" },
   { value: 1, label: "S" },

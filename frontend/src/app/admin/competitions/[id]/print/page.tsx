@@ -6,7 +6,7 @@ import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import { ResultSheet, SecretaryFormSheet, StartListSheet } from "@/components/PrintSheets";
-import ResultPrintPicker, { hasCounts, type ResultChoice } from "@/components/ResultPrintPicker";
+import ResultPrintPicker from "@/components/ResultPrintPicker";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import type { PublicClassResultsDto } from "@/lib/publicResults";
@@ -28,8 +28,8 @@ export default function PrintCompetitionPage() {
   const [secretaryFormsChoice, setIncludeSecretaryForms] = useState<boolean | null>(null);
   const includeStartLists = startListsChoice ?? !includeResults;
   const includeSecretaryForms = secretaryFormsChoice ?? !includeResults;
-  const [choices, setChoices] = useState<Record<string, ResultChoice>>({});
-  const selectedIds = includeResults ? Object.keys(choices).filter((classId) => choices[classId].selected) : [];
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const selectedIds = includeResults ? Object.keys(picked).filter((classId) => picked[classId]) : [];
   // One request per class, but all or nothing, so a print never holds just some of them.
   const { data: results, error: resultsError } = useSWR(
     selectedIds.length > 0 ? ["print-results", ...selectedIds] : null,
@@ -54,7 +54,6 @@ export default function PrintCompetitionPage() {
   const drafts = withEntries.filter((list) => list.classInfo.status === CLASS_STATUS.Draft);
   const finished = published.filter((list) => list.classInfo.status === CLASS_STATUS.Finished);
   const selected = finished.filter((list) => selectedIds.includes(list.classId));
-  const countsMissing = selected.some((list) => !hasCounts(choices[list.classId]));
   const resultsPending = selected.length > 0 && !results;
   const nothingSelected = !includeStartLists && !includeSecretaryForms && selected.length === 0;
 
@@ -108,11 +107,10 @@ export default function PrintCompetitionPage() {
         {includeResults && finished.length > 0 && (
           <ResultPrintPicker
             classes={finished}
-            choices={choices}
-            onChange={(classId, choice) => setChoices((all) => ({ ...all, [classId]: choice }))}
+            picked={picked}
+            onChange={(classId, isPicked) => setPicked((all) => ({ ...all, [classId]: isPicked }))}
           />
         )}
-        {countsMissing && <p>Fyll i antal priser och rosetter för varje vald klass.</p>}
         {resultsPending && !resultsError && <p>Laddar resultaten…</p>}
         {resultsPending && resultsError && (
           <p role="alert" className="text-red-600">
@@ -122,7 +120,7 @@ export default function PrintCompetitionPage() {
 
         <button
           onClick={() => window.print()}
-          disabled={published.length === 0 || nothingSelected || countsMissing || resultsPending}
+          disabled={published.length === 0 || nothingSelected || resultsPending}
           className="rounded bg-purple px-4 py-2 font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           Skriv ut
@@ -142,17 +140,7 @@ export default function PrintCompetitionPage() {
         {includeStartLists && published.map((list) => <StartListSheet key={list.classId} list={list} />)}
         {includeSecretaryForms && published.map((list) => <SecretaryFormSheet key={list.classId} list={list} />)}
         {results &&
-          selected
-            .filter((list) => hasCounts(choices[list.classId]))
-            .map((list) => (
-              <ResultSheet
-                key={list.classId}
-                list={list}
-                results={results[list.classId]}
-                prizes={Number(choices[list.classId].prizes)}
-                rosettes={Number(choices[list.classId].rosettes)}
-              />
-            ))}
+          selected.map((list) => <ResultSheet key={list.classId} list={list} results={results[list.classId]} />)}
       </div>
     </div>
   );
