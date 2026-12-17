@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { apiFetch, NetworkError } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { homePathForRole, setSession } from "@/lib/auth";
 
 // The server may be waking up after a quiet spell, which takes longer than a request normally may.
@@ -34,7 +35,9 @@ export default function LoginPage() {
       setError(
         err instanceof NetworkError
           ? "Ingen anslutning till servern. Försök igen om en stund."
-          : "Fel e-post/användarnamn eller lösenord.",
+          : err instanceof ApiError && err.status === 429
+            ? "För många försök. Vänta en minut och försök igen."
+            : "Fel e-post/användarnamn eller lösenord.",
       );
     } finally {
       setSubmitting(false);
@@ -75,6 +78,13 @@ export default function LoginPage() {
       >
         {submitting ? "Loggar in…" : "Logga in"}
       </button>
+
+      <p className="text-sm">
+        Ny förening?{" "}
+        <Link href="/register" className="underline">
+          Skapa konto
+        </Link>
+      </p>
     </form>
   );
 }
