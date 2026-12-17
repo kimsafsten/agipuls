@@ -13,6 +13,7 @@ import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ClassResultsDto, ResultClassInfoDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
+import { useBackButtonGuard } from "@/lib/useBackButtonGuard";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useMoveEntry } from "@/lib/useMoveEntry";
 
@@ -149,6 +150,8 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
       window.removeEventListener("beforeunload", warn);
     };
   }, [anyUnsavedTime]);
+  // The back button is not a page unload, so it needs its own guard.
+  useBackButtonGuard(anyUnsavedTime);
 
   // Worked out before the early return, so that the scroll effect can follow it.
   const entries = data?.entries ?? [];

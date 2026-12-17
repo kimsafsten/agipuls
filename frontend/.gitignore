@@ -42,3 +42,8 @@ next-env.d.ts
 
 # auto-generated/rewritten by `next dev`
 AGENTS.md
+
+# cypress
+/cypress/screenshots
+/cypress/videos
+/cypress/downloads

@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
@@ -125,6 +125,11 @@ function counterValue(name: string) {
 }
 
 describe("ResultEntry", () => {
+  // A guard entry pushed by an earlier test would otherwise still be the current history entry.
+  beforeEach(() => {
+    window.history.replaceState(null, "");
+  });
+
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
   });
@@ -700,6 +705,62 @@ describe("ResultEntry", () => {
       window.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
       expect(hasUnsavedChanges()).toBe(true);
+    });
+
+    describe("back button", () => {
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      it("asks before leaving and keeps the typed time when declined", async () => {
+        const pushState = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+        const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+        mockApi(makeData());
+        const user = userEvent.setup();
+        renderResultEntry();
+
+        await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+        act(() => {
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+
+        expect(confirm).toHaveBeenCalledWith("Det finns en tid som inte är sparad. Lämna sidan ändå?");
+        expect(back).not.toHaveBeenCalled();
+        expect(pushState).toHaveBeenCalledTimes(2); // the guard, and again after declining
+        expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("31,5");
+      });
+
+      it("leaves when confirmed", async () => {
+        vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+        const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        mockApi(makeData());
+        const user = userEvent.setup();
+        renderResultEntry();
+
+        await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+        act(() => {
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+
+        expect(back).toHaveBeenCalledTimes(1);
+      });
+
+      it("does not ask when nothing has been typed", async () => {
+        const pushState = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+        mockApi(makeData());
+        renderResultEntry();
+        await screen.findByLabelText("Tid (sekunder)");
+
+        act(() => {
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+
+        expect(pushState).not.toHaveBeenCalled();
+        expect(confirm).not.toHaveBeenCalled();
+      });
     });
 
     it("does not warn again once the log out button has confirmed leaving", async () => {
