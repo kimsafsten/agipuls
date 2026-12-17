@@ -16,9 +16,6 @@ type ImportResultDto = {
   skippedRows: { row: number; reason: string }[];
 };
 
-// An entry is never deleted, since the handler's email and class are needed to refund the fee.
-// It is struck instead, until the class is finished.
-
 // Translates the known English reason strings the import endpoint returns (EntriesController.Import)
 // into Swedish; falls back to the raw text for a reason it doesn't recognize.
 export function translateSkipReason(reason: string): string {
@@ -44,6 +41,11 @@ export function translateSkipReason(reason: string): string {
   const duplicate = /^Duplicate: dog '(.*)' already entered in '(.*)'$/.exec(reason);
   if (duplicate) {
     return `Dubblett: hunden "${duplicate[1]}" är redan anmäld i "${duplicate[2]}"`;
+  }
+
+  const struck = /^Struck: dog '(.*)' has a struck entry in '(.*)'$/.exec(reason);
+  if (struck) {
+    return `Struken anmälan: hunden "${struck[1]}" har en struken anmälan i "${struck[2]}". Ångra strykningen först.`;
   }
 
   const finishedClass = /^Class is finished: '(.*)'$/.exec(reason);
@@ -138,6 +140,8 @@ export default function EntriesPage() {
     }
   }
 
+  // An entry is never deleted, since the handler's email and class are needed to refund the fee.
+  // It is struck instead, until the class is finished.
   async function handleSetStruck(entry: EntryDto, struck: boolean) {
     if (
       struck &&

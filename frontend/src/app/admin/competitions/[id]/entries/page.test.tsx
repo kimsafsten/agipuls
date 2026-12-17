@@ -511,6 +511,12 @@ describe("translateSkipReason", () => {
     );
   });
 
+  it("translates a struck entry", () => {
+    expect(translateSkipReason("Struck: dog 'Rex' has a struck entry in 'Blåbär A'")).toBe(
+      'Struken anmälan: hunden "Rex" har en struken anmälan i "Blåbär A". Ångra strykningen först.',
+    );
+  });
+
   it("falls back to the raw text for an unrecognized reason", () => {
     expect(translateSkipReason("Something else entirely")).toBe("Something else entirely");
   });

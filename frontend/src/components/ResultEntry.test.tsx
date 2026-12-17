@@ -172,8 +172,8 @@ describe("ResultEntry", () => {
     renderResultEntry();
 
     expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
-    const row = screen.getByRole("button", { name: /buster ·/i });
-    expect(row).toHaveTextContent("1Buster · Erik ErikssonStruken");
+    const row = screen.getByRole("button", { name: /buster.*struken.*·/i });
+    expect(row).toHaveTextContent("1Buster (struken) · Erik ErikssonStruken");
     expect(screen.getAllByText("Buster")[0].closest("s")).not.toBeNull();
   });
 

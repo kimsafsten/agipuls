@@ -47,9 +47,10 @@ export function classLabel(c: ClassOptionDto) {
   return `${levelLabel} ${typeLabel} ${sizeLabel}`;
 }
 
-// The backend answers 409 for three different reasons and says which one in the body.
+// The backend answers 409 for four different reasons and says which one in the body.
 export function addErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError) || error.status !== 409) return "Kunde inte lägga till anmälan. Försök igen.";
+  if (error.message.includes("struck entry")) return "Hunden har en struken anmälan i en av klasserna. Ångra strykningen först.";
   if (error.message.includes("already entered")) return "Hunden är redan anmäld i alla valda klasser.";
   if (error.message.includes("finished class")) return "Anmälningar kan inte läggas till i en avslutad klass.";
   return "Klassen ändrades samtidigt. Försök igen.";

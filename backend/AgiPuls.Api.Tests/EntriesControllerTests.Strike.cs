@@ -72,22 +72,6 @@ public partial class EntriesControllerTests
     }
 
     [Fact]
-    public async Task Unstrike_OfAnEntryWithoutNumbersInAPublishedClass_NumbersItLast()
-    {
-        using var setup = await SeedMoveAsync();
-        var classId = await setup.ClassAsync(ClassLevel.Blabar, status: ClassStatus.StartListPublished);
-        await SeedEntryAsync(setup.Db, classId, "Fido", startNumber: 5);
-        var (entryId, _) = await SeedEntryAsync(setup.Db, classId, "Rex");
-        (await setup.Db.Entries.SingleAsync(e => e.Id == entryId)).IsStruck = true;
-        await setup.Db.SaveChangesAsync();
-
-        await setup.Controller.Unstrike(entryId);
-
-        var entry = await setup.Db.Entries.SingleAsync(e => e.Id == entryId);
-        Assert.Equal((6, 6), (entry.StartNumber, entry.RunningOrder));
-    }
-
-    [Fact]
     public async Task Unstrike_OfAnEntryWithoutNumbersInADraft_LeavesItUnnumbered()
     {
         using var setup = await SeedMoveAsync();
@@ -192,7 +176,7 @@ public partial class EntriesControllerTests
     }
 
     [Fact]
-    public async Task AddManual_OfADogStruckFromTheClass_IsRejectedAsAlreadyEntered()
+    public async Task AddManual_OfADogStruckFromTheClass_IsRejectedWithAMessageAboutTheStrike()
     {
         using var setup = await SeedMoveAsync();
         var classId = await setup.ClassAsync(ClassLevel.Blabar, SizeCategory.M);
@@ -201,7 +185,27 @@ public partial class EntriesControllerTests
 
         var response = await setup.Controller.AddManual(setup.CompetitionId, LateEntry(classId));
 
-        Assert.IsType<ConflictObjectResult>(response.Result);
+        var conflict = Assert.IsType<ConflictObjectResult>(response.Result);
+        Assert.Contains("struck entry", (string)conflict.Value!);
         Assert.Single(setup.Db.Entries);
+    }
+
+    [Fact]
+    public async Task Import_OfADogStruckFromTheClass_SkipsTheRowAsStruck()
+    {
+        using var setup = await SeedMoveAsync();
+        await setup.ClassAsync(ClassLevel.Blabar, SizeCategory.M);
+        var file = BuildXlsxFile([
+            ["Annelie", "Pihlwret", "annelie@example.com", "Hilda", "Shetland Sheepdog", "2020-10-01", "Medium", "Blåbär A"],
+        ]);
+        await setup.Controller.Import(setup.CompetitionId, file);
+        (await setup.Db.Entries.SingleAsync()).IsStruck = true;
+        await setup.Db.SaveChangesAsync();
+
+        var result = await setup.Controller.Import(setup.CompetitionId, file);
+
+        var dto = Assert.IsType<EntriesController.ImportResultDto>(result.Value);
+        Assert.Equal(0, dto.ImportedCount);
+        Assert.StartsWith("Struck", Assert.Single(dto.SkippedRows).Reason);
     }
 }

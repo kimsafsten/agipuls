@@ -131,6 +131,20 @@ namespace AgiPuls.Api.Controllers
                 return Conflict("The start order must be generated before the start list can be published.");
             }
 
+            // A struck entry that was left out of the draw is numbered last, so that every entry of a
+            // published class has a start number and a place in the running order, and a reorder
+            // never has to give one a running order without a start number.
+            var lastStartNumber = entries.Max(e => e.StartNumber) ?? 0;
+            var lastRunningOrder = entries.Max(e => e.RunningOrder) ?? 0;
+            var unnumbered = entries
+                .Where(e => e.StartNumber is null)
+                .OrderBy(e => e.Dog!.Name, StringComparer.CurrentCultureIgnoreCase);
+            foreach (var struck in unnumbered)
+            {
+                struck.StartNumber = ++lastStartNumber;
+                struck.RunningOrder = ++lastRunningOrder;
+            }
+
             classEntity.Status = ClassStatus.StartListPublished;
 
             try

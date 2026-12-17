@@ -10,8 +10,8 @@ namespace AgiPuls.Api.Controllers
     // late entry is added: new start number, last in the running order, and a Result if the class is
     // started. The original is removed from a draft class, but struck once the start list is
     // published, so the class still shows who was entered. Nothing is moved out of a started or
-    // finished class, so an entry that is moved never has a Result. If its class starts while the move is under way, the
-    // save fails (Status is a concurrency token).
+    // finished class, so an entry that is moved never has a Result. If its class starts while the
+    // move is under way, the save fails (Status is a concurrency token).
     public partial class EntriesController
     {
         private const string StruckEntryCantMoveMessage = "A struck entry can't be moved. Undo the strike first.";
