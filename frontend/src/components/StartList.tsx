@@ -3,6 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import SortableList from "@/components/SortableList";
+import Struck from "@/components/Struck";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import type { StartListDto } from "@/lib/startList";
@@ -22,7 +23,7 @@ export default function StartList({ classId }: { classId: string }) {
   // The admin moves entries between publishing and the start; from then on it is the secretary's.
   const canReorder = data?.classInfo.status === CLASS_STATUS.StartListPublished;
   const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/start-list/move`, data, mutate);
-  const hasGeneratedStartOrder = data?.entries.every((entry) => entry.startNumber !== null) ?? false;
+  const hasGeneratedStartOrder = data?.entries.every((entry) => entry.isStruck || entry.startNumber !== null) ?? false;
   const canGenerate = canEdit && !isSubmitting;
   const canPublish = canEdit && hasGeneratedStartOrder && !isSubmitting;
 
@@ -119,7 +120,7 @@ export default function StartList({ classId }: { classId: string }) {
             <div className="flex gap-2 py-1">
               <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
               <span>
-                {entry.dogName}
+                <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
                 {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>} · {entry.handlerName}
               </span>
             </div>

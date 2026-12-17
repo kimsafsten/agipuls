@@ -181,8 +181,10 @@ public partial class EntriesControllerTests
         var response = await setup.Controller.ChangeSize(entryId, ToSize(SizeCategory.M));
 
         Assert.Equal(2, response.Value!.Count());
-        var rexClasses = setup.Db.Entries.Where(e => e.DogId == dogId).Select(e => e.ClassId).ToList();
+        // The entry in the published class is struck rather than removed; the one in the draft is removed.
+        var rexClasses = setup.Db.Entries.Where(e => e.DogId == dogId && !e.IsStruck).Select(e => e.ClassId).ToList();
         Assert.Equivalent(new[] { blabarM, hallonM }, rexClasses, strict: true);
+        Assert.Equal(blabarS, Assert.Single(setup.Db.Entries, e => e.DogId == dogId && e.IsStruck).ClassId);
         Assert.Equal(hallonS, (await setup.Db.Entries.SingleAsync(e => e.Id == otherEntryId)).ClassId);
         var moved = await setup.Db.Entries.SingleAsync(e => e.ClassId == blabarM);
         Assert.Equal(moved.Id, Assert.Single(setup.Db.Results).EntryId);

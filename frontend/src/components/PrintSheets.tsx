@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { classLabel } from "@/components/AddEntryForm";
 import { faultBreakdown } from "@/components/ResultTable";
 import RosetteIcon from "@/components/RosetteIcon";
+import Struck from "@/components/Struck";
 import TrophyIcon from "@/components/TrophyIcon";
 import { formatSeconds } from "@/lib/parseDecimal";
 import { SCORE_STATE, type PublicClassResultsDto, type PublicResultEntryDto } from "@/lib/publicResults";
@@ -69,7 +70,9 @@ export function StartListSheet({ list }: SheetProps) {
       {list.entries.map((entry) => (
         <tr key={entry.entryId} className="break-inside-avoid border-b">
           <td className="py-1 pr-4 font-medium">{startNumberOf(entry)}</td>
-          <td className="py-1 pr-4">{entry.dogName}</td>
+          <td className="py-1 pr-4">
+            <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
+          </td>
           <td className="py-1 pr-4">{entry.dogBreed}</td>
           <td className="py-1">{entry.handlerName}</td>
         </tr>
@@ -117,7 +120,7 @@ export function SecretaryFormSheet({ list }: SheetProps) {
           <td className={`${CELL_CLASS} font-medium`}>{startNumberOf(entry)}</td>
           <td className={`${CELL_CLASS} py-1`}>
             <div>
-              {entry.dogName}
+              <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
               {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>}
             </div>
             <div className="text-sm">{entry.handlerName}</div>

@@ -48,6 +48,17 @@ describe("ClassStartListPage", () => {
     vi.mocked(apiFetch).mockReset();
   });
 
+  it("shows a struck entry crossed out, still on the list", async () => {
+    const data = startList();
+    data.entries[1] = { ...data.entries[1], isStruck: true } as (typeof data.entries)[number];
+    vi.mocked(apiFetch).mockResolvedValue(data);
+
+    renderPage();
+
+    expect((await screen.findByText("Buster")).closest("s")).not.toBeNull();
+    expect(screen.getByText("Rex").closest("s")).toBeNull();
+  });
+
   it("shows the start numbers of a published start list in the order given", async () => {
     vi.mocked(apiFetch).mockResolvedValue(startList());
 

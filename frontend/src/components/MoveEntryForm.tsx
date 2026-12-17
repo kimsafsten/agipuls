@@ -71,7 +71,8 @@ export default function MoveEntryForm({
   onFailed,
 }: {
   entry: EntryDto;
-  // All of the dog's entries, this one included.
+  // All of the dog's entries, this one included, struck ones too: the dog can't be entered again
+  // in a class it has a struck entry in.
   dogEntries: EntryDto[];
   classes: MoveClassDto[];
   // Gets the entries that were created.
@@ -144,7 +145,8 @@ export default function MoveEntryForm({
   function handleChangeSize() {
     if (size === "") return;
 
-    const moving = dogEntries.filter((e) => e.classSizeCategory !== size);
+    // A struck entry stays where it is.
+    const moving = dogEntries.filter((e) => !e.isStruck && e.classSizeCategory !== size);
     const moves = moving.map(
       (e) => `${classLabel(entryClass(e))} → ${classLabel({ ...entryClass(e), sizeCategory: size })}`,
     );

@@ -16,7 +16,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216123952_AddClassLock";
+    public override string LastMigrationId => "20261217075914_AddEntryIsStruck";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -177,6 +177,9 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("DogId")
                     .HasColumnType("uuid");
+
+                b.Property<bool>("IsStruck")
+                    .HasColumnType("boolean");
 
                 b.Property<int?>("RunningOrder")
                     .HasColumnType("integer");

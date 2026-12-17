@@ -34,6 +34,7 @@ function makeData(
     first?: Partial<ResultDto>;
     second?: Partial<ResultDto>;
     firstScore?: ScoreDto;
+    firstStruck?: boolean;
   } = {},
 ): ClassResultsDto {
   // Saving a time completes the run, as it does on the server.
@@ -69,6 +70,7 @@ function makeData(
         handlerName: "Erik Eriksson",
         result: { ...baseResult, ...completed(options.first) },
         score: options.firstScore ?? null,
+        isStruck: options.firstStruck ?? false,
       },
       {
         entryId: "e2",
@@ -78,6 +80,7 @@ function makeData(
         handlerName: "Anna Andersson",
         result: { ...baseResult, ...completed(options.second) },
         score: null,
+        isStruck: false,
       },
     ],
   };
@@ -161,6 +164,17 @@ describe("ResultEntry", () => {
 
     // Nothing left to score, so it falls back to the first entry.
     expect(await screen.findByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+  });
+
+  it("shows a struck entry crossed out and skips it when choosing the first to score", async () => {
+    mockApi(makeData({ firstStruck: true }));
+
+    renderResultEntry();
+
+    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /buster ·/i });
+    expect(row).toHaveTextContent("1Buster · Erik ErikssonStruken");
+    expect(screen.getAllByText("Buster")[0].closest("s")).not.toBeNull();
   });
 
   it("selects another entry when its row is clicked", async () => {

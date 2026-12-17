@@ -60,7 +60,7 @@ namespace AgiPuls.Api.Controllers
         // Result and Score are null until the class has been started.
         public record ResultEntryDto(
             Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName,
-            ResultDto? Result, ScoreDto? Score);
+            ResultDto? Result, ScoreDto? Score, bool IsStruck);
 
         public record ClassResultsDto(ResultClassInfoDto ClassInfo, IReadOnlyList<ResultEntryDto> Entries);
 
@@ -118,7 +118,8 @@ namespace AgiPuls.Api.Controllers
                 .Select(e => new ResultEntryDto(
                     e.Id, e.StartNumber, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name,
                     e.Result is null ? null : ResultDto.FromModel(e.Result),
-                    scores.TryGetValue(e.Id, out var score) ? ScoreDto.FromScore(score) : null))
+                    scores.TryGetValue(e.Id, out var score) ? ScoreDto.FromScore(score) : null,
+                    e.IsStruck))
                 .ToList();
 
             return new ClassResultsDto(classInfo, entryDtos);
@@ -289,7 +290,7 @@ namespace AgiPuls.Api.Controllers
                 join comp in Db.Competitions on c.CompetitionId equals comp.Id
                 join rs in Db.RuleSets on c.RuleSetId equals rs.Id
                 where comp.OrganizerId == organizerId
-                select new { Class = c, RuleSet = rs }).SingleOrDefaultAsync();
+                select new { Class = c, RuleSet = rs, e.IsStruck }).SingleOrDefaultAsync();
             var classEntity = loaded?.Class;
             if (classEntity is null)
             {
@@ -301,6 +302,11 @@ namespace AgiPuls.Api.Controllers
                 return (null, null, Conflict(IsAdmin
                     ? "The admin can only correct results in a finished class."
                     : "Results can only be edited while the class is started."));
+            }
+
+            if (loaded!.IsStruck)
+            {
+                return (null, null, Conflict("The entry has been struck. Results can't be recorded for it."));
             }
 
             if (await RefuseIfLockedByOtherAsync(classEntity.Id, timeProvider.GetUtcNow()) is { } locked)

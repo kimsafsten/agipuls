@@ -106,6 +106,30 @@ public class StartListControllerTests
     }
 
     [Fact]
+    public async Task Generate_LeavesAStruckEntryOutOfTheDrawAndWithoutNumbers()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        await SeedEntryAsync(db, classId, "Rex");
+        await SeedEntryAsync(db, classId, "Buster");
+        var struckId = await SeedEntryAsync(db, classId, "Alfa");
+        var struck = await db.Entries.SingleAsync(e => e.Id == struckId);
+        (struck.IsStruck, struck.StartNumber, struck.RunningOrder) = (true, 9, 9);
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId).Generate(classId);
+
+        Assert.Equal([1, 2], db.Entries.Where(e => !e.IsStruck).Select(e => e.StartNumber).OrderBy(n => n));
+        struck = await db.Entries.SingleAsync(e => e.Id == struckId);
+        Assert.Null(struck.StartNumber);
+        Assert.Null(struck.RunningOrder);
+        var last = result.Value!.Entries.Last();
+        Assert.Equal((struckId, true), (last.EntryId, last.IsStruck));
+    }
+
+    [Fact]
     public async Task Generate_StartsTheRunningOrderOutEqualToTheStartNumbers()
     {
         using var db = CreateDb();
@@ -307,6 +331,24 @@ public class StartListControllerTests
         var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
         Assert.Equal(ClassStatus.StartListPublished, dto.ClassInfo.Status);
         Assert.Equal(ClassStatus.StartListPublished, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task Publish_IgnoresAStruckEntryWithoutAStartNumber()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        var numbered = await SeedEntryAsync(db, classId, "Rex");
+        var struckId = await SeedEntryAsync(db, classId, "Fido");
+        (await db.Entries.SingleAsync(e => e.Id == numbered)).StartNumber = 1;
+        (await db.Entries.SingleAsync(e => e.Id == struckId)).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId).Publish(classId);
+
+        Assert.IsType<StartListController.StartListDto>(result.Value);
     }
 
     [Fact]

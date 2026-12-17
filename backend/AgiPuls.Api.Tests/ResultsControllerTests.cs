@@ -280,6 +280,36 @@ public class ResultsControllerTests
     }
 
     [Fact]
+    public async Task EditingAStruckEntrysResult_ReturnsConflictAndChangesNothing()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        (await db.Entries.SingleAsync()).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
+        Assert.Equal(0, (await db.Results.SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task GetClassResults_MarksAStruckEntryAndGivesItNoScore()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        (await db.Entries.SingleAsync()).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        var entry = Assert.Single(response.Value!.Entries);
+        Assert.True(entry.IsStruck);
+        Assert.Null(entry.Score);
+    }
+
+    [Fact]
     public async Task AdjustCourseFaults_IncrementsWithoutTouchingRefusals()
     {
         using var db = CreateDb();

@@ -33,7 +33,8 @@ namespace AgiPuls.Api.Controllers
             DateOnly DateOfBirth,
             string HandlerName,
             string HandlerEmail,
-            int? StartNumber);
+            int? StartNumber,
+            bool IsStruck);
 
         public record AddEntryRequest(
             string HandlerName,
@@ -157,7 +158,7 @@ namespace AgiPuls.Api.Controllers
 
         private static EntryDto ToDto(Entry e, Class c, Dog dog) => new(
             e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
-            dog.Id, dog.Name, dog.Breed, dog.DateOfBirth, dog.Handler!.Name, dog.Handler.Email, e.StartNumber);
+            dog.Id, dog.Name, dog.Breed, dog.DateOfBirth, dog.Handler!.Name, dog.Handler.Email, e.StartNumber, e.IsStruck);
 
         // Which dogs each class already has.
         private async Task<HashSet<(Guid ClassId, DogIdentity Dog)>> GetEnteredDogsAsync(List<Guid> classIds)
@@ -265,32 +266,6 @@ namespace AgiPuls.Api.Controllers
 
             error = null;
             return true;
-        }
-
-        [HttpDelete("entries/{id}")]
-        public async Task<IActionResult> Delete(Guid id)
-        {
-            var entry = await Db.Entries.SingleOrDefaultAsync(e => e.Id == id);
-            if (entry is null)
-            {
-                return NotFound();
-            }
-
-            var classEntity = await Db.Classes.SingleOrDefaultAsync(c => c.Id == entry.ClassId);
-            if (classEntity is null || !await OwnsCompetition(classEntity.CompetitionId))
-            {
-                return NotFound();
-            }
-
-            if (classEntity.Status is ClassStatus.Started or ClassStatus.Finished)
-            {
-                return Conflict("Entries can no longer be deleted once the class has started.");
-            }
-
-            Db.Entries.Remove(entry);
-            await Db.SaveChangesAsync();
-
-            return NoContent();
         }
 
         [HttpPost("competitions/{competitionId}/import")]

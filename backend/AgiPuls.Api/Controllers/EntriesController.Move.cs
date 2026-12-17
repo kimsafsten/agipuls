@@ -6,13 +6,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
 {
-    // Moving entries between classes. A move removes the entry and creates a new one in the target
-    // class, the same way a late entry is added: new start number, last in the running order, and a
-    // Result if the class is started. Nothing is moved out of a started or finished class, so an
-    // entry that is moved never has a Result. If its class starts while the move is under way, the
+    // Moving entries between classes. A move creates a new entry in the target class, the same way a
+    // late entry is added: new start number, last in the running order, and a Result if the class is
+    // started. The original is removed from a draft class, but struck once the start list is
+    // published, so the class still shows who was entered. Nothing is moved out of a started or
+    // finished class, so an entry that is moved never has a Result. If its class starts while the move is under way, the
     // save fails (Status is a concurrency token).
     public partial class EntriesController
     {
+        private const string StruckEntryCantMoveMessage = "A struck entry can't be moved. Undo the strike first.";
         private const string ClassChangedWhileMovingMessage = "A class changed while the entry was being moved. Try again.";
 
         public record MoveToClassRequest([property: JsonRequired] Guid TargetClassId);
@@ -35,6 +37,11 @@ namespace AgiPuls.Api.Controllers
             if (await LoadOwnedEntryAsync(id) is not var (entry, classes))
             {
                 return NotFound();
+            }
+
+            if (entry.IsStruck)
+            {
+                return BadRequest(StruckEntryCantMoveMessage);
             }
 
             var source = classes[entry.ClassId];
@@ -71,9 +78,14 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
+            if (entry.IsStruck)
+            {
+                return BadRequest(StruckEntryCantMoveMessage);
+            }
+
             var classIds = classes.Keys.ToList();
             var dogEntries = await EntriesWithDog()
-                .Where(e => e.DogId == entry.DogId && classIds.Contains(e.ClassId))
+                .Where(e => e.DogId == entry.DogId && !e.IsStruck && classIds.Contains(e.ClassId))
                 .ToListAsync();
 
             var moves = new List<PlannedMove>();
@@ -169,7 +181,15 @@ namespace AgiPuls.Api.Controllers
             foreach (var (oldEntry, source, target) in moves)
             {
                 var dog = oldEntry.Dog!;
-                Db.Entries.Remove(oldEntry);
+                if (source.Status == ClassStatus.Draft)
+                {
+                    Db.Entries.Remove(oldEntry);
+                }
+                else
+                {
+                    oldEntry.IsStruck = true;
+                }
+
                 // As for an added entry: a start or finish that didn't see this change has to fail.
                 source.EntriesVersion = Guid.NewGuid();
 

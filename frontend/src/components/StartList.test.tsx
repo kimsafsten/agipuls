@@ -95,6 +95,29 @@ describe("StartList", () => {
     expect(screen.getByText(/border collie/i)).toBeInTheDocument();
   });
 
+  it("shows a struck entry crossed out, still on the list", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({
+      classInfo,
+      entries: [entries[0], { ...entries[1], isStruck: true }],
+    });
+
+    renderStartList();
+
+    expect((await screen.findByText("Rex")).closest("s")).not.toBeNull();
+    expect(screen.getByText(/Buster/).closest("s")).toBeNull();
+  });
+
+  it("lets the start list be published when only a struck entry lacks a start number", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({
+      classInfo,
+      entries: [entries[0], { ...entries[1], startNumber: null, isStruck: true }],
+    });
+
+    renderStartList();
+
+    expect(await screen.findByRole("button", { name: "Publicera startlista" })).toBeEnabled();
+  });
+
   it("generates the start list and refreshes it", async () => {
     mockApi();
     const user = userEvent.setup();

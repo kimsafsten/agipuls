@@ -13,6 +13,7 @@ export type EntryDto = {
   handlerName: string;
   handlerEmail: string;
   startNumber: number | null;
+  isStruck: boolean;
 };
 
 export function entryClass(entry: EntryDto) {

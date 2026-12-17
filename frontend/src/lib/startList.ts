@@ -15,6 +15,7 @@ export type StartListEntryDto = {
   dogName: string;
   dogBreed: string;
   handlerName: string;
+  isStruck: boolean;
 };
 
 export type StartListDto = {
