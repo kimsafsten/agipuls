@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Struck from "@/components/Struck";
 import { parseDecimal } from "@/lib/parseDecimal";
 import type { ResultEntryDto } from "@/lib/secretary";
@@ -78,7 +78,13 @@ export default function ResultControls({
   onAction: (action: ResultAction) => void;
 }) {
   const [timeError, setTimeError] = useState<string | null>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   const result = entry.result;
+
+  // The message sits below the controls, which can be off screen on a small one.
+  useEffect(() => {
+    if (error) alertRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   if (!result) return <p>Resultat saknas för den här anmälan.</p>;
 
@@ -199,7 +205,7 @@ export default function ResultControls({
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p ref={alertRef} role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}

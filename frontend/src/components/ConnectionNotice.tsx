@@ -38,12 +38,13 @@ export default function ConnectionNotice({ onRestored }: { onRestored?: () => vo
       ? "Anslutningen är tillbaka."
       : null;
 
+  // Stays at the top of the screen while the list is scrolled, so that it is not missed.
   return (
     <p
       role="status"
       className={
         text
-          ? `mb-4 rounded border px-4 py-2 font-medium ${online ? "border-green-600 bg-green-50 text-green-800" : "border-red-600 bg-red-50 text-red-800"}`
+          ? `sticky top-0 z-20 mb-4 rounded border px-4 py-2 font-medium ${online ? "border-green-600 bg-green-50 text-green-800" : "border-red-600 bg-red-50 text-red-800"}`
           : undefined
       }
     >

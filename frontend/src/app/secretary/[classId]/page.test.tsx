@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import SecretaryClassPage from "./page";
@@ -103,6 +103,33 @@ describe("SecretaryClassPage", () => {
 
     expect(await screen.findByText(/ingen anslutning\. klassen laddas om/i)).toBeInTheDocument();
     expect(screen.queryByText(/kunde inte ladda klassen/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps the class and a typed time on screen when a refetch gets no answer", async () => {
+    let failing = false;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (!path.endsWith("/results")) return undefined; // the class lock
+      if (failing) throw new NetworkError();
+      return resultsWithStatus(2);
+    });
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <SecretaryClassPage />
+      </SWRConfig>,
+    );
+    await userEvent.setup().type(await screen.findByLabelText("Tid (sekunder)"), "32,5");
+    const resultCalls = () => vi.mocked(apiFetch).mock.calls.filter(([path]) => path.endsWith("/results")).length;
+    const before = resultCalls();
+
+    failing = true;
+    act(() => {
+      window.dispatchEvent(new Event("online")); // SWR refetches when the connection is back
+    });
+    await waitFor(() => expect(resultCalls()).toBeGreaterThan(before));
+    await act(async () => {});
+
+    expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("32,5");
+    expect(screen.queryByText(/klassen laddas om/i)).not.toBeInTheDocument();
   });
 
   it("shows the competition, class and judge with a link back to the class picker", async () => {
