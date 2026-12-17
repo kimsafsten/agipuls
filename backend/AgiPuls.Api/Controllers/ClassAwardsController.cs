@@ -11,7 +11,7 @@ namespace AgiPuls.Api.Controllers
     public class ClassAwardsController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
         // ApplyToSameLevel also gives the other classes of this level in the competition the rule(s)
-        // changed here, see AdminControllerBase.SpreadAwardsAsync.
+        // changed here, see AwardSpreader.
         public record SetAwardsRequest(
             AwardSetting Prize, AwardSetting Rosette, bool AcknowledgeFinished, bool ApplyToSameLevel = false);
 
@@ -45,8 +45,8 @@ namespace AgiPuls.Api.Controllers
             var spreadToClasses = 0;
             if (request.ApplyToSameLevel)
             {
-                spreadToClasses = await SpreadAwardsAsync(
-                    classEntity,
+                spreadToClasses = await AwardSpreader.SpreadAsync(
+                    Db, classEntity,
                     AwardSetting.ToSpread(request.Prize, classEntity.Prize),
                     AwardSetting.ToSpread(request.Rosette, classEntity.Rosette));
             }

@@ -109,10 +109,12 @@ namespace AgiPuls.Api.Controllers
             return await BuildStartListDto(classEntity, entries);
         }
 
-        // Both settings are optional: leaving one out (declining) keeps what the class has, which is
-        // nothing until the admin says. They can be set or changed later, see ClassAwardsController.
+        // Both settings are optional. Leaving a property out keeps what the class has, which is nothing
+        // until the admin says. Sending an unset setting (rule null: the admin declined) clears it, so
+        // a client that wants to keep the class's values has to send them. They can be set or changed
+        // later, see ClassAwardsController.
         // ApplyToSameLevel also gives the other classes of this level in the competition the rule(s)
-        // set here, see AdminControllerBase.SpreadAwardsAsync.
+        // set here, see AwardSpreader.
         public record PublishStartListRequest(AwardSetting? Prize, AwardSetting? Rosette, bool ApplyToSameLevel = false);
 
         [HttpPost("classes/{classId}/start-list/publish")]
@@ -161,8 +163,8 @@ namespace AgiPuls.Api.Controllers
 
             if (request is { ApplyToSameLevel: true })
             {
-                await SpreadAwardsAsync(
-                    classEntity,
+                await AwardSpreader.SpreadAsync(
+                    Db, classEntity,
                     AwardSetting.ToSpread(request.Prize, classEntity.Prize),
                     AwardSetting.ToSpread(request.Rosette, classEntity.Rosette));
             }

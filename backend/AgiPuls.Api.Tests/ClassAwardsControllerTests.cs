@@ -171,6 +171,7 @@ public class ClassAwardsControllerTests
     [Theory]
     [InlineData(AwardRule.Count, null, false)]
     [InlineData(AwardRule.Count, -2, false)]
+    [InlineData(AwardRule.Count, AwardSetting.MaxCount + 1, false)]
     [InlineData(AwardRule.Top3, 3, false)]
     [InlineData(AwardRule.AllFinished, null, true)]
     [InlineData((AwardRule)42, null, false)]

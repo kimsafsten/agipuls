@@ -1,12 +1,16 @@
 // Mirrors AwardRule and AwardSetting in the backend.
 export const AWARD_RULE = { AllFinished: 0, AllClear: 1, Top3: 2, BestPercent15: 3, Count: 4 } as const;
 
+// The highest count the backend accepts (AwardSetting.MaxCount); no class has more dogs than this.
+export const AWARD_MAX_COUNT = 1000;
+
 // rule is null while nobody has said who gets it (the admin declined). count is only set for Count.
 export type AwardSettingDto = { rule: number | null; count: number | null; clearOnly: boolean };
 
 export const UNSET_AWARD: AwardSettingDto = { rule: null, count: null, clearOnly: false };
 
-// What the admin has picked in the form. The count is kept as typed, and only used once it is a whole number.
+// What the admin has picked in the form. The count is kept as typed, and only used once it is a whole
+// number from 0 to AWARD_MAX_COUNT.
 export type AwardChoice = { rule: number | null; count: string; clearOnly: boolean };
 
 export const UNSET_CHOICE: AwardChoice = { rule: null, count: "", clearOnly: false };
@@ -23,10 +27,10 @@ export const choiceFrom = ({ rule, count, clearOnly }: AwardSettingDto): AwardCh
   clearOnly,
 });
 
-// Null while the choice isn't complete: a count has to be a whole number.
+// Null while the choice isn't complete: a count has to be a whole number, not above AWARD_MAX_COUNT.
 export function settingFrom({ rule, count, clearOnly }: AwardChoice): AwardSettingDto | null {
   if (rule === AWARD_RULE.Count) {
-    return /^\d+$/.test(count) ? { rule, count: Number(count), clearOnly } : null;
+    return /^\d{1,4}$/.test(count) && Number(count) <= AWARD_MAX_COUNT ? { rule, count: Number(count), clearOnly } : null;
   }
   return { rule, count: null, clearOnly: canBeClearOnly(rule) && clearOnly };
 }
@@ -58,4 +62,4 @@ export const hasSpreadableChange = (saved: AwardsDto, next: AwardsDto) =>
   (canSpread(next.rosette) && !sameAward(saved.rosette, next.rosette));
 
 export const spreadQuestion = (level: string) =>
-  `Ska samma regel gälla för alla andra ${level}-klasser i tävlingen? Klasser som redan är avslutade ändras inte.`;
+  `Ska samma regel gälla för alla andra ${level}-klasser i tävlingen? Klasser som redan har en annan regel får den ersatt. Avslutade klasser ändras inte.`;

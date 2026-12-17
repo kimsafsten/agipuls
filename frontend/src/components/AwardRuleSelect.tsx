@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { AWARD_RULE, canBeClearOnly, type AwardChoice } from "@/lib/awards";
+import { AWARD_MAX_COUNT, AWARD_RULE, canBeClearOnly, type AwardChoice } from "@/lib/awards";
 
 const FIXED_OPTIONS = [
   { rule: AWARD_RULE.AllFinished, text: "Alla i mål" },
@@ -43,6 +43,7 @@ export default function AwardRuleSelect({
           <input
             type="number"
             min="0"
+            max={AWARD_MAX_COUNT}
             inputMode="numeric"
             aria-label={countLabel}
             value={value.count}

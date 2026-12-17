@@ -418,6 +418,18 @@ describe("StartList prizes and rosettes", () => {
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeEnabled();
   });
 
+  it("can't publish with a count above the limit", async () => {
+    mockAwards();
+    const user = userEvent.setup();
+    renderStartList();
+
+    await screen.findByRole("group", { name: "Rosett" });
+    await user.click(group("Rosett").getByRole("radio", { name: "Antal:" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Antal rosetter" }), "1001");
+
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
+  });
+
   it("only offers 'bara felfria' for the rules that go by placement", async () => {
     mockAwards();
     const user = userEvent.setup();
@@ -550,6 +562,19 @@ describe("StartList prizes and rosettes", () => {
 
     expect(await screen.findByText("Rosett: Alla i mål")).toBeInTheDocument();
     expect(confirm).not.toHaveBeenCalledWith(expect.stringContaining("Klassen är avslutad"));
+  });
+
+  it("explains that the class changed when saving is refused with 409", async () => {
+    mockAwards({ status: 1, awardsError: new ApiError(409, "conflict") });
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Ange priser och rosetter" }));
+    await user.click(group("Rosett").getByRole("radio", { name: "Alla i mål" }));
+    await user.click(screen.getByRole("button", { name: "Spara" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Klassen har ändrats under tiden");
   });
 
   it("says so when saving fails, and keeps the form open", async () => {

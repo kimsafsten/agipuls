@@ -110,7 +110,7 @@ export default function StartList({ classId }: { classId: string }) {
               : !hasGeneratedStartOrder
                 ? "Lotta startordningen innan du publicerar startlistan"
                 : awards === null
-                  ? "Fyll i antal för pris och rosett, eller avböj"
+                  ? "Fyll i ett antal mellan 0 och 1000 för pris och rosett, eller avböj"
                   : undefined
           }
           className="rounded bg-navy px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"

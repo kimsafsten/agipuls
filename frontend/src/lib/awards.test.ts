@@ -17,7 +17,7 @@ describe("describeAward", () => {
 
 describe("settingFrom", () => {
   it("needs a whole number for a count", () => {
-    for (const count of ["", "-1", "2,5", "abc"]) {
+    for (const count of ["", "-1", "2,5", "abc", "1001", "99999999999"]) {
       expect(settingFrom({ rule: AWARD_RULE.Count, count, clearOnly: false })).toBeNull();
     }
     expect(settingFrom({ rule: AWARD_RULE.Count, count: "0", clearOnly: true })).toEqual({
@@ -25,6 +25,10 @@ describe("settingFrom", () => {
       count: 0,
       clearOnly: true,
     });
+  });
+
+  it("accepts the highest count the backend does", () => {
+    expect(settingFrom({ rule: AWARD_RULE.Count, count: "1000", clearOnly: false })?.count).toBe(1000);
   });
 
   it("sends no count and no clear-only where they don't apply", () => {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import AwardSettingsFields, { awardsFrom, type AwardChoices } from "@/components/AwardSettingsFields";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { choiceFrom, describeAward, hasSpreadableChange, sameAward, spreadQuestion, type AwardsDto } from "@/lib/awards";
 import { CLASS_STATUS } from "@/lib/classEnums";
 
@@ -54,8 +54,12 @@ export default function ClassAwards({
       }
       onSaved(edited, spread);
       setChoices(null);
-    } catch {
-      setError("Kunde inte spara priser och rosetter. Försök igen.");
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? "Klassen har ändrats under tiden, till exempel avslutats. Ladda om sidan och försök igen."
+          : "Kunde inte spara priser och rosetter. Försök igen.",
+      );
     } finally {
       setSaving(false);
     }

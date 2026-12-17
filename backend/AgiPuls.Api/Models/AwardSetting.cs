@@ -8,6 +8,9 @@ public enum AwardRule { AllFinished, AllClear, Top3, BestPercent15, Count }
 // only means something for the rules that go by placement.
 public record AwardSetting(AwardRule? Rule, int? Count, bool ClearOnly)
 {
+    // No class has more dogs than this, so a higher count can only be a typo.
+    public const int MaxCount = 1000;
+
     public static readonly AwardSetting Unset = new(null, null, false);
 
     // What the admin can have copied to the other classes of the same level: a rule that holds
@@ -30,9 +33,9 @@ public record AwardSetting(AwardRule? Rule, int? Count, bool ClearOnly)
 
         if (Rule == AwardRule.Count)
         {
-            if (Count is null or < 0)
+            if (Count is null or < 0 or > MaxCount)
             {
-                return "Count must be zero or more when the rule is Count.";
+                return $"Count must be between 0 and {MaxCount} when the rule is Count.";
             }
         }
         else if (Count is not null)
