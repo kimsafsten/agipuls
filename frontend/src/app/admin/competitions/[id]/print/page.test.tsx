@@ -266,4 +266,184 @@ describe("PrintCompetitionPage", () => {
       "/admin/competitions/comp-1",
     );
   });
+
+  const finished = { ...published, classId: "class-6", classInfo: { ...classInfo, sizeCategory: 0, status: 3 } };
+
+  const resultRow = (entryId: string, dogName: string, placement: number | null) => {
+    const ranked = placement !== null;
+    return {
+      entryId,
+      dogName,
+      placement,
+      startNumber: 1,
+      dogBreed: "",
+      handlerName: "Anna Andersson",
+      state: ranked ? 0 : 1,
+      timeSeconds: ranked ? 31.5 : null,
+      courseFaultPoints: ranked ? 0 : null,
+      timeFaults: ranked ? 0 : null,
+      totalFaults: ranked ? 0 : null,
+    };
+  };
+
+  const finishedResults = {
+    classInfo: { ...finished.classInfo, courseLength: 150, referenceTime: 40, timeTaken: true, resultsMayChange: false },
+    // Two dogs share second place, and the last one is disqualified.
+    entries: [
+      resultRow("r1", "Rex", 1),
+      resultRow("r2", "Buster", 2),
+      resultRow("r3", "Alfa", 2),
+      resultRow("r4", "Bamse", null),
+    ],
+    upNext: [],
+    latestEntryId: null,
+  };
+
+  function mockFinished(results: () => Promise<unknown> = async () => finishedResults) {
+    vi.mocked(apiFetch).mockImplementation((async (path: string) =>
+      path.startsWith("/api/public/") ? results() : [published, finished]) as typeof apiFetch);
+  }
+
+  async function pickFinishedClass(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("checkbox", { name: "Resultatlistor" }));
+    await user.click(screen.getByRole("checkbox", { name: "Blåbär A XS" }));
+  }
+
+  const countField = (name: string) => screen.getByRole("spinbutton", { name: `${name} Blåbär A XS` });
+  const printButton = () => screen.getByRole("button", { name: "Skriv ut" });
+
+  it("offers only finished classes for result lists, none of them picked", async () => {
+    mockFinished();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("checkbox", { name: "Resultatlistor" }));
+
+    expect(screen.getByRole("checkbox", { name: "Blåbär A XS" })).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Blåbär A M" })).not.toBeInTheDocument();
+  });
+
+  it("can't print result lists before a class is finished", async () => {
+    mockLists();
+    renderPage();
+
+    expect(await screen.findByRole("checkbox", { name: "Resultatlistor" })).toBeDisabled();
+    expect(screen.getByText(/när en klass är avslutad/i)).toBeInTheDocument();
+  });
+
+  it("requires both counts before printing", async () => {
+    mockFinished();
+    const user = userEvent.setup();
+    renderPage();
+    await pickFinishedClass(user);
+
+    await user.type(countField("Antal priser"), "2");
+    expect(printButton()).toBeDisabled();
+    expect(screen.getByText(/fyll i antal/i)).toBeInTheDocument();
+
+    await user.type(countField("Antal rosetter"), "0");
+    await screen.findByRole("heading", { name: /resultatlista ·/i });
+    expect(printButton()).toBeEnabled();
+  });
+
+  it("marks prizes and rosettes by placement, including a shared last place", async () => {
+    mockFinished();
+    const user = userEvent.setup();
+    renderPage();
+    await pickFinishedClass(user);
+    await user.type(countField("Antal priser"), "2");
+    await user.type(countField("Antal rosetter"), "1");
+
+    await screen.findByRole("heading", { name: /resultatlista ·/i });
+    const table = tableOf(/resultatlista ·/i);
+    expect(table).toHaveTextContent("Banlängd: 150 m · Referenstid: 40,00 s");
+    const rows = entryRows(table);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[1].textContent)).toEqual([
+      "PrisRosett",
+      "Pris",
+      "Pris",
+      "",
+    ]);
+    expect(rows[3]).toHaveTextContent("Diskvalificerad");
+  });
+
+  it("leaves out the start lists and forms when result lists are picked", async () => {
+    mockFinished();
+    const user = userEvent.setup();
+    renderPage();
+    const results = await screen.findByRole("checkbox", { name: "Resultatlistor" });
+    const startLists = screen.getByRole("checkbox", { name: "Startlistor" });
+    const forms = screen.getByRole("checkbox", { name: "Sekretariatslistor" });
+
+    await user.click(results);
+    expect(startLists).not.toBeChecked();
+    expect(forms).not.toBeChecked();
+    expect(sheetHeadings()).toEqual([]);
+
+    await user.click(results);
+    expect(startLists).toBeChecked();
+    expect(forms).toBeChecked();
+  });
+
+  it("keeps a choice of start lists made by hand", async () => {
+    mockFinished();
+    const user = userEvent.setup();
+    renderPage();
+    const startLists = await screen.findByRole("checkbox", { name: "Startlistor" });
+    // Off and on again, so it is checked because the admin said so.
+    await user.click(startLists);
+    await user.click(startLists);
+
+    await user.click(screen.getByRole("checkbox", { name: "Resultatlistor" }));
+
+    expect(startLists).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Sekretariatslistor" })).not.toBeChecked();
+  });
+
+  it("only explains the icons that are used", async () => {
+    mockFinished();
+    const user = userEvent.setup();
+    renderPage();
+    await pickFinishedClass(user);
+    await user.type(countField("Antal priser"), "2");
+    await user.type(countField("Antal rosetter"), "0");
+
+    await screen.findByRole("heading", { name: /resultatlista ·/i });
+    const table = within(tableOf(/resultatlista ·/i));
+    expect(table.queryAllByText("Pris")).not.toHaveLength(0);
+    expect(table.queryAllByText("Rosett")).toHaveLength(0);
+  });
+
+  it("leaves out time and reference time in a class without time", async () => {
+    mockFinished(async () => ({
+      ...finishedResults,
+      classInfo: { ...finishedResults.classInfo, timeTaken: false },
+      entries: finishedResults.entries.map((entry) => ({ ...entry, timeSeconds: null })),
+    }));
+    const user = userEvent.setup();
+    renderPage();
+    await pickFinishedClass(user);
+    await user.type(countField("Antal priser"), "1");
+    await user.type(countField("Antal rosetter"), "1");
+
+    await screen.findByRole("heading", { name: /resultatlista ·/i });
+    const table = tableOf(/resultatlista ·/i);
+    expect(table).toHaveTextContent("Banlängd: 150 m");
+    expect(table).not.toHaveTextContent("Referenstid");
+    expect(within(table).queryByRole("columnheader", { name: "Tid" })).not.toBeInTheDocument();
+    // The disqualified label only has the fault column to cover.
+    expect(within(table).getByRole("cell", { name: "Diskvalificerad" })).toHaveAttribute("colspan", "1");
+  });
+
+  it("can't print while the results can't be loaded", async () => {
+    mockFinished(() => Promise.reject(new Error("boom")));
+    const user = userEvent.setup();
+    renderPage();
+    await pickFinishedClass(user);
+    await user.type(countField("Antal priser"), "2");
+    await user.type(countField("Antal rosetter"), "1");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte ladda resultaten/i);
+    expect(printButton()).toBeDisabled();
+  });
 });

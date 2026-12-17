@@ -7,15 +7,14 @@ import { useParams } from "next/navigation";
 import AddEntryForm, { AddEntryValues, classLabel } from "@/components/AddEntryForm";
 import MoveEntryForm, { EntryAction, MoveClassDto } from "@/components/MoveEntryForm";
 import { apiFetch, ApiError } from "@/lib/api";
+import Struck from "@/components/Struck";
+import { CLASS_STATUS } from "@/lib/classEnums";
 import { EntryDto, entryClass } from "@/lib/entries";
 
 type ImportResultDto = {
   importedCount: number;
   skippedRows: { row: number; reason: string }[];
 };
-
-// ClassStatus.Draft = 0, ClassStatus.StartListPublished = 1 — entries can only be deleted before the class starts
-const DELETABLE_CLASS_STATUSES = [0, 1];
 
 // Translates the known English reason strings the import endpoint returns (EntriesController.Import)
 // into Swedish; falls back to the raw text for a reason it doesn't recognize.
@@ -42,6 +41,11 @@ export function translateSkipReason(reason: string): string {
   const duplicate = /^Duplicate: dog '(.*)' already entered in '(.*)'$/.exec(reason);
   if (duplicate) {
     return `Dubblett: hunden "${duplicate[1]}" är redan anmäld i "${duplicate[2]}"`;
+  }
+
+  const struck = /^Struck: dog '(.*)' has a struck entry in '(.*)'$/.exec(reason);
+  if (struck) {
+    return `Struken anmälan: hunden "${struck[1]}" har en struken anmälan i "${struck[2]}". Ångra strykningen först.`;
   }
 
   const finishedClass = /^Class is finished: '(.*)'$/.exec(reason);
@@ -136,19 +140,27 @@ export default function EntriesPage() {
     }
   }
 
-  async function handleDelete(entry: EntryDto) {
-    if (!confirm(`Ta bort anmälan för ${entry.dogName}?`)) {
+  // An entry is never deleted, since the handler's email and class are needed to refund the fee.
+  // It is struck instead, until the class is finished.
+  async function handleSetStruck(entry: EntryDto, struck: boolean) {
+    if (
+      struck &&
+      !confirm(
+        `Stryka anmälan för ${entry.dogName}? Anmälan ligger kvar i listan med e-postadress och klass, så att anmälningsavgiften kan betalas tillbaka. Strykningen kan ångras.`,
+      )
+    ) {
       return;
     }
 
     try {
-      await apiFetch(`/api/entries/${entry.id}`, { method: "DELETE" });
+      await apiFetch(`/api/entries/${entry.id}/${struck ? "strike" : "unstrike"}`, { method: "POST" });
       await mutate();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        alert("Anmälan kan inte tas bort eftersom klassen redan har startat.");
+        alert("Anmälan kan inte ändras eftersom klassen är avslutad eller har ändrats. Listan har uppdaterats.");
+        await mutate();
       } else {
-        alert("Kunde inte ta bort anmälan.");
+        alert(struck ? "Kunde inte stryka anmälan." : "Kunde inte ångra strykningen.");
       }
     }
   }
@@ -220,13 +232,13 @@ export default function EntriesPage() {
 
       <ul className="max-w-3xl divide-y">
         {entries?.map((entry) => {
-          const canDelete = DELETABLE_CLASS_STATUSES.includes(entry.classStatus);
+          const canChange = entry.classStatus !== CLASS_STATUS.Finished;
           return (
             <li key={entry.id} className="py-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <span className="font-medium text-navy">
-                    {entry.dogName}
+                    <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
                     {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>}
                   </span>
                   <span className="ml-2 text-sm text-gray-600">
@@ -236,19 +248,22 @@ export default function EntriesPage() {
                 <div className="flex shrink-0 gap-3">
                   <button
                     onClick={() => toggleMove(entry.id)}
-                    disabled={!classes}
+                    disabled={!classes || entry.isStruck}
+                    title={entry.isStruck ? "Ångra strykningen först" : undefined}
                     aria-expanded={movingId === entry.id}
                     className="text-sm text-purple hover:underline disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Flytta/kopiera
                   </button>
                   <button
-                    onClick={() => handleDelete(entry)}
-                    disabled={!canDelete}
-                    title={canDelete ? undefined : "Klassen har redan startat"}
-                    className="text-sm text-red-600 hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={() => handleSetStruck(entry, !entry.isStruck)}
+                    disabled={!canChange}
+                    title={canChange ? undefined : "Klassen är avslutad"}
+                    className={`text-sm hover:underline disabled:cursor-not-allowed disabled:opacity-40 ${
+                      entry.isStruck ? "text-purple" : "text-red-600"
+                    }`}
                   >
-                    Ta bort
+                    {entry.isStruck ? "Ångra strykning" : "Stryk"}
                   </button>
                 </div>
               </div>

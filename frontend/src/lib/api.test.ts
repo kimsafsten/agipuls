@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, CLASS_LOCKED_EVENT } from "@/lib/api";
 import { clearSession, getRole, getToken, setSession } from "@/lib/auth";
+import { getDeviceId } from "@/lib/device";
 
 describe("apiFetch", () => {
   beforeEach(() => {
@@ -51,6 +52,39 @@ describe("apiFetch", () => {
     await expect(apiFetch("/api/competitions")).rejects.toMatchObject(
       new ApiError(400, "Name is required."),
     );
+  });
+
+  it("says which device is asking when a token is sent", async () => {
+    setSession("abc123", "Secretary");
+
+    await apiFetch("/api/competitions");
+
+    const [, options] = vi.mocked(fetch).mock.calls[0];
+    expect(new Headers(options?.headers).get("X-Device-Id")).toBe(getDeviceId());
+  });
+
+  it("sends no device id for a visitor", async () => {
+    await apiFetch("/api/competitions");
+
+    const [, options] = vi.mocked(fetch).mock.calls[0];
+    expect(new Headers(options?.headers).has("X-Device-Id")).toBe(false);
+  });
+
+  it.each([
+    ["a refused change", "/api/classes/class-1/finish", 1],
+    ["the lock call itself", "/api/classes/class-1/lock", 0],
+  ])("announces a 423 from %s %s time(s)", async (_, path, times) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ holderName: "bo" }), { status: 423 })),
+    );
+    const listener = vi.fn();
+    window.addEventListener(CLASS_LOCKED_EVENT, listener);
+
+    await expect(apiFetch(path, { method: "POST" })).rejects.toMatchObject({ status: 423 });
+
+    window.removeEventListener(CLASS_LOCKED_EVENT, listener);
+    expect(listener).toHaveBeenCalledTimes(times);
   });
 
   describe("on a 401", () => {

@@ -1,7 +1,11 @@
 import { clearSession, getToken } from "@/lib/auth";
+import { getDeviceId } from "@/lib/device";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5134";
 const LOGIN_PATH = "/api/auth/login";
+
+// Fired when a change is refused because another device holds the class.
+export const CLASS_LOCKED_EVENT = "agipuls:class-locked";
 
 export class ApiError extends Error {
   constructor(
@@ -20,6 +24,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   }
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
+    headers.set("X-Device-Id", getDeviceId());
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
@@ -31,6 +36,11 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     // A full page load on purpose, so no data cached for the old session survives.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/login");
+  }
+
+  // The lock calls themselves handle their 423.
+  if (response.status === 423 && !path.endsWith("/lock")) {
+    window.dispatchEvent(new Event(CLASS_LOCKED_EVENT));
   }
 
   if (!response.ok) {

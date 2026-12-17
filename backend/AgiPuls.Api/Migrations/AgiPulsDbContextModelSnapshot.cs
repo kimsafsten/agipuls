@@ -16,7 +16,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214102309_AddClassReferenceTimeConfirmed";
+    public override string LastMigrationId => "20261217075914_AddEntryIsStruck";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -84,6 +84,28 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Classes");
+            });
+
+        modelBuilder.Entity("AgiPuls.Api.Models.ClassLock", b =>
+            {
+                b.Property<Guid>("ClassId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DeviceId")
+                    .IsConcurrencyToken()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("SecretaryId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ClassId");
+
+                b.HasIndex("SecretaryId");
+
+                b.ToTable("ClassLocks");
             });
 
         modelBuilder.Entity("AgiPuls.Api.Models.Competition", b =>
@@ -155,6 +177,9 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("DogId")
                     .HasColumnType("uuid");
+
+                b.Property<bool>("IsStruck")
+                    .HasColumnType("boolean");
 
                 b.Property<int?>("RunningOrder")
                     .HasColumnType("integer");
@@ -387,6 +412,21 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Competition");
 
                 b.Navigation("RuleSet");
+            });
+
+        modelBuilder.Entity("AgiPuls.Api.Models.ClassLock", b =>
+            {
+                b.HasOne("AgiPuls.Api.Models.Class", null)
+                    .WithOne()
+                    .HasForeignKey("AgiPuls.Api.Models.ClassLock", "ClassId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("AgiPuls.Api.Models.Secretary", null)
+                    .WithMany()
+                    .HasForeignKey("SecretaryId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("AgiPuls.Api.Models.Competition", b =>

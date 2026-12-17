@@ -12,7 +12,7 @@ public static class PlacementCalculator
 {
     private readonly record struct Run(Guid EntryId, decimal Total, decimal? Time);
 
-    // Entries without a Result (class not started) are left out of the returned scores.
+    // Entries without a Result (class not started) and struck entries are left out of the returned scores.
     public static IReadOnlyDictionary<Guid, EntryScore> Calculate(
         IEnumerable<Entry> entries, RuleSet ruleSet, decimal? referenceTime)
     {
@@ -21,7 +21,8 @@ public static class PlacementCalculator
 
         foreach (var entry in entries)
         {
-            if (entry.Result is not { } result)
+            // A struck entry takes no part: no score, no placement.
+            if (entry.IsStruck || entry.Result is not { } result)
             {
                 continue;
             }

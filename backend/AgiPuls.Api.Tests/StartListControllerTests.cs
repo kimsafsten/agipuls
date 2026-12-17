@@ -2,6 +2,7 @@ using System.Security.Claims;
 using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using AgiPuls.Api.Ordering;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -103,6 +104,30 @@ public class StartListControllerTests
 
         var startNumbers = db.Entries.Where(e => e.ClassId == classId).Select(e => e.StartNumber).ToList();
         Assert.Equal([1, 2, 3], startNumbers.OrderBy(n => n));
+    }
+
+    [Fact]
+    public async Task Generate_LeavesAStruckEntryOutOfTheDrawAndWithoutNumbers()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        await SeedEntryAsync(db, classId, "Rex");
+        await SeedEntryAsync(db, classId, "Buster");
+        var struckId = await SeedEntryAsync(db, classId, "Alfa");
+        var struck = await db.Entries.SingleAsync(e => e.Id == struckId);
+        (struck.IsStruck, struck.StartNumber, struck.RunningOrder) = (true, 9, 9);
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId).Generate(classId);
+
+        Assert.Equal([1, 2], db.Entries.Where(e => !e.IsStruck).Select(e => e.StartNumber).OrderBy(n => n));
+        struck = await db.Entries.SingleAsync(e => e.Id == struckId);
+        Assert.Null(struck.StartNumber);
+        Assert.Null(struck.RunningOrder);
+        var last = result.Value!.Entries.Last();
+        Assert.Equal((struckId, true), (last.EntryId, last.IsStruck));
     }
 
     [Fact]
@@ -307,6 +332,51 @@ public class StartListControllerTests
         var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
         Assert.Equal(ClassStatus.StartListPublished, dto.ClassInfo.Status);
         Assert.Equal(ClassStatus.StartListPublished, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task Publish_NumbersAStruckEntryWithoutNumbersLast()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        var numbered = await SeedEntryAsync(db, classId, "Rex");
+        var struckId = await SeedEntryAsync(db, classId, "Fido");
+        var rex = await db.Entries.SingleAsync(e => e.Id == numbered);
+        (rex.StartNumber, rex.RunningOrder) = (4, 7);
+        (await db.Entries.SingleAsync(e => e.Id == struckId)).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId).Publish(classId);
+
+        Assert.IsType<StartListController.StartListDto>(result.Value);
+        var struck = await db.Entries.SingleAsync(e => e.Id == struckId);
+        Assert.Equal((5, 8), (struck.StartNumber, struck.RunningOrder));
+    }
+
+    [Fact]
+    public async Task Move_AfterAStruckEntryWasLeftOutOfTheDraw_KeepsEveryEntryNumbered()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        await SeedEntryAsync(db, classId, "Rex");
+        await SeedEntryAsync(db, classId, "Buster");
+        var struckId = await SeedEntryAsync(db, classId, "Alfa");
+        (await db.Entries.SingleAsync(e => e.Id == struckId)).IsStruck = true;
+        await db.SaveChangesAsync();
+        var controller = CreateController(db, organizerId);
+        await controller.Generate(classId);
+        await controller.Publish(classId);
+        var first = await db.Entries.SingleAsync(e => e.ClassId == classId && e.RunningOrder == 1);
+
+        await controller.Move(classId, new MoveEntryRequest(first.Id, 3));
+
+        var entries = await db.Entries.Where(e => e.ClassId == classId).ToListAsync();
+        Assert.All(entries, e => Assert.NotNull(e.StartNumber));
+        Assert.Equal([1, 2, 3], entries.Select(e => e.RunningOrder!.Value).OrderBy(n => n));
     }
 
     [Fact]

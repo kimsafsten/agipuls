@@ -23,6 +23,7 @@ function makeEntry(result: Partial<ResultDto> | null = {}): ResultEntryDto {
     handlerName: "Anna Andersson",
     result: result === null ? null : { ...baseResult, ...result },
     score: null,
+    isStruck: false,
   };
 }
 
@@ -54,6 +55,15 @@ describe("ResultControls", () => {
 
     expect(screen.getByRole("heading", { name: "3 · Rex" })).toBeInTheDocument();
     expect(screen.getByText("Anna Andersson")).toBeInTheDocument();
+  });
+
+  it("disables everything and explains why when the entry is struck", () => {
+    renderControls({ entry: { ...makeEntry(), isStruck: true } });
+
+    expect(screen.getByText(/anmälan är struken/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Öka Vägringar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
+    expect(screen.getByText("Rex").closest("s")).not.toBeNull();
   });
 
   it("shows the refusal and 5-fel counters with their current values", () => {

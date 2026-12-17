@@ -33,7 +33,8 @@ namespace AgiPuls.Api.Controllers
             DateOnly DateOfBirth,
             string HandlerName,
             string HandlerEmail,
-            int? StartNumber);
+            int? StartNumber,
+            bool IsStruck);
 
         public record AddEntryRequest(
             string HandlerName,
@@ -131,7 +132,10 @@ namespace AgiPuls.Api.Controllers
             var classesToEnter = classes.Where(c => !entered.Contains((c.Id, identity))).ToList();
             if (classesToEnter.Count == 0)
             {
-                return Conflict($"Dog '{dogName}' is already entered in all of the selected classes.");
+                var struck = await GetStruckDogsAsync(classIds);
+                return struck.Overlaps(classIds.Select(id => (id, identity)))
+                    ? Conflict($"Dog '{dogName}' has a struck entry in one of the selected classes. Undo the strike first.")
+                    : Conflict($"Dog '{dogName}' is already entered in all of the selected classes.");
             }
 
             if (classesToEnter.Any(c => c.Status == ClassStatus.Finished))
@@ -157,13 +161,27 @@ namespace AgiPuls.Api.Controllers
 
         private static EntryDto ToDto(Entry e, Class c, Dog dog) => new(
             e.Id, c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.Status,
-            dog.Id, dog.Name, dog.Breed, dog.DateOfBirth, dog.Handler!.Name, dog.Handler.Email, e.StartNumber);
+            dog.Id, dog.Name, dog.Breed, dog.DateOfBirth, dog.Handler!.Name, dog.Handler.Email, e.StartNumber, e.IsStruck);
 
         // Which dogs each class already has.
         private async Task<HashSet<(Guid ClassId, DogIdentity Dog)>> GetEnteredDogsAsync(List<Guid> classIds)
         {
             var entries = await Db.Entries
                 .Where(e => classIds.Contains(e.ClassId))
+                .Select(e => new { e.ClassId, e.Dog!.Handler!.Email, HandlerName = e.Dog.Handler.Name, DogName = e.Dog.Name })
+                .ToListAsync();
+
+            return entries
+                .Select(e => (e.ClassId, DogIdentity.From(e.Email, e.HandlerName, e.DogName)))
+                .ToHashSet();
+        }
+
+        // Which dogs have a struck entry in each class: they can't be entered again, the strike has to
+        // be undone.
+        private async Task<HashSet<(Guid ClassId, DogIdentity Dog)>> GetStruckDogsAsync(List<Guid> classIds)
+        {
+            var entries = await Db.Entries
+                .Where(e => e.IsStruck && classIds.Contains(e.ClassId))
                 .Select(e => new { e.ClassId, e.Dog!.Handler!.Email, HandlerName = e.Dog.Handler.Name, DogName = e.Dog.Name })
                 .ToListAsync();
 
@@ -267,32 +285,6 @@ namespace AgiPuls.Api.Controllers
             return true;
         }
 
-        [HttpDelete("entries/{id}")]
-        public async Task<IActionResult> Delete(Guid id)
-        {
-            var entry = await Db.Entries.SingleOrDefaultAsync(e => e.Id == id);
-            if (entry is null)
-            {
-                return NotFound();
-            }
-
-            var classEntity = await Db.Classes.SingleOrDefaultAsync(c => c.Id == entry.ClassId);
-            if (classEntity is null || !await OwnsCompetition(classEntity.CompetitionId))
-            {
-                return NotFound();
-            }
-
-            if (classEntity.Status is ClassStatus.Started or ClassStatus.Finished)
-            {
-                return Conflict("Entries can no longer be deleted once the class has started.");
-            }
-
-            Db.Entries.Remove(entry);
-            await Db.SaveChangesAsync();
-
-            return NoContent();
-        }
-
         [HttpPost("competitions/{competitionId}/import")]
         public async Task<ActionResult<ImportResultDto>> Import(Guid competitionId, IFormFile file)
         {
@@ -357,6 +349,7 @@ namespace AgiPuls.Api.Controllers
                 // Rows processed below add to this set, so duplicates within the same file are
                 // caught too.
                 var entered = await GetEnteredDogsAsync(classIds);
+                var struckDogs = await GetStruckDogsAsync(classIds);
                 var registry = await HandlerDogRegistry.LoadAsync(Db, competitionId);
 
                 var lastNumbers = await GetLastNumbersAsync(classIds);
@@ -407,7 +400,10 @@ namespace AgiPuls.Api.Controllers
                         var key = (classEntity.Id, identity);
                         if (entered.Contains(key))
                         {
-                            skippedRows.Add(new SkippedRow(row.RowNumber(), $"Duplicate: dog '{dogName}' already entered in '{token}'"));
+                            var reason = struckDogs.Contains(key)
+                                ? $"Struck: dog '{dogName}' has a struck entry in '{token}'"
+                                : $"Duplicate: dog '{dogName}' already entered in '{token}'";
+                            skippedRows.Add(new SkippedRow(row.RowNumber(), reason));
                             continue;
                         }
 

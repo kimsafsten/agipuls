@@ -34,6 +34,7 @@ function makeData(
     first?: Partial<ResultDto>;
     second?: Partial<ResultDto>;
     firstScore?: ScoreDto;
+    firstStruck?: boolean;
   } = {},
 ): ClassResultsDto {
   // Saving a time completes the run, as it does on the server.
@@ -69,6 +70,7 @@ function makeData(
         handlerName: "Erik Eriksson",
         result: { ...baseResult, ...completed(options.first) },
         score: options.firstScore ?? null,
+        isStruck: options.firstStruck ?? false,
       },
       {
         entryId: "e2",
@@ -78,6 +80,7 @@ function makeData(
         handlerName: "Anna Andersson",
         result: { ...baseResult, ...completed(options.second) },
         score: null,
+        isStruck: false,
       },
     ],
   };
@@ -108,10 +111,10 @@ function actionCalls() {
 }
 
 // Each test gets its own SWR cache so state from one test can't leak into the next.
-function renderResultEntry() {
+function renderResultEntry(props: { isCorrection?: boolean } = {}) {
   return render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <ResultEntry classId="class-1" />
+      <ResultEntry classId="class-1" {...props} />
     </SWRConfig>,
   );
 }
@@ -161,6 +164,17 @@ describe("ResultEntry", () => {
 
     // Nothing left to score, so it falls back to the first entry.
     expect(await screen.findByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+  });
+
+  it("shows a struck entry crossed out and skips it when choosing the first to score", async () => {
+    mockApi(makeData({ firstStruck: true }));
+
+    renderResultEntry();
+
+    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /buster.*struken.*·/i });
+    expect(row).toHaveTextContent("1Buster (struken) · Erik ErikssonStruken");
+    expect(screen.getAllByText("Buster")[0].closest("s")).not.toBeNull();
   });
 
   it("selects another entry when its row is clicked", async () => {
@@ -720,6 +734,62 @@ describe("ResultEntry", () => {
 
       expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("31,5");
     });
+  });
+});
+
+describe("ResultEntry correcting a finished class", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it("leaves the controls open and says to print the result list again", async () => {
+    mockApi(makeData({ status: 3 }));
+
+    renderResultEntry({ isCorrection: true });
+
+    expect(await screen.findByText(/skriv ut resultatlistan igen/i)).toBeInTheDocument();
+    expect(screen.queryByText(/resultaten är låsta/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Spara tid" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ändra referenstid" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
+  });
+
+  it("warns that a dog without a result is left out of the result list", async () => {
+    mockApi(makeData({ status: 3 }));
+
+    renderResultEntry({ isCorrection: true });
+
+    expect(await screen.findByText("2 hundar saknar resultat och visas inte i resultatlistan.")).toBeInTheDocument();
+  });
+
+  it("warns once a dog is marked as arrived, since it has no result yet", async () => {
+    const scored = { isCompleted: true, timeSeconds: 30 };
+    mockApi(makeData({ status: 3, first: scored, second: { attendanceStatus: 1 } }), { ...baseResult, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    expect(screen.queryByText(/saknar resultat/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Markera som ankommen" }));
+
+    expect(await screen.findByText("1 hund saknar resultat och visas inte i resultatlistan.")).toBeInTheDocument();
+  });
+
+  it("marks a dog that was marked as not arrived by mistake as arrived", async () => {
+    mockApi(makeData({ status: 3, second: { attendanceStatus: 1 } }), { ...baseResult, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    await user.click(screen.getByRole("button", { name: "Markera som ankommen" }));
+
+    expect(actionCalls()).toEqual([
+      [
+        "/api/entries/e2/result/attendance",
+        { method: "PUT", body: JSON.stringify({ attendanceStatus: 0, rowVersion: "v1" }) },
+      ],
+    ]);
   });
 });
 

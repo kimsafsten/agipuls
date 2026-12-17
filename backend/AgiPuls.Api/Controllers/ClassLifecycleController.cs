@@ -2,23 +2,33 @@ using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using AgiPuls.Api.Scoring;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
 {
+    // Open to both roles only for SetReferenceTime; every other action is the secretary's.
     [Route("api")]
-    public class ClassLifecycleController(AgiPulsDbContext db) : SecretaryControllerBase(db)
+    [Authorize(Roles = "Admin,Secretary")]
+    public class ClassLifecycleController(AgiPulsDbContext db, TimeProvider timeProvider)
+        : OrganizerScopedControllerBase(db)
     {
         public record StartClassRequest(int CourseLength, decimal ReferenceTime);
 
         [HttpPost("classes/{classId}/start")]
+        [Authorize(Roles = "Secretary")]
         public async Task<ActionResult<ClassesController.ClassDto>> Start(Guid classId, StartClassRequest request)
         {
             var classEntity = await GetOwnedClassAsync(classId);
             if (classEntity is null)
             {
                 return NotFound();
+            }
+
+            if (await RefuseIfLockedByOtherAsync(classId, timeProvider.GetUtcNow()) is { } locked)
+            {
+                return locked;
             }
 
             if (request.CourseLength <= 0 || !Seconds.IsValid(request.ReferenceTime))
@@ -54,16 +64,22 @@ namespace AgiPuls.Api.Controllers
             return ClassesController.ClassDto.FromModel(classEntity);
         }
 
-        // Finishing only moves Class.Status to Finished. That is what locks the Results: every
-        // result-editing endpoint rejects a class that isn't Started. No Result is touched or
-        // deleted, NotArrived ones included.
+        // Finishing only moves Class.Status to Finished. That is what locks the Results for the
+        // secretary: afterwards only the admin can correct them. No Result is touched or deleted,
+        // NotArrived ones included.
         [HttpPost("classes/{classId}/finish")]
+        [Authorize(Roles = "Secretary")]
         public async Task<ActionResult<ClassesController.ClassDto>> Finish(Guid classId)
         {
             var classEntity = await GetOwnedClassAsync(classId);
             if (classEntity is null)
             {
                 return NotFound();
+            }
+
+            if (await RefuseIfLockedByOtherAsync(classId, timeProvider.GetUtcNow()) is { } locked)
+            {
+                return locked;
             }
 
             if (classEntity.Status != ClassStatus.Started)
@@ -98,11 +114,13 @@ namespace AgiPuls.Api.Controllers
 
         public record ReferenceTimeRequest([property: JsonRequired] decimal ReferenceTime);
 
+        // A confirmed time is fixed for the secretary. The admin can still correct it once the
+        // class is finished, and it stays confirmed.
         [HttpPut("classes/{classId}/reference-time")]
         public Task<ActionResult<ClassesController.ClassDto>> SetReferenceTime(Guid classId, ReferenceTimeRequest request) =>
             ChangeReferenceTimeAsync(classId, request, classEntity =>
             {
-                if (classEntity.ReferenceTimeConfirmed)
+                if (classEntity.ReferenceTimeConfirmed && !IsAdmin)
                 {
                     return "The reference time is confirmed and can no longer be changed.";
                 }
@@ -114,6 +132,7 @@ namespace AgiPuls.Api.Controllers
         // The request carries the time the secretary saw, so that a value changed on another
         // device is never confirmed unseen.
         [HttpPost("classes/{classId}/reference-time/confirm")]
+        [Authorize(Roles = "Secretary")]
         public Task<ActionResult<ClassesController.ClassDto>> ConfirmReferenceTime(Guid classId, ReferenceTimeRequest request) =>
             ChangeReferenceTimeAsync(classId, request, classEntity =>
             {
@@ -136,14 +155,27 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
+            if (await RefuseIfLockedByOtherAsync(classId, timeProvider.GetUtcNow()) is { } locked)
+            {
+                return locked;
+            }
+
             if (!Seconds.IsValid(request.ReferenceTime))
             {
                 return BadRequest("ReferenceTime must be positive, at most 9999.99, with at most two decimals.");
             }
 
-            if (classEntity.Status != ClassStatus.Started)
+            if (classEntity.Status != ScoringStatus)
             {
-                return Conflict("The reference time can only be changed or confirmed while the class is started.");
+                return Conflict(IsAdmin
+                    ? "The admin can only correct the reference time of a finished class."
+                    : "The reference time can only be changed or confirmed while the class is started.");
+            }
+
+            // Every class is started with a reference time, but only some rule sets use it.
+            if (IsAdmin && !(await Db.RuleSets.SingleAsync(r => r.Id == classEntity.RuleSetId)).UsesReferenceTime)
+            {
+                return Conflict("This class's rule set doesn't use a reference time.");
             }
 
             if (change(classEntity) is { } problem)

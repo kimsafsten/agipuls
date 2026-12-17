@@ -53,6 +53,19 @@ public class PlacementCalculatorTests
     private static IReadOnlyDictionary<Guid, EntryScore> Score(RuleSet ruleSet, params Entry[] entries) =>
         PlacementCalculator.Calculate(entries, ruleSet, ReferenceTime);
 
+    [Fact]
+    public void AStruckEntry_IsLeftOutAndDoesNotAffectThePlacements()
+    {
+        var struck = RunOf(time: 30m);
+        struck.IsStruck = true;
+        var other = RunOf(time: 32m);
+
+        var scores = Score(OfficialRules(), struck, other);
+
+        Assert.DoesNotContain(struck.Id, scores.Keys);
+        Assert.Equal(1, scores[other.Id].Placement);
+    }
+
     // --- Faults ---
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -21,12 +22,13 @@ public class ResultsControllerTests
             .AddInterceptors(interceptors)
             .Options);
 
-    private static ResultsController CreateController(AgiPulsDbContext db, Guid organizerId)
+    private static ResultsController CreateController(
+        AgiPulsDbContext db, Guid organizerId, string role = "Secretary")
     {
-        var controller = new ResultsController(db);
+        var controller = new ResultsController(db, TimeProvider.System);
         var user = new ClaimsPrincipal(new ClaimsIdentity(
         [
-            new Claim(ClaimTypes.Role, "Secretary"),
+            new Claim(ClaimTypes.Role, role),
             new Claim("OrganizerId", organizerId.ToString()),
         ]));
 
@@ -246,6 +248,19 @@ public class ResultsControllerTests
         Assert.Equal(1, await db.Results.CountAsync(r => r.AttendanceStatus == AttendanceStatus.NotArrived));
     }
 
+    [Fact]
+    public async Task GetClassResults_WhenClassIsFinished_ListsNotArrivedEntriesForTheAdmin()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, status: ClassStatus.Finished);
+        await AddNotArrivedRexAndPresentBusterAsync(db, seeded);
+
+        var result = await CreateController(db, seeded.OrganizerId, "Admin").GetClassResults(seeded.ClassId);
+
+        var dto = Assert.IsType<ResultsController.ClassResultsDto>(result.Value);
+        Assert.Equal(["Rex", "Buster"], dto.Entries.Select(e => e.DogName));
+    }
+
     // --- Counters (refusals and 5-fel / course faults) ---
 
     [Fact]
@@ -262,6 +277,36 @@ public class ResultsControllerTests
         var third = await controller.AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(-1));
         Assert.Equal(1, third.Value!.Refusals);
         Assert.Equal(1, (await db.Results.SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task EditingAStruckEntrysResult_ReturnsConflictAndChangesNothing()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        (await db.Entries.SingleAsync()).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db, seeded.OrganizerId)
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
+        Assert.Equal(0, (await db.Results.SingleAsync()).Refusals);
+    }
+
+    [Fact]
+    public async Task GetClassResults_MarksAStruckEntryAndGivesItNoScore()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        (await db.Entries.SingleAsync()).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db, seeded.OrganizerId).GetClassResults(seeded.ClassId);
+
+        var entry = Assert.Single(response.Value!.Entries);
+        Assert.True(entry.IsStruck);
+        Assert.Null(entry.Score);
     }
 
     [Fact]
@@ -718,18 +763,58 @@ public class ResultsControllerTests
     // --- Guards shared by every action ---
 
     [Theory]
-    [InlineData(ClassStatus.Draft)]
-    [InlineData(ClassStatus.StartListPublished)]
-    [InlineData(ClassStatus.Finished)]
-    public async Task Actions_WhenClassIsNotStarted_ReturnConflict(ClassStatus status)
+    [InlineData("Secretary", ClassStatus.Draft, false)]
+    [InlineData("Secretary", ClassStatus.StartListPublished, false)]
+    [InlineData("Secretary", ClassStatus.Started, true)]
+    [InlineData("Secretary", ClassStatus.Finished, false)]
+    [InlineData("Admin", ClassStatus.Draft, false)]
+    [InlineData("Admin", ClassStatus.StartListPublished, false)]
+    [InlineData("Admin", ClassStatus.Started, false)]
+    [InlineData("Admin", ClassStatus.Finished, true)]
+    public async Task Actions_AreAllowedByRoleAndClassStatus(string role, ClassStatus status, bool allowed)
     {
         using var db = CreateDb();
-        var seeded = await SeedAsync(db, status: status, withResult: status == ClassStatus.Finished);
-        var controller = CreateController(db, seeded.OrganizerId);
+        var seeded = await SeedAsync(db, status: status);
+        var controller = CreateController(db, seeded.OrganizerId, role);
 
         var result = await controller.AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
 
-        Assert.IsType<ConflictObjectResult>(result.Result);
+        if (!allowed)
+        {
+            Assert.IsType<ConflictObjectResult>(result.Result);
+        }
+
+        Assert.Equal(allowed ? 1 : 0, (await db.Results.AsNoTracking().SingleAsync()).Refusals);
+        Assert.Equal(status, (await db.Classes.AsNoTracking().SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task Actions_ByTheAdmin_AreNotStoppedByASecretarysClassLock()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, status: ClassStatus.Finished);
+        db.ClassLocks.Add(new ClassLock
+        {
+            ClassId = seeded.ClassId,
+            SecretaryId = Guid.NewGuid(),
+            DeviceId = Guid.NewGuid(),
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1),
+        });
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, seeded.OrganizerId, "Admin")
+            .AdjustRefusals(seeded.EntryId, new ResultsController.DeltaRequest(1));
+
+        Assert.Equal(1, result.Value!.Refusals);
+    }
+
+    [Fact]
+    public void Results_AreOpenToBothRoles()
+    {
+        var attribute = Assert.Single(
+            typeof(ResultsController).GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true));
+
+        Assert.Equal("Admin,Secretary", ((AuthorizeAttribute)attribute).Roles);
     }
 
     [Fact]

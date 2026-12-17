@@ -253,14 +253,25 @@ export default function EditCompetitionPage() {
                 renderActions={(c) => {
                   const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
                   return (
-                    <button
-                      onClick={() => handleDeleteSize(c, classLabel, sizeLabel)}
-                      aria-label={`Ta bort ${sizeLabel} i ${classLabel}`}
-                      title="Ta bort storlek"
-                      className={DELETE_ICON_BUTTON_CLASS}
-                    >
-                      <TrashIcon className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {c.status === CLASS_STATUS.Finished && (
+                        <Link
+                          href={`/admin/competitions/${id}/results/${c.id}`}
+                          aria-label={`Rätta resultat för ${sizeLabel} i ${classLabel}`}
+                          className="inline-flex min-h-11 items-center text-sm text-purple hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
+                        >
+                          Rätta resultat
+                        </Link>
+                      )}
+                      <button
+                        onClick={() => handleDeleteSize(c, classLabel, sizeLabel)}
+                        aria-label={`Ta bort ${sizeLabel} i ${classLabel}`}
+                        title="Ta bort storlek"
+                        className={DELETE_ICON_BUTTON_CLASS}
+                      >
+                        <TrashIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   );
                 }}
               />

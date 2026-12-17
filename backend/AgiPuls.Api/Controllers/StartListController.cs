@@ -19,7 +19,8 @@ namespace AgiPuls.Api.Controllers
             Guid CompetitionId,
             string CompetitionName);
 
-        public record StartListEntryDto(Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName);
+        public record StartListEntryDto(
+            Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName, bool IsStruck);
 
         public record StartListDto(ClassInfoDto ClassInfo, IReadOnlyList<StartListEntryDto> Entries);
 
@@ -85,12 +86,20 @@ namespace AgiPuls.Api.Controllers
                 .Include(e => e.Dog).ThenInclude(d => d!.Handler)
                 .ToListAsync();
 
-            var order = StartOrder.Draw(entries, Random.Shared);
+            // A struck entry takes no part in the draw and is left without numbers; if the strike
+            // is undone later, it is numbered like a late entry.
+            var order = StartOrder.Draw(entries.Where(e => !e.IsStruck), Random.Shared);
 
             for (var i = 0; i < order.Count; i++)
             {
                 order[i].StartNumber = i + 1;
                 order[i].RunningOrder = i + 1;
+            }
+
+            foreach (var struck in entries.Where(e => e.IsStruck))
+            {
+                struck.StartNumber = null;
+                struck.RunningOrder = null;
             }
 
             await Db.SaveChangesAsync();
@@ -117,9 +126,23 @@ namespace AgiPuls.Api.Controllers
                 .Include(e => e.Dog).ThenInclude(d => d!.Handler)
                 .ToListAsync();
 
-            if (entries.Any(e => e.StartNumber is null))
+            if (entries.Any(e => !e.IsStruck && e.StartNumber is null))
             {
                 return Conflict("The start order must be generated before the start list can be published.");
+            }
+
+            // A struck entry that was left out of the draw is numbered last, so that every entry of a
+            // published class has a start number and a place in the running order, and a reorder
+            // never has to give one a running order without a start number.
+            var lastStartNumber = entries.Max(e => e.StartNumber) ?? 0;
+            var lastRunningOrder = entries.Max(e => e.RunningOrder) ?? 0;
+            var unnumbered = entries
+                .Where(e => e.StartNumber is null)
+                .OrderBy(e => e.Dog!.Name, StringComparer.CurrentCultureIgnoreCase);
+            foreach (var struck in unnumbered)
+            {
+                struck.StartNumber = ++lastStartNumber;
+                struck.RunningOrder = ++lastRunningOrder;
             }
 
             classEntity.Status = ClassStatus.StartListPublished;
@@ -172,7 +195,7 @@ namespace AgiPuls.Api.Controllers
         // In running order; the start numbers shown are the original ones.
         private static List<StartListEntryDto> ToOrderedDtos(IEnumerable<Entry> entries) =>
             RunningOrderMover.InRunningOrder(entries)
-                .Select(e => new StartListEntryDto(e.Id, e.StartNumber, e.Dog!.Name, e.Dog!.Breed, e.Dog!.Handler!.Name))
+                .Select(e => new StartListEntryDto(e.Id, e.StartNumber, e.Dog!.Name, e.Dog!.Breed, e.Dog!.Handler!.Name, e.IsStruck))
                 .ToList();
     }
 }

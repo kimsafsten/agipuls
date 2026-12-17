@@ -55,7 +55,8 @@ namespace AgiPuls.Api.Controllers
             PublicClassInfoDto ClassInfo, IReadOnlyList<PublicResultEntryDto> Entries,
             IReadOnlyList<PublicUpNextEntryDto> UpNext, Guid? LatestEntryId);
 
-        // The entry count covers every dog entered, whether or not the start order is published.
+        // The entry count covers every dog entered, whether or not the start order is published. Struck
+        // entries are not counted.
         public record PublicEntryClassDto(
             Guid Id, ClassType Type, ClassLevel Level, string CustomLevelName, SizeCategory SizeCategory,
             string JudgeName, ClassStatus Status, int EntryCount);
@@ -69,7 +70,7 @@ namespace AgiPuls.Api.Controllers
 
         // StartNumber is null until the start list is published.
         public record PublicStartListEntryDto(
-            Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName);
+            Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName, bool IsStruck);
 
         public record PublicStartListDto(
             PublicStartListClassInfoDto ClassInfo, bool StartListPublished,
@@ -128,7 +129,7 @@ namespace AgiPuls.Api.Controllers
                 .OrderBy(c => c.Type).ThenBy(c => c.Level).ThenBy(c => c.CustomLevelName).ThenBy(c => c.SizeCategory)
                 .Select(c => new PublicEntryClassDto(
                     c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.JudgeName, c.Status,
-                    db.Entries.Count(e => e.ClassId == c.Id)))
+                    db.Entries.Count(e => e.ClassId == c.Id && !e.IsStruck)))
                 .ToListAsync();
 
             return new PublicCompetitionEntryClassesDto(
@@ -165,7 +166,7 @@ namespace AgiPuls.Api.Controllers
 
             var rows = ordered
                 .Select(e => new PublicStartListEntryDto(
-                    e.Id, published ? e.StartNumber : null, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name))
+                    e.Id, published ? e.StartNumber : null, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name, e.IsStruck))
                 .ToList();
 
             var classInfo = new PublicStartListClassInfoDto(
