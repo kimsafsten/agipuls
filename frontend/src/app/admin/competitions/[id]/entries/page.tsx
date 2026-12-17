@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import AddEntryForm, { AddEntryValues, classLabel } from "@/components/AddEntryForm";
 import MoveEntryForm, { EntryAction, MoveClassDto } from "@/components/MoveEntryForm";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, NetworkError } from "@/lib/api";
 import Struck from "@/components/Struck";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { EntryDto, entryClass } from "@/lib/entries";
@@ -64,6 +64,9 @@ function doneMessage(created: EntryDto[], action: EntryAction): string {
   const verb = action === "duplicate" ? "lades även till i" : "flyttades till";
   return `${created[0].dogName} ${verb} ${places.join(", ")}.`;
 }
+
+// Reading the file and saving its rows can take a while.
+const IMPORT_TIMEOUT_MS = 120_000;
 
 export default function EntriesPage() {
   const { id } = useParams<{ id: string }>();
@@ -126,12 +129,18 @@ export default function EntriesPage() {
       const result = await apiFetch<ImportResultDto>(`/api/competitions/${id}/import`, {
         method: "POST",
         body: formData,
+        timeoutMs: IMPORT_TIMEOUT_MS,
       });
       setImportResult(result);
       await mutate();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setImportError("En klass ändrades under importen. Försök igen.");
+      } else if (e instanceof NetworkError) {
+        // The import may have gone through without the answer getting back.
+        setImportError(
+          "Ingen anslutning: det är inte bekräftat att importen gick igenom. Kontrollera anmälningslistan innan du importerar igen.",
+        );
       } else {
         setImportError("Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil.");
       }

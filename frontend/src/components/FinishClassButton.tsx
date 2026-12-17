@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { formatSeconds } from "@/lib/parseDecimal";
 
 export default function FinishClassButton({
@@ -60,11 +60,13 @@ export default function FinishClassButton({
       await onFinished();
     } catch (err) {
       setConfirming(false);
-      setError(
-        err instanceof ApiError && err.status === 409
-          ? "Klassen kan inte avslutas just nu. Uppdaterar…"
-          : "Kunde inte avsluta klassen. Försök igen.",
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        setError("Klassen kan inte avslutas just nu. Uppdaterar…");
+      } else if (err instanceof NetworkError) {
+        setError("Ingen anslutning: det är inte bekräftat att klassen avslutades. Kontrollera dess status när anslutningen är tillbaka.");
+      } else {
+        setError("Kunde inte avsluta klassen. Försök igen.");
+      }
       await onFailed();
     } finally {
       setSubmitting(false);

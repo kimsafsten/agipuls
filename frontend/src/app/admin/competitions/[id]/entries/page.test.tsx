@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import EntriesPage, { translateSkipReason } from "./page";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, NetworkError, REQUEST_TIMEOUT_MS, type ApiOptions } from "@/lib/api";
 
 function renderPage() {
   return render(
@@ -280,6 +280,8 @@ describe("EntriesPage", () => {
     expect(path).toBe("/api/competitions/comp-1/import");
     expect((options as RequestInit).method).toBe("POST");
     expect((options as RequestInit).body).toBeInstanceOf(FormData);
+    // A file takes longer to read and save than an ordinary request.
+    expect((options as ApiOptions).timeoutMs).toBeGreaterThan(REQUEST_TIMEOUT_MS);
   });
 
   it("does nothing when the file dialog is cancelled without a file", async () => {
@@ -310,6 +312,21 @@ describe("EntriesPage", () => {
     expect(
       await screen.findByText("Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil."),
     ).toBeInTheDocument();
+  });
+
+  it("says the import may have gone through when the answer never arrived", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === "/api/competitions/comp-1/import" && options?.method === "POST") throw new NetworkError();
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    await user.upload(input, new File(["dummy"], "entries.xlsx"));
+
+    expect(await screen.findByText(/ingen anslutning.*kontrollera anmälningslistan/i)).toBeInTheDocument();
+    expect(screen.queryByText(/giltig \.xlsx-fil/i)).not.toBeInTheDocument();
   });
 
   it("asks to retry when a class changed during the import", async () => {

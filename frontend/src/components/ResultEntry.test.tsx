@@ -1,10 +1,11 @@
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import ResultEntry from "./ResultEntry";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
+import { setOnline } from "@/lib/connection";
 import type { ClassResultsDto, ResultDto, ScoreDto } from "@/lib/secretary";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
 
@@ -319,6 +320,55 @@ describe("ResultEntry", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte spara/i);
     expect(counterValue("5-fel")).toHaveTextContent("0");
+  });
+
+  describe("when the connection is lost", () => {
+    afterEach(() => {
+      act(() => setOnline(true));
+    });
+
+    it("says a count may need checking, does not retry it and keeps what was saved", async () => {
+      mockApi(makeData({ first: { courseFaults: 2 } }), new NetworkError());
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/ingen anslutning.*kontrollera antalet/i);
+      expect(counterValue("5-fel")).toHaveTextContent("2");
+      expect(actionCalls()).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeEnabled();
+    });
+
+    it("keeps a typed time in the field and asks to try again when the save gets no answer", async () => {
+      mockApi(makeData(), new NetworkError());
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.type(await screen.findByLabelText("Tid (sekunder)"), "32,5");
+      await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/ingen anslutning.*försök igen/i);
+      expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("32,5");
+      expect(hasUnsavedChanges()).toBe(true);
+    });
+
+    it("shows that the connection is gone between saves, and that it is back", async () => {
+      mockApi(makeData());
+      renderResultEntry();
+      await screen.findByRole("heading", { name: "1 · Buster" });
+
+      act(() => setOnline(false));
+      expect(await screen.findByText(/ingen anslutning\. ändringar sparas inte/i)).toBeInTheDocument();
+
+      const before = getCalls().length;
+      act(() => setOnline(true));
+
+      expect(await screen.findByText("Anslutningen är tillbaka.")).toBeInTheDocument();
+      expect(screen.queryByText(/ingen anslutning/i)).not.toBeInTheDocument();
+      // What the screen shows is checked against the server.
+      await waitFor(() => expect(getCalls().length).toBeGreaterThan(before));
+    });
   });
 
   it("clears the error when another entry is selected", async () => {
@@ -1294,7 +1344,9 @@ describe("ResultEntry layout", () => {
     const user = userEvent.setup();
     renderResultEntry();
     // The region has to be there before the message, or screen readers may not announce it.
-    const region = (await screen.findAllByRole("status")).find((element) => element.tagName === "P");
+    const region = (await screen.findAllByRole("status")).find(
+      (element) => element.tagName === "P" && element.classList.contains("sr-only"),
+    );
 
     await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
 

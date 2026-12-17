@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ResultClassInfoDto } from "@/lib/secretary";
@@ -84,6 +84,8 @@ export default function ReferenceTime({
         close();
         setError("Referenstiden har ändrats av någon annan eller klassen är låst. Uppdaterar…");
         await onChanged();
+      } else if (err instanceof NetworkError) {
+        setError("Ingen anslutning: referenstiden är inte bekräftad som sparad. Försök igen när anslutningen är tillbaka.");
       } else {
         setError("Kunde inte spara referenstiden. Försök igen.");
       }

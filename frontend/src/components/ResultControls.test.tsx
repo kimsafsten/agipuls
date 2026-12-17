@@ -265,6 +265,25 @@ describe("ResultControls", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Kunde inte spara. Försök igen.");
   });
 
+  it("scrolls a failed save's message into view, as it sits below the controls", () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+
+    renderControls({ error: "Kunde inte spara. Försök igen." });
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole("alert"));
+    scrollIntoView.mockRestore();
+  });
+
+  it("does not scroll when there is no error", () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+
+    renderControls();
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    scrollIntoView.mockRestore();
+  });
+
   it("says the result is missing for an entry without one", () => {
     renderControls({ entry: makeEntry(null) });
 

@@ -8,7 +8,7 @@ import ClassLockNotice from "@/components/ClassLockNotice";
 import GuardedLink from "@/components/GuardedLink";
 import ResultEntry from "@/components/ResultEntry";
 import StartClassForm from "@/components/StartClassForm";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, NetworkError } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import type { ClassResultsDto } from "@/lib/secretary";
 import { useClassLock } from "@/lib/useClassLock";
@@ -29,7 +29,14 @@ export default function SecretaryClassPage() {
   }, [held, mutate]);
 
   if (isLoading) return <p>Laddar…</p>;
-  if (error || !data) return <p className="text-red-600">Kunde inte ladda klassen.</p>;
+  // Only when there is nothing to show. A refetch that fails while the class is on screen keeps what
+  // is there, so that a typed time isn't lost; the connection notice says what is wrong.
+  if (!data) {
+    if (error instanceof NetworkError) {
+      return <p className="text-red-600">Ingen anslutning. Klassen laddas om när anslutningen är tillbaka.</p>;
+    }
+    return <p className="text-red-600">Kunde inte ladda klassen.</p>;
+  }
 
   const { classInfo } = data;
   const { state: lockState } = lock;
