@@ -80,6 +80,7 @@ describe("RegisterPage", () => {
 
   it.each([
     [403, /fel inbjudningskod/i],
+    [429, /för många försök/i],
     [409, /e-postadressen används redan/i],
     [400, /kontrollera att alla fält/i],
     [500, /det gick inte att skapa kontot/i],

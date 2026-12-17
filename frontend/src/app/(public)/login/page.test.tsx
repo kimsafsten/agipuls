@@ -63,6 +63,20 @@ describe("LoginPage", () => {
     expect(getToken()).toBeNull();
   });
 
+  it("says to wait, not that the password is wrong, when rate limited", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(429, "Too Many Requests"));
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(screen.getByLabelText(/e-post eller användarnamn/i), "admin@example.com");
+    await user.type(screen.getByLabelText(/lösenord/i), "AdminPass123!");
+    await user.click(screen.getByRole("button", { name: /logga in/i }));
+
+    expect(await screen.findByText(/för många försök/i)).toBeInTheDocument();
+    expect(screen.queryByText(/fel e-post/i)).not.toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("links to the registration page", () => {
     render(<LoginPage />);
 

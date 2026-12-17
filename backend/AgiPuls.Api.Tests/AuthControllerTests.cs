@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace AgiPuls.Api.Tests;
 
@@ -35,10 +36,17 @@ public class AuthControllerTests
         string email = "new@club.se", string inviteCode = InviteCode) =>
         new("Ny Klubb", email, "NewPass123!", inviteCode);
 
-    private static async Task<AgiPulsDbContext> SeedAsync()
+    // A second context on an already seeded database, whose first save runs the interceptor.
+    private static AgiPulsDbContext OpenDb(string dbName, BeforeFirstSaveInterceptor interceptor) =>
+        new(new DbContextOptionsBuilder<AgiPulsDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .AddInterceptors(interceptor)
+            .Options);
+
+    private static async Task<AgiPulsDbContext> SeedAsync(string? dbName = null)
     {
         var db = new AgiPulsDbContext(new DbContextOptionsBuilder<AgiPulsDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInMemoryDatabase(dbName ?? Guid.NewGuid().ToString())
             .Options);
 
         var organizer = new Organizer { Name = "Club", Email = "admin@example.com", PasswordHash = "" };
@@ -265,9 +273,19 @@ public class AuthControllerTests
     }
 
     [Fact]
-    public async Task Register_GivesTheNewOrganizerNoCompetitionsOrSecretaries()
+    public async Task Register_GivesTheNewOrganizerNoneOfTheExistingCompetitionsOrSecretaries()
     {
         using var db = await SeedAsync();
+        var existingId = (await db.Organizers.SingleAsync()).Id;
+        db.Competitions.Add(new Competition
+        {
+            OrganizerId = existingId,
+            Name = "Vårtävling",
+            Location = "Hallen",
+            Date = new DateOnly(2027, 5, 1),
+            ContactEmail = "admin@example.com",
+        });
+        await db.SaveChangesAsync();
         var controller = CreateController(db);
         await controller.Register(ValidRegistration());
 
@@ -275,5 +293,46 @@ public class AuthControllerTests
 
         Assert.Empty(await db.Competitions.Where(c => c.OrganizerId == created.Id).ToListAsync());
         Assert.Empty(await db.Secretaries.Where(s => s.OrganizerId == created.Id).ToListAsync());
+        Assert.Equal(1, await db.Competitions.CountAsync(c => c.OrganizerId == existingId));
+        Assert.Equal(1, await db.Secretaries.CountAsync(s => s.OrganizerId == existingId));
+    }
+
+    [Fact]
+    public async Task Register_WhenTheSaveHitsTheUniqueIndex_ReturnsConflict()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using (await SeedAsync(dbName)) { }
+        var interceptor = new BeforeFirstSaveInterceptor(() => throw new DbUpdateException(
+            "Duplicate email.",
+            new PostgresException("duplicate key", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation)));
+        using var db = OpenDb(dbName, interceptor);
+        var controller = CreateController(db);
+
+        var result = await controller.Register(ValidRegistration());
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Register_WhenTheSaveFailsForAnotherReason_DoesNotReportAConflict()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        using (await SeedAsync(dbName)) { }
+        var interceptor = new BeforeFirstSaveInterceptor(() => throw new DbUpdateException("Connection lost."));
+        using var db = OpenDb(dbName, interceptor);
+        var controller = CreateController(db);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => controller.Register(ValidRegistration()));
+    }
+
+    [Fact]
+    public async Task Register_WhenTheConfiguredInviteCodeHasSpacesAroundIt_StillAcceptsTheCode()
+    {
+        using var db = await SeedAsync();
+        var controller = CreateController(db, $" {InviteCode}\n");
+
+        var result = await controller.Register(ValidRegistration());
+
+        Assert.NotNull(result.Value);
     }
 }

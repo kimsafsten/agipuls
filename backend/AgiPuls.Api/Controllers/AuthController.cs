@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using System.Text;
 using AgiPuls.Api.Auth;
@@ -6,6 +6,7 @@ using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -26,6 +27,7 @@ namespace AgiPuls.Api.Controllers
         public record RegisterRequest(string Name, string Email, string Password, string InviteCode);
 
         [HttpPost("login")]
+        [EnableRateLimiting(RateLimitPolicies.Login)]
         public async Task<ActionResult<LoginResponse>> Login(LoginRequest request)
         {
             if (string.IsNullOrEmpty(request.Identifier) || string.IsNullOrEmpty(request.Password))
@@ -54,6 +56,7 @@ namespace AgiPuls.Api.Controllers
         // Creates a new organizer (admin) account and signs it in. The site is public, so the
         // invite code is what keeps strangers from creating accounts.
         [HttpPost("register")]
+        [EnableRateLimiting(RateLimitPolicies.Register)]
         public async Task<ActionResult<LoginResponse>> Register(RegisterRequest request)
         {
             if (!IsValidInviteCode(request.InviteCode))
@@ -99,7 +102,8 @@ namespace AgiPuls.Api.Controllers
         // No configured code means registration is closed, not open to everyone.
         private bool IsValidInviteCode(string? candidate)
         {
-            var expected = configuration["Registration:InviteCode"];
+            // Trimmed like the candidate, so a stray space or newline in the setting cannot make the code unusable.
+            var expected = configuration["Registration:InviteCode"]?.Trim();
             if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(candidate))
             {
                 return false;

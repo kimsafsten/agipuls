@@ -12,7 +12,8 @@ const MIN_PASSWORD_LENGTH = 8;
 
 function errorMessageFor(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 403) return "Fel inbjudningskod.";
+    if (err.status === 403) return "Fel inbjudningskod, eller så är registreringen stängd just nu.";
+    if (err.status === 429) return "För många försök. Vänta en minut och försök igen.";
     if (err.status === 409) return "E-postadressen används redan.";
     if (err.status === 400) return "Kontrollera att alla fält är ifyllda och att e-postadressen är giltig.";
   }

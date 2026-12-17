@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { homePathForRole, setSession } from "@/lib/auth";
 
 type LoginResponse = { token: string; role: string };
@@ -27,8 +27,12 @@ export default function LoginPage() {
       });
       setSession(response.token, response.role);
       router.push(homePathForRole(response.role));
-    } catch {
-      setError("Fel e-post/användarnamn eller lösenord.");
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 429
+          ? "För många försök. Vänta en minut och försök igen."
+          : "Fel e-post/användarnamn eller lösenord.",
+      );
     } finally {
       setSubmitting(false);
     }
