@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEAVE_PAGE_QUESTION, setUnsavedChanges } from "@/lib/unsavedChanges";
 import { useBackButtonGuard } from "@/lib/useBackButtonGuard";
@@ -142,12 +142,8 @@ describe("useBackButtonGuard", () => {
     }
   });
 
-  it("pushes only one guard entry when the effect runs twice", () => {
-    const { rerender } = renderHook(({ active }) => useBackButtonGuard(active), {
-      initialProps: { active: true },
-    });
-
-    rerender({ active: true });
+  it("pushes only one guard entry when strict mode runs the effect twice", () => {
+    renderHook(() => useBackButtonGuard(true), { reactStrictMode: true });
 
     expect(pushState).toHaveBeenCalledTimes(1);
   });
@@ -159,5 +155,71 @@ describe("useBackButtonGuard", () => {
     pressBack();
 
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
+// The tests above replace history.pushState and history.back. These use the real history of jsdom,
+// whose traversals run asynchronously, to check that the entries end up where the hook intends.
+describe("useBackButtonGuard with the real history", () => {
+  const prev = { entry: "prev" };
+  const page = { entry: "page" };
+
+  function currentEntry() {
+    return window.history.state?.entry;
+  }
+
+  // History is now [prev, page], standing on the page.
+  beforeEach(() => {
+    window.history.replaceState(prev, "");
+    window.history.pushState(page, "");
+    setUnsavedChanges(true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setUnsavedChanges(false);
+  });
+
+  it("stays on the page, with the guard back on top, when leaving is declined", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderHook(() => useBackButtonGuard(true));
+    const length = window.history.length;
+    expect(window.history.state).toMatchObject({ entry: "page", agipulsBackGuard: true });
+
+    window.history.back();
+
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(window.history.state).toMatchObject({ entry: "page", agipulsBackGuard: true });
+    expect(window.history.length).toBe(length);
+  });
+
+  it("leaves the page with a single press of back when leaving is confirmed", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderHook(() => useBackButtonGuard(true));
+
+    window.history.back();
+
+    await waitFor(() => expect(currentEntry()).toBe("prev"));
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the page with a single press of back, and no question, once the time is saved", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderHook(() => useBackButtonGuard(true));
+    setUnsavedChanges(false);
+
+    window.history.back();
+
+    await waitFor(() => expect(currentEntry()).toBe("prev"));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("steps on to the page's own entry when the page is opened on a guard entry left behind", async () => {
+    window.history.pushState({ ...page, agipulsBackGuard: true }, "");
+    expect(window.history.state).toMatchObject({ agipulsBackGuard: true });
+
+    renderHook(() => useBackButtonGuard(false));
+
+    await waitFor(() => expect(window.history.state).toEqual(page));
   });
 });

@@ -37,3 +37,23 @@ npm run dev
 ```
 
 http://localhost:3000
+
+### Frontend tests
+
+```
+cd frontend
+npm test
+```
+
+### Frontend end-to-end tests (Cypress)
+
+With `npm run dev` running, in another terminal:
+
+```
+cd frontend
+npx cypress install   # once: npm install does not download the Cypress binary
+npm run e2e           # or `npm run e2e:open` for the interactive runner
+```
+
+The backend is not needed: the specs in `frontend/cypress/e2e/` answer every API request themselves.
+They are not part of CI yet.

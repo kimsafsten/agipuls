@@ -12,7 +12,13 @@ import { hasUnsavedChanges, LEAVE_PAGE_QUESTION } from "@/lib/unsavedChanges";
 // typed, and history.back() is asynchronous. Instead back steps over the entry without asking when
 // nothing is unsaved, so that one press still leaves. If the page is left through a link while the
 // entry is there, it stays behind in the history. The entry is marked, so that coming back to it
-// from the next page steps on to the page's own entry instead of showing the same page twice.
+// from the next page steps on to the page's own entry instead of showing the same page twice. A
+// reload on the guard entry keeps its state, so the page steps on in the same way right after loading;
+// the page's own entry is the one below, so nothing is lost.
+//
+// `active` only decides when the entry is added. Whether back is questioned is read from the shared
+// flag in unsavedChanges.ts when it is pressed, which the caller must keep up to date: the log out
+// button clears it after asking, so that leaving is not questioned a second time.
 const GUARD_MARKER = "agipulsBackGuard";
 
 function pushGuard(): void {
