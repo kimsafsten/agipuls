@@ -6,6 +6,7 @@ import FinishClassButton from "@/components/FinishClassButton";
 import ReferenceTime, { REFERENCE_TIME_WARNING } from "@/components/ReferenceTime";
 import ResultControls,{ type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
+import Struck from "@/components/Struck";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
@@ -30,10 +31,10 @@ function hasUnsavedTime(entry: ResultEntryDto, drafts: Record<string, string>): 
   return parseDecimal(draft) !== saved;
 }
 
-// Still to be finished: not completed, not disqualified and actually there.
+// Still to be finished: not completed, not disqualified, not struck and actually there.
 function isUnscored(entry: ResultEntryDto): boolean {
   const r = entry.result;
-  return r !== null && !r.isCompleted && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
+  return !entry.isStruck && r !== null && !r.isCompleted && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
 }
 
 // The next dog to score after `currentId` in running order, wrapping around to one that was skipped.
@@ -44,6 +45,7 @@ function nextUnscored(entries: ResultEntryDto[], currentId: string): ResultEntry
 
 function statusText(entry: ResultEntryDto, drafts: Record<string, string>): string {
   const r = entry.result;
+  if (entry.isStruck) return "Struken";
   if (hasUnsavedTime(entry, drafts)) return "Tid ej sparad";
   if (r?.isDisqualified) return "Diskvalificerad";
   if (r?.attendanceStatus === NOT_ARRIVED) return "Ej ankommen";
@@ -244,7 +246,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setError("Resultatet har ändrats av någon annan eller klassen är låst. Uppdaterar…");
+        setError("Resultatet har ändrats av någon annan, anmälan har strukits eller klassen är låst. Uppdaterar…");
         await mutate();
       } else {
         setError("Kunde inte spara. Försök igen.");
@@ -427,7 +429,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
             >
               <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
               <span className="flex-1">
-                {entry.dogName} · {entry.handlerName}
+                <Struck struck={entry.isStruck}>{entry.dogName}</Struck> · {entry.handlerName}
               </span>
               <span className="text-right text-sm text-gray-700">
                 <span className="block">{statusText(entry, timeDrafts)}</span>

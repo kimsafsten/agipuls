@@ -14,5 +14,10 @@ public class Entry
     // move changes. Set exactly when StartNumber is.
     public int? RunningOrder { get; set; }
 
+    // An entry is never deleted: the organizer needs the handler's email and the class to refund
+    // the fee. A struck entry stays in the database and keeps its numbers, but takes no part in the
+    // class: no draw, no placement, no result.
+    public bool IsStruck { get; set; }
+
     public Result? Result { get; set; }
 }

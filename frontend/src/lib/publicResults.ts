@@ -40,6 +40,7 @@ export type PublicStartListEntryDto = {
   dogName: string;
   dogBreed: string;
   handlerName: string;
+  isStruck: boolean;
 };
 
 export type PublicStartListDto = {

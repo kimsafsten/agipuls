@@ -42,6 +42,7 @@ const entry: EntryDto = {
   handlerName: "Anna Andersson",
   handlerEmail: "anna@example.com",
   startNumber: null,
+  isStruck: false,
 };
 
 const otherEntry: EntryDto = { ...entry, id: "e2", classId: "hallon-s", classLevel: 3 };

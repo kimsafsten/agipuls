@@ -90,6 +90,10 @@ describe("AddEntryForm", () => {
 describe("addErrorMessage", () => {
   it.each([
     ["Dog 'Rex' is already entered in all of the selected classes.", "Hunden är redan anmäld i alla valda klasser."],
+    [
+      "Dog 'Rex' has a struck entry in one of the selected classes. Undo the strike first.",
+      "Hunden har en struken anmälan i en av klasserna. Ångra strykningen först.",
+    ],
     ["Entries can no longer be added to a finished class.", "Anmälningar kan inte läggas till i en avslutad klass."],
     ["A class changed while the entries were being added. Try again.", "Klassen ändrades samtidigt. Försök igen."],
   ])("translates the conflict %s", (body, expected) => {
