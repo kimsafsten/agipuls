@@ -26,10 +26,32 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+export type ApiOptions = RequestInit & {
+  // How long to wait for the whole answer, body included. The default suits a small request on a
+  // connection that works; a slow one, such as a file import, or a server that is waking up, needs more.
+  timeoutMs?: number;
+};
+
+// Turns a request that got no answer into a NetworkError, and notes that the server can't be reached.
+// What the caller aborted on purpose, and an answer that isn't valid JSON, are not that.
+async function orNetworkError<T>(work: Promise<T>, callerSignal: AbortSignal | null | undefined): Promise<T> {
+  try {
+    return await work;
+  } catch (err) {
+    // AbortSignal.timeout aborts with a TimeoutError, which is a request that got no answer.
+    const abortedOnPurpose = callerSignal?.aborted && (callerSignal.reason as Error | undefined)?.name !== "TimeoutError";
+    if (abortedOnPurpose || err instanceof SyntaxError) throw err;
+    // The request may or may not have reached the server.
+    setOnline(false);
+    throw new NetworkError();
+  }
+}
+
+export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const { timeoutMs = REQUEST_TIMEOUT_MS, signal: callerSignal, ...init } = options;
   const token = getToken();
-  const headers = new Headers(options.headers);
-  if (!(options.body instanceof FormData)) {
+  const headers = new Headers(init.headers);
+  if (!(init.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
   if (token) {
@@ -38,43 +60,47 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   }
 
   // Without a limit a request on a dead connection could hang for minutes and keep the controls locked.
+  // It runs until the answer has been read, since a connection can die after the headers have arrived.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  let response: Response;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const abortWithCaller = () => controller.abort(callerSignal?.reason);
+  if (callerSignal?.aborted) abortWithCaller();
+  else callerSignal?.addEventListener("abort", abortWithCaller);
+
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { signal: controller.signal, ...options, headers });
-  } catch {
-    // No answer at all: the request may or may not have reached the server.
-    setOnline(false);
-    throw new NetworkError();
+    const response = await orNetworkError(
+      fetch(`${API_BASE_URL}${path}`, { ...init, headers, signal: controller.signal }),
+      callerSignal,
+    );
+    // Any answer, even an error, means the server can be reached.
+    setOnline(true);
+
+    // A 401 to a request that carried a token means the session is no longer valid.
+    // A wrong password on the login form is also a 401, and has to stay on the form.
+    if (response.status === 401 && token && path !== LOGIN_PATH) {
+      clearSession();
+      // A full page load on purpose, so no data cached for the old session survives.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/login");
+    }
+
+    // The lock calls themselves handle their 423.
+    if (response.status === 423 && !path.endsWith("/lock")) {
+      window.dispatchEvent(new Event(CLASS_LOCKED_EVENT));
+    }
+
+    if (!response.ok) {
+      const body = await orNetworkError(response.text(), callerSignal);
+      throw new ApiError(response.status, body || response.statusText);
+    }
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    return await orNetworkError(response.json() as Promise<T>, callerSignal);
   } finally {
     clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", abortWithCaller);
   }
-  // Any answer, even an error, means the server can be reached.
-  setOnline(true);
-
-  // A 401 to a request that carried a token means the session is no longer valid.
-  // A wrong password on the login form is also a 401, and has to stay on the form.
-  if (response.status === 401 && token && path !== LOGIN_PATH) {
-    clearSession();
-    // A full page load on purpose, so no data cached for the old session survives.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/login");
-  }
-
-  // The lock calls themselves handle their 423.
-  if (response.status === 423 && !path.endsWith("/lock")) {
-    window.dispatchEvent(new Event(CLASS_LOCKED_EVENT));
-  }
-
-  if (!response.ok) {
-    const body = await response.text();
-    throw new ApiError(response.status, body || response.statusText);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  return response.json() as Promise<T>;
 }

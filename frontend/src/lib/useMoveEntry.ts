@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { KeyedMutator } from "swr";
 import { arrayMove } from "@dnd-kit/sortable";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 
 type WithEntries = { entries: { entryId: string }[] };
 
@@ -30,11 +30,13 @@ export function useMoveEntry<T extends WithEntries>(path: string, data: T | unde
         { optimisticData: reordered, rollbackOnError: true, revalidate: true },
       );
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 409
-          ? "Ordningen kunde inte ändras. Klassen har ändrats eller så har hunden redan gått. Listan har uppdaterats."
-          : "Kunde inte flytta. Försök igen.",
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        setError("Ordningen kunde inte ändras. Klassen har ändrats eller så har hunden redan gått. Listan har uppdaterats.");
+      } else if (err instanceof NetworkError) {
+        setError("Ingen anslutning: ordningen är inte bekräftad som ändrad. Försök igen när anslutningen är tillbaka.");
+      } else {
+        setError("Kunde inte flytta. Försök igen.");
+      }
       // Shows what the class looks like now.
       await mutate();
     } finally {

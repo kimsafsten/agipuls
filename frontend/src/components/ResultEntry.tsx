@@ -247,7 +247,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setError("Resultatet har ändrats av någon annan, anmälan har strukits eller klassen är låst. Uppdaterar…");
+        setError(
+          "Resultatet har ändrats av någon annan eller av en sparning som inte bekräftades, anmälan har strukits eller klassen är låst. Uppdaterar…",
+        );
         await mutate();
       } else if (err instanceof NetworkError) {
         // The typed time is still in the field. A count may have reached the server without the

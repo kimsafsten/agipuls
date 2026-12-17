@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ReferenceTime from "./ReferenceTime";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import type { ResultClassInfoDto } from "@/lib/secretary";
 
 vi.mock("@/lib/api", async () => {
@@ -187,6 +187,16 @@ describe("ReferenceTime", () => {
 
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says the reference time is not confirmed as saved when the request gets no answer", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new NetworkError());
+    const { user } = renderReferenceTime();
+
+    await user.click(button("Fastställ referenstid"));
+    await user.click(button("Ja, fastställ"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/ingen anslutning.*inte bekräftad/i);
   });
 
   it("refetches when the server says the class has changed", async () => {

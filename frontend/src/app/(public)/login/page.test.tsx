@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LoginPage from "./page";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, NetworkError, REQUEST_TIMEOUT_MS } from "@/lib/api";
 import { getRole, getToken } from "@/lib/auth";
 
 const push = vi.fn();
@@ -61,5 +61,32 @@ describe("LoginPage", () => {
     expect(await screen.findByText(/fel e-post\/användarnamn eller lösenord/i)).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     expect(getToken()).toBeNull();
+  });
+
+  it("says the connection is missing, not that the password is wrong, when the server gives no answer", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new NetworkError());
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(screen.getByLabelText(/e-post eller användarnamn/i), "admin@example.com");
+    await user.type(screen.getByLabelText(/lösenord/i), "Secret123");
+    await user.click(screen.getByRole("button", { name: /logga in/i }));
+
+    expect(await screen.findByText(/ingen anslutning till servern/i)).toBeInTheDocument();
+    expect(screen.queryByText(/fel e-post/i)).not.toBeInTheDocument();
+  });
+
+  it("allows a server that is waking up more time than other requests", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ token: "abc123", role: "Admin" });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(screen.getByLabelText(/e-post eller användarnamn/i), "admin@example.com");
+    await user.type(screen.getByLabelText(/lösenord/i), "Secret123");
+    await user.click(screen.getByRole("button", { name: /logga in/i }));
+
+    await waitFor(() => expect(apiFetch).toHaveBeenCalled());
+    const [, options] = vi.mocked(apiFetch).mock.calls[0];
+    expect(options?.timeoutMs).toBeGreaterThan(REQUEST_TIMEOUT_MS);
   });
 });

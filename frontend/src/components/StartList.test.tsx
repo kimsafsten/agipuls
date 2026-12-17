@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import StartList from "./StartList";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 
 function renderStartList() {
   return render(
@@ -283,6 +283,17 @@ describe("StartList running order", () => {
     await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Kunde inte flytta");
+    expect(dogsInOrder()[0]).toMatch(/buster/i);
+  });
+
+  it("says the new order is not confirmed when the move gets no answer", async () => {
+    mockMove({ moveError: new NetworkError() });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/ingen anslutning.*inte bekräftad/i);
     expect(dogsInOrder()[0]).toMatch(/buster/i);
   });
 

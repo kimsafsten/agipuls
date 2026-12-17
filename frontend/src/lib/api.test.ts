@@ -89,6 +89,105 @@ describe("apiFetch", () => {
       expect(await result).toBeInstanceOf(NetworkError);
     });
 
+    it("gives up when the connection dies while the answer is being read", async () => {
+      const dying = new Response("{}", { status: 200 });
+      vi.spyOn(dying, "json").mockRejectedValue(new TypeError("terminated"));
+      vi.stubGlobal("fetch", vi.fn(async () => dying));
+
+      await expect(apiFetch("/api/competitions")).rejects.toBeInstanceOf(NetworkError);
+    });
+
+    it("gives up on an answer whose body never arrives within the time limit", async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init?: RequestInit) => {
+          const response = new Response("{}", { status: 200 });
+          vi.spyOn(response, "json").mockImplementation(
+            () =>
+              new Promise((_, reject) => {
+                init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+              }),
+          );
+          return response;
+        }),
+      );
+
+      const result = apiFetch("/api/competitions").catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+      expect(await result).toBeInstanceOf(NetworkError);
+    });
+
+    it("does not call an answer that is not JSON a lost connection", async () => {
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 200 })));
+
+      const error = await apiFetch("/api/competitions").catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(SyntaxError);
+      expect(error).not.toBeInstanceOf(NetworkError);
+    });
+
+    it("waits as long as the request is given", async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init?: RequestInit) =>
+            new Promise((_, reject) => {
+              init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+            }),
+        ),
+      );
+
+      const result = apiFetch("/api/auth/login", { timeoutMs: 60_000 }).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS * 2);
+      const settled = vi.fn();
+      void result.then(settled);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await result).toBeInstanceOf(NetworkError);
+    });
+
+    it("passes on an abort the caller asked for, without calling it a lost connection", async () => {
+      const { result } = renderHook(() => useOnline());
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init?: RequestInit) =>
+            new Promise((_, reject) => {
+              init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+            }),
+        ),
+      );
+      const caller = new AbortController();
+
+      const request = apiFetch("/api/competitions", { signal: caller.signal }).catch((e: unknown) => e);
+      caller.abort(new DOMException("cancelled", "AbortError"));
+
+      const error = await request;
+      expect(error).not.toBeInstanceOf(NetworkError);
+      expect(result.current).toBe(true);
+    });
+
+    it("counts a time limit set by the caller as a request that got no answer", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init?: RequestInit) =>
+            new Promise((_, reject) => {
+              init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+            }),
+        ),
+      );
+
+      const error = await apiFetch("/api/competitions", { signal: AbortSignal.timeout(10) }).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(NetworkError);
+    });
+
     it("notes that the connection is gone, and that it is back once a request gets an answer", async () => {
       const { result } = renderHook(() => useOnline());
       vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")));
