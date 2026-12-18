@@ -12,12 +12,15 @@ Internet --443--> shared Caddy --+-- /api/* --> api (C#) --> Neon
 The site and the API share the address `https://agipuls.se`, so the browser
 makes no cross-origin requests.
 
-| File               | Purpose                                                    |
-|--------------------|------------------------------------------------------------|
-| `compose.yaml`     | The two containers, `web` and `api`                        |
-| `agipuls.caddy`    | The block for the shared Caddyfile                         |
-| `remote-deploy.sh` | What runs on the server at each deploy                     |
-| `.env.example`     | Template for `.env`, which holds the secrets               |
+| File                 | Purpose                                                         |
+|----------------------|-----------------------------------------------------------------|
+| `compose.yaml`       | The two containers, `web` and `api`                             |
+| `agipuls.caddy`      | The block for the shared Caddyfile                              |
+| `remote-deploy.sh`   | What runs on the server at each deploy                          |
+| `.env.example`       | Template for `.env`, which holds the secrets                    |
+| `backup.sh`          | Saves a dump of the database, run by cron                       |
+| `backup.env.example` | Template for the settings file of the two backup scripts        |
+| `restore-test.sh`    | Restores the newest dump and compares it with the live database |
 
 The images are built on the server from `backend/Dockerfile` and
 `frontend/Dockerfile`.
@@ -88,3 +91,84 @@ key as full access to the server.
 
 Database migrations are applied by the API when it starts. If a migration fails
 the API does not start, and the check turns the deployment red.
+
+## Backups and restore
+
+Neon's Free plan can only restore 6 hours back. `backup.sh` therefore runs on the
+server every 6 hours and keeps about 30 days of dumps in `~/backups/agipuls`,
+outside both Neon and this repository. The dumps contain personal data.
+
+### Setup, once
+
+1. Create the folder and the settings file:
+
+   ```bash
+   mkdir -p ~/backups/agipuls && chmod 700 ~/backups/agipuls
+   cp ~/apps/agipuls/deploy/backup.env.example ~/backups/agipuls/backup.env
+   chmod 600 ~/backups/agipuls/backup.env
+   ```
+
+2. Fill in `backup.env` from Neon's **Connect** dialog, with **Connection
+   pooling** turned off.
+3. Add this line with `crontab -e`:
+
+   ```text
+   0 */6 * * * bash $HOME/apps/agipuls/deploy/backup.sh >> $HOME/backups/agipuls/backup.log 2>&1
+   ```
+
+### Check that it works
+
+Nothing warns when a backup fails, so check before and after each competition:
+
+```bash
+tail -n 3 ~/backups/agipuls/backup.log
+```
+
+The last line should say `Saved` and be less than 6 hours old. A backup that
+failed ends with `FAILED`.
+
+To restore the newest dump into a temporary database and compare it with the
+live one, run this right after a backup, while nobody uses the app:
+
+```bash
+bash ~/apps/agipuls/deploy/backup.sh && bash ~/apps/agipuls/deploy/restore-test.sh
+```
+
+### Restore after data loss
+
+If the mistake is less than 6 hours old, use **Backup & Restore** in the Neon
+console. Otherwise restore a dump:
+
+1. Create a new, empty database in Neon. Do not start the API against it first,
+   or its migrations create the tables and the restore fails.
+2. Stop the API, so that nothing more is written to the old database:
+
+   ```bash
+   cd ~/apps/agipuls/deploy && docker compose stop api
+   ```
+
+   The old API on Render used the same database. It is paused; if it is ever
+   resumed, point it to the new database first.
+3. Copy `backup.env` to `restore.env` in the same folder, and change it to point
+   to the new database.
+4. Restore the newest dump taken before the mistake. The time in the file name
+   is UTC, and everything entered after it is lost:
+
+   ```bash
+   cd ~/backups/agipuls
+   docker run --rm -i --env-file restore.env postgres:17-alpine \
+     sh -c 'pg_restore -d "$PGDATABASE" --no-owner --no-privileges --single-transaction' \
+     < agipuls-<timestamp>.dump
+   ```
+
+   If the restore fails, nothing is kept, so it can be run again.
+
+5. Point `DB_CONNECTION_STRING` in `deploy/.env` to the new database and start
+   the API:
+
+   ```bash
+   cd ~/apps/agipuls/deploy && docker compose up -d
+   ```
+
+6. Replace `backup.env` with `restore.env`, so that backups follow the new
+   database.
