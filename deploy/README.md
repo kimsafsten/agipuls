@@ -12,15 +12,15 @@ Internet --443--> shared Caddy --+-- /api/* --> api (C#) --> Neon
 The site and the API share the address `https://agipuls.se`, so the browser
 makes no cross-origin requests.
 
-| File                 | Purpose                                                  |
-|----------------------|----------------------------------------------------------|
-| `compose.yaml`       | The two containers, `web` and `api`                      |
-| `agipuls.caddy`      | The block for the shared Caddyfile                       |
-| `remote-deploy.sh`   | What runs on the server at each deploy                   |
-| `.env.example`       | Template for `.env`, which holds the secrets             |
-| `backup.sh`          | Saves a dump of the database, run by cron                |
-| `backup.env.example` | Template for the settings file of the two backup scripts |
-| `restore-test.sh`    | Restores the newest dump and compares it with the live   |
+| File                 | Purpose                                                         |
+|----------------------|-----------------------------------------------------------------|
+| `compose.yaml`       | The two containers, `web` and `api`                             |
+| `agipuls.caddy`      | The block for the shared Caddyfile                              |
+| `remote-deploy.sh`   | What runs on the server at each deploy                          |
+| `.env.example`       | Template for `.env`, which holds the secrets                    |
+| `backup.sh`          | Saves a dump of the database, run by cron                       |
+| `backup.env.example` | Template for the settings file of the two backup scripts        |
+| `restore-test.sh`    | Restores the newest dump and compares it with the live database |
 
 The images are built on the server from `backend/Dockerfile` and
 `frontend/Dockerfile`.
@@ -124,7 +124,8 @@ Nothing warns when a backup fails, so check before and after each competition:
 tail -n 3 ~/backups/agipuls/backup.log
 ```
 
-The last line should say `Saved` and be less than 6 hours old.
+The last line should say `Saved` and be less than 6 hours old. A backup that
+failed ends with `FAILED`.
 
 To restore the newest dump into a temporary database and compare it with the
 live one, run this right after a backup, while nobody uses the app:
@@ -146,16 +147,21 @@ console. Otherwise restore a dump:
    cd ~/apps/agipuls/deploy && docker compose stop api
    ```
 
+   The old API on Render used the same database. It is paused; if it is ever
+   resumed, point it to the new database first.
 3. Copy `backup.env` to `restore.env` in the same folder, and change it to point
    to the new database.
-4. Restore the chosen dump:
+4. Restore the newest dump taken before the mistake. The time in the file name
+   is UTC, and everything entered after it is lost:
 
    ```bash
    cd ~/backups/agipuls
    docker run --rm -i --env-file restore.env postgres:17-alpine \
-     sh -c 'pg_restore -d "$PGDATABASE" --no-owner --no-privileges --exit-on-error' \
+     sh -c 'pg_restore -d "$PGDATABASE" --no-owner --no-privileges --single-transaction' \
      < agipuls-<timestamp>.dump
    ```
+
+   If the restore fails, nothing is kept, so it can be run again.
 
 5. Point `DB_CONNECTION_STRING` in `deploy/.env` to the new database and start
    the API:

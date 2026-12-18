@@ -22,7 +22,7 @@ query="
 select table_name, (xpath('/row/n/text()', x))[1]::text, (xpath('/row/h/text()', x))[1]::text
 from (
   select table_name, query_to_xml(format(
-    'select count(*) as n, md5(coalesce(string_agg(r::text, %L order by r::text), %L)) as h from public.%I as r',
+    'select count(*) as n, md5(coalesce(string_agg(r::text, %L order by r::text collate \"C\"), %L)) as h from public.%I as r',
     ',', '', table_name), false, true, '') as x
   from information_schema.tables
   where table_schema = 'public' and table_type = 'BASE TABLE'
