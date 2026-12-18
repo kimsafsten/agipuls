@@ -97,7 +97,7 @@ export default function FinishClassButton({
           </p>
         )}
         {notArrivedCount > 0 && <p>Ej ankomna anmälningar ({notArrivedCount}) stryks från resultatlistan.</p>}
-        {hasUnsavedTime && <p className="text-sm text-red-600">Spara eller rensa den osparade tiden först.</p>}
+        {hasUnsavedTime && <p className="text-sm text-red-700">Spara eller rensa den osparade tiden först.</p>}
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
@@ -136,7 +136,7 @@ export default function FinishClassButton({
       </button>
       {hasUnsavedTime && <p className="text-sm text-gray-700">Spara eller rensa den osparade tiden först.</p>}
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
       )}

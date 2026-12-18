@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export default function Struck({ struck, children }: { struck: boolean; children: ReactNode }) {
   return struck ? (
     <>
-      <s className="text-gray-500" title="Struken">
+      <s className="text-gray-600" title="Struken">
         {children}
       </s>
       <span className="sr-only"> (struken)</span>

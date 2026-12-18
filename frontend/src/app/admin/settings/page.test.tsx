@@ -95,6 +95,33 @@ describe("SettingsPage", () => {
     expect(await screen.findByText(/användarnamnet är upptaget/i)).toBeInTheDocument();
   });
 
+  it.each(["Byt användarnamn", "Återställ lösenord"])(
+    "puts focus back on the button when the form behind %j is cancelled",
+    async (action) => {
+      mockApi();
+      const user = userEvent.setup();
+      renderPage();
+
+      const opener = await screen.findByRole("button", { name: `${action} för anna` });
+      await user.click(opener);
+      await user.click(screen.getByRole("button", { name: "Avbryt" }));
+
+      expect(opener).toHaveFocus();
+    },
+  );
+
+  it("puts focus back on the button when a new name has been saved", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    const opener = await screen.findByRole("button", { name: "Byt användarnamn för anna" });
+    await user.click(opener);
+    await user.click(screen.getByRole("button", { name: "Spara" }));
+
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
   it("renames an account, starting from the current username", async () => {
     mockApi();
     const user = userEvent.setup();

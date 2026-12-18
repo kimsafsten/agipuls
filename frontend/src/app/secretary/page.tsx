@@ -22,7 +22,7 @@ export default function SecretaryHome() {
       <h1 className="font-heading text-3xl font-extrabold text-navy">Välj tävling</h1>
 
       {competitions.isLoading && <p className="mt-6">Laddar…</p>}
-      {competitions.error && <p className="mt-6 text-red-600">Kunde inte ladda tävlingar.</p>}
+      {competitions.error && <p className="mt-6 text-red-700">Kunde inte ladda tävlingar.</p>}
       {competitions.data?.length === 0 && <p className="mt-6 text-gray-600">Inga tävlingar än.</p>}
 
       <ul className="mt-6 space-y-2">
@@ -50,7 +50,7 @@ export default function SecretaryHome() {
           </h2>
 
           {classes.isLoading && <p className="mt-4">Laddar…</p>}
-          {classes.error && <p className="mt-4 text-red-600">Kunde inte ladda klasser.</p>}
+          {classes.error && <p className="mt-4 text-red-700">Kunde inte ladda klasser.</p>}
           {classes.data?.length === 0 && <p className="mt-4 text-gray-600">Inga klasser i den här tävlingen.</p>}
 
           <ul className="mt-4 space-y-2">

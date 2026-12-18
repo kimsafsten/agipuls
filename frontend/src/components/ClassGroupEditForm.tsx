@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { RuleSetDto } from "@/components/ClassGroupForm";
 import { ApiError } from "@/lib/api";
 
@@ -34,6 +34,14 @@ export default function ClassGroupEditForm({
   // A choice made before the lock was known is dropped, so the form never sends a change it can't make.
   const selectedRuleSetId = ruleSetLocked ? initialValues.ruleSetId : ruleSetId;
   const lockedNoteId = useId();
+
+  // When the form closes from the inside, focus goes back to the button that opened it.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    return () => {
+      if (document.activeElement === document.body) opener?.focus();
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -114,7 +122,7 @@ export default function ClassGroupEditForm({
         />
       </label>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
       <div className="flex gap-2">
         <button

@@ -46,6 +46,17 @@ describe("StartClassForm", () => {
     );
   });
 
+  it("moves focus into the confirmation, and back to the button when it is closed", async () => {
+    const user = userEvent.setup();
+    render(<StartClassForm classId="class-1" onStarted={vi.fn()} />);
+
+    await fillAndReview(user, "120", "35,5");
+    expect(screen.getByRole("heading", { name: "Starta klassen?" })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(screen.getByRole("button", { name: "Starta klassen" })).toHaveFocus();
+  });
+
   it("rejects a non-integer course length", async () => {
     const user = userEvent.setup();
     render(<StartClassForm classId="class-1" onStarted={vi.fn()} />);

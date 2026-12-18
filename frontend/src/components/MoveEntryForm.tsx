@@ -229,7 +229,7 @@ export default function MoveEntryForm({
       </div>
       <p className="text-gray-600">{helpText(entry.classStatus)}</p>
 
-      {error && <p className="text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-red-700">{error}</p>}
     </div>
   );
 }

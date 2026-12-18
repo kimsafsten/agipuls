@@ -30,11 +30,11 @@ export default function CompetitionPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href="/competitions" className="text-sm text-purple hover:underline">
+      <Link href="/competitions" className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Alla tävlingar
       </Link>
 
-      <h1 className="mt-4 font-heading text-3xl font-extrabold text-navy">{competition.name}</h1>
+      <h1 className="mt-1 font-heading text-3xl font-extrabold text-navy">{competition.name}</h1>
       <p className="mt-1 text-gray-700">
         {competition.location} · {competition.date}
       </p>
