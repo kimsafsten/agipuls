@@ -11,7 +11,7 @@ import ClassGroupEditForm, { EditClassGroupValues } from "@/components/ClassGrou
 import SizeStartLists from "@/components/SizeStartLists";
 import TrashIcon from "@/components/TrashIcon";
 import { ApiError, apiFetch } from "@/lib/api";
-import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL } from "@/lib/classEnums";
+import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL, CLASS_STATUS } from "@/lib/classEnums";
 
 // Grey until hovered, so a page full of delete icons does not read as a page full of warnings.
 const DELETE_ICON_BUTTON_CLASS =
@@ -39,6 +39,7 @@ type ClassDto = {
   sizeCategory: number;
   ruleSetId: string;
   judgeName: string;
+  status: number;
 };
 
 export default function EditCompetitionPage() {
@@ -72,10 +73,16 @@ export default function EditCompetitionPage() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   async function handleUpdateClass(group: ClassDto[], values: EditClassGroupValues) {
-    await apiFetch(`/api/competitions/${id}/classes/group`, {
-      method: "PUT",
-      body: JSON.stringify({ ids: group.map((c) => c.id), ...values }),
-    });
+    try {
+      await apiFetch(`/api/competitions/${id}/classes/group`, {
+        method: "PUT",
+        body: JSON.stringify({ ids: group.map((c) => c.id), ...values }),
+      });
+    } catch (err) {
+      // A class may have started since the page was loaded, which locks its rule set.
+      await mutateClasses();
+      throw err;
+    }
     setEditingKey(null);
     mutateClasses();
   }
@@ -246,14 +253,25 @@ export default function EditCompetitionPage() {
                 renderActions={(c) => {
                   const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
                   return (
-                    <button
-                      onClick={() => handleDeleteSize(c, classLabel, sizeLabel)}
-                      aria-label={`Ta bort ${sizeLabel} i ${classLabel}`}
-                      title="Ta bort storlek"
-                      className={DELETE_ICON_BUTTON_CLASS}
-                    >
-                      <TrashIcon className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {c.status === CLASS_STATUS.Finished && (
+                        <Link
+                          href={`/admin/competitions/${id}/results/${c.id}`}
+                          aria-label={`Rätta resultat för ${sizeLabel} i ${classLabel}`}
+                          className="inline-flex min-h-11 items-center text-sm text-purple hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
+                        >
+                          Rätta resultat
+                        </Link>
+                      )}
+                      <button
+                        onClick={() => handleDeleteSize(c, classLabel, sizeLabel)}
+                        aria-label={`Ta bort ${sizeLabel} i ${classLabel}`}
+                        title="Ta bort storlek"
+                        className={DELETE_ICON_BUTTON_CLASS}
+                      >
+                        <TrashIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   );
                 }}
               />
@@ -288,6 +306,9 @@ export default function EditCompetitionPage() {
                 <ClassGroupEditForm
                   ruleSets={ruleSets}
                   showCustomLevelName={first.level === ANNAT_LEVEL}
+                  ruleSetLocked={group.some(
+                    (c) => c.status === CLASS_STATUS.Started || c.status === CLASS_STATUS.Finished,
+                  )}
                   initialValues={{
                     ruleSetId: first.ruleSetId,
                     judgeName: first.judgeName,

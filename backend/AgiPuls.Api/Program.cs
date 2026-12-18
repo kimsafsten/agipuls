@@ -2,6 +2,7 @@ using AgiPuls.Api;
 using AgiPuls.Api.Auth;
 using AgiPuls.Api.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -58,6 +59,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddAuthRateLimiting();
+
+// The API runs behind a reverse proxy (Render), so without this every request would appear to come
+// from the proxy's address and share one rate-limit bucket. Only X-Forwarded-For is read. The proxy
+// appends the real client address, which is the entry the default ForwardLimit of 1 picks.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 var app = builder.Build();
 
@@ -80,12 +92,17 @@ if (app.Environment.IsDevelopment())
     });
 }
 
+// First, so everything after it sees the client's address.
+app.UseForwardedHeaders();
+
 app.UseHttpsRedirection();
 
 app.UseCors(FrontendCorsPolicy);
 
 // After UseCors, so the cached copy carries the CORS headers (and Vary: Origin).
 app.UseResponseCaching();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

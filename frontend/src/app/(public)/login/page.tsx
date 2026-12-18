@@ -1,9 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { homePathForRole, setSession } from "@/lib/auth";
+
+// The server may be waking up after a quiet spell, which takes longer than a request normally may.
+const LOGIN_TIMEOUT_MS = 60_000;
 
 type LoginResponse = { token: string; role: string };
 
@@ -23,11 +27,18 @@ export default function LoginPage() {
       const response = await apiFetch<LoginResponse>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ identifier, password }),
+        timeoutMs: LOGIN_TIMEOUT_MS,
       });
       setSession(response.token, response.role);
       router.push(homePathForRole(response.role));
-    } catch {
-      setError("Fel e-post/användarnamn eller lösenord.");
+    } catch (err) {
+      setError(
+        err instanceof NetworkError
+          ? "Ingen anslutning till servern. Försök igen om en stund."
+          : err instanceof ApiError && err.status === 429
+            ? "För många försök. Vänta en minut och försök igen."
+            : "Fel e-post/användarnamn eller lösenord.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -67,6 +78,13 @@ export default function LoginPage() {
       >
         {submitting ? "Loggar in…" : "Logga in"}
       </button>
+
+      <p className="text-sm">
+        Ny förening?{" "}
+        <Link href="/register" className="underline">
+          Skapa konto
+        </Link>
+      </p>
     </form>
   );
 }

@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api";
+import type { AwardSettingDto } from "@/lib/awards";
 
 // The types mirror the records in PublicController.
 
@@ -40,6 +41,7 @@ export type PublicStartListEntryDto = {
   dogName: string;
   dogBreed: string;
   handlerName: string;
+  isStruck: boolean;
 };
 
 export type PublicStartListDto = {
@@ -79,6 +81,9 @@ export type PublicResultEntryDto = {
   courseFaultPoints: number | null;
   timeFaults: number | null;
   totalFaults: number | null;
+  // Only true once the class is finished.
+  hasPrize: boolean;
+  hasRosette: boolean;
 };
 
 // A dog that has not run yet: only what a spectator needs to recognise it.
@@ -102,8 +107,10 @@ export type PublicClassResultsDto = {
     competitionId: string;
     competitionName: string;
     timeTaken: boolean; // false for rule sets such as Clear round
-  // True while the class is running; false once it is finished, or if it was left running on an old competition.
-  resultsMayChange: boolean;
+    // True while the class is running; false once it is finished, or if it was left running on an old competition.
+    resultsMayChange: boolean;
+    prize: AwardSettingDto;
+    rosette: AwardSettingDto;
   };
   entries: PublicResultEntryDto[];
   // Only while the class is running: the next dogs in running order, and the last dog with a

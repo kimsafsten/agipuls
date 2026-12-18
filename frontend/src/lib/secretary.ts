@@ -39,6 +39,7 @@ export type ResultEntryDto = {
   handlerName: string;
   result: ResultDto | null; // null until the class has been started
   score: ScoreDto | null;
+  isStruck: boolean;
 };
 
 export type ResultClassInfoDto = {

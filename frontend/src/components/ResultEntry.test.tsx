@@ -1,10 +1,11 @@
 import { StrictMode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import ResultEntry from "./ResultEntry";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
+import { setOnline } from "@/lib/connection";
 import type { ClassResultsDto, ResultDto, ScoreDto } from "@/lib/secretary";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
 
@@ -34,6 +35,7 @@ function makeData(
     first?: Partial<ResultDto>;
     second?: Partial<ResultDto>;
     firstScore?: ScoreDto;
+    firstStruck?: boolean;
   } = {},
 ): ClassResultsDto {
   // Saving a time completes the run, as it does on the server.
@@ -69,6 +71,7 @@ function makeData(
         handlerName: "Erik Eriksson",
         result: { ...baseResult, ...completed(options.first) },
         score: options.firstScore ?? null,
+        isStruck: options.firstStruck ?? false,
       },
       {
         entryId: "e2",
@@ -78,6 +81,7 @@ function makeData(
         handlerName: "Anna Andersson",
         result: { ...baseResult, ...completed(options.second) },
         score: null,
+        isStruck: false,
       },
     ],
   };
@@ -108,10 +112,10 @@ function actionCalls() {
 }
 
 // Each test gets its own SWR cache so state from one test can't leak into the next.
-function renderResultEntry() {
+function renderResultEntry(props: { isCorrection?: boolean } = {}) {
   return render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <ResultEntry classId="class-1" />
+      <ResultEntry classId="class-1" {...props} />
     </SWRConfig>,
   );
 }
@@ -121,6 +125,11 @@ function counterValue(name: string) {
 }
 
 describe("ResultEntry", () => {
+  // A guard entry pushed by an earlier test would otherwise still be the current history entry.
+  beforeEach(() => {
+    window.history.replaceState(null, "");
+  });
+
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
   });
@@ -161,6 +170,17 @@ describe("ResultEntry", () => {
 
     // Nothing left to score, so it falls back to the first entry.
     expect(await screen.findByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+  });
+
+  it("shows a struck entry crossed out and skips it when choosing the first to score", async () => {
+    mockApi(makeData({ firstStruck: true }));
+
+    renderResultEntry();
+
+    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /buster.*struken.*·/i });
+    expect(row).toHaveTextContent("1Buster (struken) · Erik ErikssonStruken");
+    expect(screen.getAllByText("Buster")[0].closest("s")).not.toBeNull();
   });
 
   it("selects another entry when its row is clicked", async () => {
@@ -305,6 +325,55 @@ describe("ResultEntry", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte spara/i);
     expect(counterValue("5-fel")).toHaveTextContent("0");
+  });
+
+  describe("when the connection is lost", () => {
+    afterEach(() => {
+      act(() => setOnline(true));
+    });
+
+    it("says a count may need checking, does not retry it and keeps what was saved", async () => {
+      mockApi(makeData({ first: { courseFaults: 2 } }), new NetworkError());
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/ingen anslutning.*kontrollera antalet/i);
+      expect(counterValue("5-fel")).toHaveTextContent("2");
+      expect(actionCalls()).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeEnabled();
+    });
+
+    it("keeps a typed time in the field and asks to try again when the save gets no answer", async () => {
+      mockApi(makeData(), new NetworkError());
+      const user = userEvent.setup();
+      renderResultEntry();
+
+      await user.type(await screen.findByLabelText("Tid (sekunder)"), "32,5");
+      await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/ingen anslutning.*försök igen/i);
+      expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("32,5");
+      expect(hasUnsavedChanges()).toBe(true);
+    });
+
+    it("shows that the connection is gone between saves, and that it is back", async () => {
+      mockApi(makeData());
+      renderResultEntry();
+      await screen.findByRole("heading", { name: "1 · Buster" });
+
+      act(() => setOnline(false));
+      expect(await screen.findByText(/ingen anslutning\. ändringar sparas inte/i)).toBeInTheDocument();
+
+      const before = getCalls().length;
+      act(() => setOnline(true));
+
+      expect(await screen.findByText("Anslutningen är tillbaka.")).toBeInTheDocument();
+      expect(screen.queryByText(/ingen anslutning/i)).not.toBeInTheDocument();
+      // What the screen shows is checked against the server.
+      await waitFor(() => expect(getCalls().length).toBeGreaterThan(before));
+    });
   });
 
   it("clears the error when another entry is selected", async () => {
@@ -638,6 +707,62 @@ describe("ResultEntry", () => {
       expect(hasUnsavedChanges()).toBe(true);
     });
 
+    describe("back button", () => {
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      it("asks before leaving and keeps the typed time when declined", async () => {
+        const pushState = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+        const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+        mockApi(makeData());
+        const user = userEvent.setup();
+        renderResultEntry();
+
+        await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+        act(() => {
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+
+        expect(confirm).toHaveBeenCalledWith("Det finns en tid som inte är sparad. Lämna sidan ändå?");
+        expect(back).not.toHaveBeenCalled();
+        expect(pushState).toHaveBeenCalledTimes(2); // the guard, and again after declining
+        expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("31,5");
+      });
+
+      it("leaves when confirmed", async () => {
+        vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+        const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+        vi.spyOn(window, "confirm").mockReturnValue(true);
+        mockApi(makeData());
+        const user = userEvent.setup();
+        renderResultEntry();
+
+        await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
+        act(() => {
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+
+        expect(back).toHaveBeenCalledTimes(1);
+      });
+
+      it("does not ask when nothing has been typed", async () => {
+        const pushState = vi.spyOn(window.history, "pushState").mockImplementation(() => {});
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+        mockApi(makeData());
+        renderResultEntry();
+        await screen.findByLabelText("Tid (sekunder)");
+
+        act(() => {
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+
+        expect(pushState).not.toHaveBeenCalled();
+        expect(confirm).not.toHaveBeenCalled();
+      });
+    });
+
     it("does not warn again once the log out button has confirmed leaving", async () => {
       mockApi(makeData());
       const user = userEvent.setup();
@@ -720,6 +845,62 @@ describe("ResultEntry", () => {
 
       expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("31,5");
     });
+  });
+});
+
+describe("ResultEntry correcting a finished class", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it("leaves the controls open and says to print the result list again", async () => {
+    mockApi(makeData({ status: 3 }));
+
+    renderResultEntry({ isCorrection: true });
+
+    expect(await screen.findByText(/skriv ut resultatlistan igen/i)).toBeInTheDocument();
+    expect(screen.queryByText(/resultaten är låsta/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Spara tid" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ändra referenstid" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
+  });
+
+  it("warns that a dog without a result is left out of the result list", async () => {
+    mockApi(makeData({ status: 3 }));
+
+    renderResultEntry({ isCorrection: true });
+
+    expect(await screen.findByText("2 hundar saknar resultat och visas inte i resultatlistan.")).toBeInTheDocument();
+  });
+
+  it("warns once a dog is marked as arrived, since it has no result yet", async () => {
+    const scored = { isCompleted: true, timeSeconds: 30 };
+    mockApi(makeData({ status: 3, first: scored, second: { attendanceStatus: 1 } }), { ...baseResult, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    expect(screen.queryByText(/saknar resultat/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Markera som ankommen" }));
+
+    expect(await screen.findByText("1 hund saknar resultat och visas inte i resultatlistan.")).toBeInTheDocument();
+  });
+
+  it("marks a dog that was marked as not arrived by mistake as arrived", async () => {
+    mockApi(makeData({ status: 3, second: { attendanceStatus: 1 } }), { ...baseResult, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    await user.click(screen.getByRole("button", { name: "Markera som ankommen" }));
+
+    expect(actionCalls()).toEqual([
+      [
+        "/api/entries/e2/result/attendance",
+        { method: "PUT", body: JSON.stringify({ attendanceStatus: 0, rowVersion: "v1" }) },
+      ],
+    ]);
   });
 });
 
@@ -1224,7 +1405,9 @@ describe("ResultEntry layout", () => {
     const user = userEvent.setup();
     renderResultEntry();
     // The region has to be there before the message, or screen readers may not announce it.
-    const region = (await screen.findAllByRole("status")).find((element) => element.tagName === "P");
+    const region = (await screen.findAllByRole("status")).find(
+      (element) => element.tagName === "P" && element.classList.contains("sr-only"),
+    );
 
     await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
 

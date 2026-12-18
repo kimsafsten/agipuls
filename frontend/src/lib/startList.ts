@@ -1,3 +1,5 @@
+import type { AwardSettingDto } from "@/lib/awards";
+
 export type ClassInfoDto = {
   type: number;
   level: number;
@@ -7,6 +9,8 @@ export type ClassInfoDto = {
   status: number;
   competitionId: string;
   competitionName: string;
+  prize: AwardSettingDto;
+  rosette: AwardSettingDto;
 };
 
 export type StartListEntryDto = {
@@ -15,6 +19,7 @@ export type StartListEntryDto = {
   dogName: string;
   dogBreed: string;
   handlerName: string;
+  isStruck: boolean;
 };
 
 export type StartListDto = {

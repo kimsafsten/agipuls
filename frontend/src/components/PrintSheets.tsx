@@ -1,5 +1,12 @@
 import type { ReactNode } from "react";
 import { classLabel } from "@/components/AddEntryForm";
+import { faultBreakdown } from "@/components/ResultTable";
+import RosetteIcon from "@/components/RosetteIcon";
+import Struck from "@/components/Struck";
+import TrophyIcon from "@/components/TrophyIcon";
+import { describeAward } from "@/lib/awards";
+import { formatSeconds } from "@/lib/parseDecimal";
+import { SCORE_STATE, type PublicClassResultsDto } from "@/lib/publicResults";
 import type { CompetitionStartListDto, StartListEntryDto } from "@/lib/startList";
 
 type SheetProps = { list: CompetitionStartListDto };
@@ -64,7 +71,9 @@ export function StartListSheet({ list }: SheetProps) {
       {list.entries.map((entry) => (
         <tr key={entry.entryId} className="break-inside-avoid border-b">
           <td className="py-1 pr-4 font-medium">{startNumberOf(entry)}</td>
-          <td className="py-1 pr-4">{entry.dogName}</td>
+          <td className="py-1 pr-4">
+            <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
+          </td>
           <td className="py-1 pr-4">{entry.dogBreed}</td>
           <td className="py-1">{entry.handlerName}</td>
         </tr>
@@ -112,7 +121,7 @@ export function SecretaryFormSheet({ list }: SheetProps) {
           <td className={`${CELL_CLASS} font-medium`}>{startNumberOf(entry)}</td>
           <td className={`${CELL_CLASS} py-1`}>
             <div>
-              {entry.dogName}
+              <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
               {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>}
             </div>
             <div className="text-sm">{entry.handlerName}</div>
@@ -120,6 +129,99 @@ export function SecretaryFormSheet({ list }: SheetProps) {
           {FILL_IN_COLUMNS.map((column) => (
             <td key={column} className={CELL_CLASS} />
           ))}
+        </tr>
+      ))}
+    </Sheet>
+  );
+}
+
+function AwardMark({ icon, label }: { icon: ReactNode; label: string }) {
+  return (
+    <span>
+      {icon}
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+export function ResultSheet({
+  list,
+  results: { classInfo, entries },
+}: SheetProps & { results: PublicClassResultsDto }) {
+  const { timeTaken, courseLength, referenceTime, prize, rosette } = classInfo;
+
+  return (
+    <Sheet
+      list={list}
+      title="Resultatlista"
+      columnCount={timeTaken ? 5 : 4}
+      headingExtra={
+        <>
+          <p className="text-gray-700">
+            Banlängd: {courseLength} m
+            {timeTaken && referenceTime !== null && <> · Referenstid: {formatSeconds(referenceTime)} s</>}
+          </p>
+          {(prize.rule !== null || rosette.rule !== null) && (
+            <p className="mt-2 flex gap-4 text-sm">
+              {prize.rule !== null && (
+                <span className="flex items-center gap-1">
+                  <TrophyIcon /> Pris: {describeAward(prize)}
+                </span>
+              )}
+              {rosette.rule !== null && (
+                <span className="flex items-center gap-1">
+                  <RosetteIcon /> Rosett: {describeAward(rosette)}
+                </span>
+              )}
+            </p>
+          )}
+        </>
+      }
+      columns={
+        <>
+          <th className="py-1 pr-4">Plats</th>
+          <th className="py-1 pr-4">
+            <span className="sr-only">Utmärkelse</span>
+          </th>
+          <th className="py-1 pr-4">Hund och förare</th>
+          {timeTaken && <th className="py-1 pr-4 text-right">Tid</th>}
+          <th className="py-1 text-right">Fel</th>
+        </>
+      }
+    >
+      {entries.map((entry) => (
+        <tr key={entry.entryId} className="break-inside-avoid border-b align-top">
+          <td className="py-1 pr-4 font-medium">{entry.placement ?? "–"}</td>
+          <td className="py-1 pr-4">
+            <span className="flex gap-1">
+              {entry.hasPrize && <AwardMark icon={<TrophyIcon />} label="Pris" />}
+              {entry.hasRosette && <AwardMark icon={<RosetteIcon />} label="Rosett" />}
+            </span>
+          </td>
+          <td className="py-1 pr-4">
+            <div>
+              {entry.dogName}
+              {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>}
+            </div>
+            <div className="text-sm">{entry.handlerName}</div>
+          </td>
+          {entry.state === SCORE_STATE.Disqualified ? (
+            <td colSpan={timeTaken ? 2 : 1} className="py-1 text-right">
+              Diskvalificerad
+            </td>
+          ) : (
+            <>
+              {timeTaken && (
+                <td className="py-1 pr-4 text-right whitespace-nowrap">
+                  {entry.timeSeconds === null ? "–" : `${formatSeconds(entry.timeSeconds)} s`}
+                </td>
+              )}
+              <td className="py-1 text-right whitespace-nowrap">
+                {formatSeconds(entry.totalFaults ?? 0)}
+                <span className="block text-xs">{faultBreakdown(entry)}</span>
+              </td>
+            </>
+          )}
         </tr>
       ))}
     </Sheet>

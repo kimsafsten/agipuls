@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import Struck from "@/components/Struck";
 import { ApiError, apiFetch } from "@/lib/api";
 import { publicSwrOptions, type PublicStartListDto } from "@/lib/publicResults";
 
@@ -83,7 +84,9 @@ export default function ClassStartListPage() {
                   <td className="py-2 pr-3 font-heading text-lg font-extrabold">{entry.startNumber ?? "–"}</td>
                 )}
                 <th scope="row" className="py-2 font-normal">
-                  <span className="block font-medium">{entry.dogName}</span>
+                  <span className="block font-medium">
+                    <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
+                  </span>
                   <span className="block text-sm text-gray-700">{entry.handlerName}</span>
                   {entry.dogBreed && <span className="block text-sm text-gray-700">{entry.dogBreed}</span>}
                 </th>

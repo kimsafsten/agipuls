@@ -37,13 +37,16 @@ namespace AgiPuls.Api.Controllers
         public record PublicClassInfoDto(
             ClassType Type, ClassLevel Level, string CustomLevelName, SizeCategory SizeCategory,
             string JudgeName, ClassStatus Status, int? CourseLength, decimal? ReferenceTime,
-            Guid CompetitionId, string CompetitionName, bool TimeTaken, bool ResultsMayChange);
+            Guid CompetitionId, string CompetitionName, bool TimeTaken, bool ResultsMayChange,
+            AwardSetting Prize, AwardSetting Rosette);
 
         // Only ranked and disqualified runs are listed. Time and faults are only set for ranked ones.
+        // HasPrize and HasRosette are only ever true once the class is finished.
         public record PublicResultEntryDto(
             Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName,
             ScoreState State, int? Placement, decimal? TimeSeconds,
-            decimal? CourseFaultPoints, decimal? TimeFaults, decimal? TotalFaults);
+            decimal? CourseFaultPoints, decimal? TimeFaults, decimal? TotalFaults,
+            bool HasPrize, bool HasRosette);
 
         // The only fields of a dog that has not run yet that ever leave the API.
         public record PublicUpNextEntryDto(Guid EntryId, int? StartNumber, string DogName, string HandlerName);
@@ -55,7 +58,8 @@ namespace AgiPuls.Api.Controllers
             PublicClassInfoDto ClassInfo, IReadOnlyList<PublicResultEntryDto> Entries,
             IReadOnlyList<PublicUpNextEntryDto> UpNext, Guid? LatestEntryId);
 
-        // The entry count covers every dog entered, whether or not the start order is published.
+        // The entry count covers every dog entered, whether or not the start order is published. Struck
+        // entries are not counted.
         public record PublicEntryClassDto(
             Guid Id, ClassType Type, ClassLevel Level, string CustomLevelName, SizeCategory SizeCategory,
             string JudgeName, ClassStatus Status, int EntryCount);
@@ -69,7 +73,7 @@ namespace AgiPuls.Api.Controllers
 
         // StartNumber is null until the start list is published.
         public record PublicStartListEntryDto(
-            Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName);
+            Guid EntryId, int? StartNumber, string DogName, string DogBreed, string HandlerName, bool IsStruck);
 
         public record PublicStartListDto(
             PublicStartListClassInfoDto ClassInfo, bool StartListPublished,
@@ -128,7 +132,7 @@ namespace AgiPuls.Api.Controllers
                 .OrderBy(c => c.Type).ThenBy(c => c.Level).ThenBy(c => c.CustomLevelName).ThenBy(c => c.SizeCategory)
                 .Select(c => new PublicEntryClassDto(
                     c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.JudgeName, c.Status,
-                    db.Entries.Count(e => e.ClassId == c.Id)))
+                    db.Entries.Count(e => e.ClassId == c.Id && !e.IsStruck)))
                 .ToListAsync();
 
             return new PublicCompetitionEntryClassesDto(
@@ -165,7 +169,7 @@ namespace AgiPuls.Api.Controllers
 
             var rows = ordered
                 .Select(e => new PublicStartListEntryDto(
-                    e.Id, published ? e.StartNumber : null, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name))
+                    e.Id, published ? e.StartNumber : null, e.Dog!.Name, e.Dog.Breed, e.Dog.Handler!.Name, e.IsStruck))
                 .ToList();
 
             var classInfo = new PublicStartListClassInfoDto(
@@ -235,11 +239,16 @@ namespace AgiPuls.Api.Controllers
             var timeTaken = !ruleSet.AllowNoTimeResults;
             var scores = PlacementCalculator.Calculate(entries, ruleSet, classEntity.ReferenceTime);
 
+            // The awards follow the final result, so none are given while the class is still running.
+            var finished = classEntity.Status == ClassStatus.Finished;
+            var prizes = finished ? AwardCalculator.Awarded(scores, classEntity.Prize) : new HashSet<Guid>();
+            var rosettes = finished ? AwardCalculator.Awarded(scores, classEntity.Rosette) : new HashSet<Guid>();
+
             // A run is public once it is over: dogs still waiting or running, and dogs that never
             // arrived, are left out. ScoreState is declared in display order: ranked first.
             var rows = entries
                 .Where(e => IsOver(scores, e))
-                .Select(e => ToRow(e, scores[e.Id], timeTaken))
+                .Select(e => ToRow(e, scores[e.Id], timeTaken, prizes.Contains(e.Id), rosettes.Contains(e.Id)))
                 .OrderBy(r => r.State).ThenBy(r => r.Placement).ThenBy(r => r.StartNumber ?? int.MaxValue)
                 .ToList();
 
@@ -249,7 +258,8 @@ namespace AgiPuls.Api.Controllers
             var classInfo = new PublicClassInfoDto(
                 classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
                 classEntity.JudgeName, classEntity.Status, classEntity.CourseLength, classEntity.ReferenceTime,
-                classEntity.CompetitionId, classEntity.Competition!.Name, timeTaken, running);
+                classEntity.CompetitionId, classEntity.Competition!.Name, timeTaken, running,
+                classEntity.Prize, classEntity.Rosette);
 
             if (!running)
             {
@@ -281,7 +291,8 @@ namespace AgiPuls.Api.Controllers
 
         private DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
-        private static PublicResultEntryDto ToRow(Entry entry, EntryScore score, bool timeTaken)
+        private static PublicResultEntryDto ToRow(
+            Entry entry, EntryScore score, bool timeTaken, bool hasPrize, bool hasRosette)
         {
             var ranked = score.State == ScoreState.Ranked;
 
@@ -291,7 +302,8 @@ namespace AgiPuls.Api.Controllers
                 ranked && timeTaken ? entry.Result!.TimeSeconds : null,
                 ranked ? score.CourseFaultPoints : null,
                 ranked ? score.TimeFaults : null,
-                ranked ? score.TotalFaults : null);
+                ranked ? score.TotalFaults : null,
+                hasPrize, hasRosette);
         }
     }
 }

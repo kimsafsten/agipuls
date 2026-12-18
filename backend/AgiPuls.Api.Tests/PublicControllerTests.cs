@@ -219,6 +219,60 @@ public class PublicControllerTests
     }
 
     [Fact]
+    public async Task GetCompetitionClasses_does_not_count_struck_entries()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today.AddDays(7));
+        var draft = AddClass(db, competition, ClassStatus.Draft, SizeCategory.XS);
+        AddEntry(db, draft, null, "Rex", new Result());
+        AddEntry(db, draft, null, "Fly", new Result());
+        await db.SaveChangesAsync();
+        db.Entries.First(e => e.ClassId == draft.Id).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetCompetitionClasses(competition.Id);
+
+        Assert.Equal(1, Assert.Single(response.Value!.Classes).EntryCount);
+    }
+
+    [Fact]
+    public async Task GetStartList_marks_a_struck_entry_but_keeps_it_on_the_list()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today.AddDays(7));
+        var classEntity = AddClass(db, competition, ClassStatus.StartListPublished);
+        AddEntry(db, classEntity, 1, "Rex", new Result());
+        AddEntry(db, classEntity, 2, "Fly", new Result());
+        await db.SaveChangesAsync();
+        db.Entries.Single(e => e.StartNumber == 2).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetStartList(classEntity.Id);
+
+        Assert.Equal([("Rex", false), ("Fly", true)], response.Value!.Entries.Select(e => (e.DogName, e.IsStruck)));
+    }
+
+    [Fact]
+    public async Task GetClassResults_leaves_out_a_struck_entry_and_does_not_list_it_up_next()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today);
+        var classEntity = AddClass(db, competition, ClassStatus.Started);
+        AddEntry(db, classEntity, 1, "Rex", Run(30));
+        AddEntry(db, classEntity, 2, "Fly", new Result());
+        AddEntry(db, classEntity, 3, "Zorro", new Result());
+        await db.SaveChangesAsync();
+        db.Entries.Single(e => e.StartNumber == 1).IsStruck = true;
+        db.Entries.Single(e => e.StartNumber == 2).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var dto = await GetResultsAsync(db, classEntity.Id);
+
+        Assert.Empty(dto.Entries);
+        Assert.Equal(["Zorro"], dto.UpNext.Select(e => e.DogName));
+    }
+
+    [Fact]
     public async Task GetCompetitionClasses_returns_NotFound_for_unknown_competition()
     {
         using var db = CreateDb();
@@ -414,6 +468,64 @@ public class PublicControllerTests
         var results = await GetResultsAsync(db, classEntity.Id);
 
         Assert.Equal(expected, results.ClassInfo.ResultsMayChange);
+    }
+
+    // Three ranked runs (the faulty one is third) and a disqualified one, in a class that has the given settings.
+    private static async Task<PublicController.PublicClassResultsDto> GetAwardResultsAsync(
+        ClassStatus status, AwardSetting prize, AwardSetting rosette)
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Cup", Today);
+        var classEntity = AddClass(db, competition, status);
+        classEntity.Prize = prize;
+        classEntity.Rosette = rosette;
+        AddEntry(db, classEntity, 1, "Clear", Run(30));
+        AddEntry(db, classEntity, 2, "Faulty", Run(31, courseFaults: 1));
+        AddEntry(db, classEntity, 3, "Slow clear", Run(36));
+        AddEntry(db, classEntity, 4, "Out", new Result { IsDisqualified = true });
+
+        return await GetResultsAsync(db, classEntity.Id);
+    }
+
+    [Fact]
+    public async Task GetClassResults_marks_who_gets_a_prize_and_a_rosette_once_the_class_is_finished()
+    {
+        var results = await GetAwardResultsAsync(
+            ClassStatus.Finished, new AwardSetting(AwardRule.Top3, null, true), new AwardSetting(AwardRule.AllFinished, null, false));
+
+        Assert.Equal(["Clear", "Slow clear", "Faulty", "Out"], results.Entries.Select(e => e.DogName));
+        Assert.Equal([true, true, false, false], results.Entries.Select(e => e.HasPrize));
+        Assert.Equal([true, true, true, false], results.Entries.Select(e => e.HasRosette));
+    }
+
+    [Fact]
+    public async Task GetClassResults_gives_no_awards_while_the_class_is_still_running()
+    {
+        var results = await GetAwardResultsAsync(
+            ClassStatus.Started, new AwardSetting(AwardRule.AllFinished, null, false), new AwardSetting(AwardRule.AllFinished, null, false));
+
+        Assert.All(results.Entries, e => Assert.False(e.HasPrize || e.HasRosette));
+    }
+
+    [Fact]
+    public async Task GetClassResults_gives_no_awards_when_the_settings_are_unset()
+    {
+        var results = await GetAwardResultsAsync(ClassStatus.Finished, AwardSetting.Unset, AwardSetting.Unset);
+
+        Assert.All(results.Entries, e => Assert.False(e.HasPrize || e.HasRosette));
+        Assert.Equal(AwardSetting.Unset, results.ClassInfo.Prize);
+    }
+
+    [Fact]
+    public async Task GetClassResults_tells_the_settings_so_the_list_can_say_what_they_are()
+    {
+        var prize = new AwardSetting(AwardRule.Count, 2, true);
+        var rosette = new AwardSetting(AwardRule.BestPercent15, null, false);
+
+        var results = await GetAwardResultsAsync(ClassStatus.Finished, prize, rosette);
+
+        Assert.Equal(prize, results.ClassInfo.Prize);
+        Assert.Equal(rosette, results.ClassInfo.Rosette);
     }
 
     [Fact]

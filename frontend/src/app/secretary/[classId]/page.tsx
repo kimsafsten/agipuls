@@ -1,23 +1,47 @@
 "use client";
 
+import { useEffect } from "react";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import ClassLockNotice from "@/components/ClassLockNotice";
 import GuardedLink from "@/components/GuardedLink";
 import ResultEntry from "@/components/ResultEntry";
 import StartClassForm from "@/components/StartClassForm";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, NetworkError } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import type { ClassResultsDto } from "@/lib/secretary";
+import { useClassLock } from "@/lib/useClassLock";
 
 export default function SecretaryClassPage() {
   const { classId } = useParams<{ classId: string }>();
   const { data, error, isLoading, mutate } = useSWR<ClassResultsDto>(`/api/classes/${classId}/results`, apiFetch);
 
+  const status = data?.classInfo.status;
+  // Only in these two is there anything a secretary can change.
+  const needsLock = status === CLASS_STATUS.StartListPublished || status === CLASS_STATUS.Started;
+  const lock = useClassLock(classId, needsLock);
+
+  // Another device may have started the class or recorded results while this one was kept out.
+  const held = lock.state.status === "held";
+  useEffect(() => {
+    if (held) void mutate();
+  }, [held, mutate]);
+
   if (isLoading) return <p>Laddar…</p>;
-  if (error || !data) return <p className="text-red-600">Kunde inte ladda klassen.</p>;
+  // Only when there is nothing to show. A refetch that fails while the class is on screen keeps what
+  // is there, so that a typed time isn't lost; the connection notice says what is wrong.
+  if (!data) {
+    if (error instanceof NetworkError) {
+      return <p className="text-red-600">Ingen anslutning. Klassen laddas om när anslutningen är tillbaka.</p>;
+    }
+    return <p className="text-red-600">Kunde inte ladda klassen.</p>;
+  }
 
   const { classInfo } = data;
+  const { state: lockState } = lock;
+  const keptOut = needsLock && lockState.status !== "held";
+  const lostClass = lockState.status === "taken" && lockState.tookOver;
 
   return (
     <div>
@@ -32,21 +56,28 @@ export default function SecretaryClassPage() {
       </p>
 
       <div className="mt-6">
-        {classInfo.status === CLASS_STATUS.Draft && (
-          <p>Startlistan är inte publicerad än. Be administratören publicera den innan klassen kan startas.</p>
-        )}
+        {keptOut && <ClassLockNotice lock={lockState} onTakeOver={lock.takeOver} />}
+        {/* A device that loses the class keeps its content, only hidden, so that a typed but unsaved
+            time is still there if the class is taken back. */}
+        {(!keptOut || lostClass) && (
+          <div hidden={keptOut}>
+            {classInfo.status === CLASS_STATUS.Draft && (
+              <p>Startlistan är inte publicerad än. Be administratören publicera den innan klassen kan startas.</p>
+            )}
 
-        {classInfo.status === CLASS_STATUS.StartListPublished && (
-          <StartClassForm
-            classId={classId}
-            onStarted={async () => {
-              await mutate();
-            }}
-          />
-        )}
+            {classInfo.status === CLASS_STATUS.StartListPublished && (
+              <StartClassForm
+                classId={classId}
+                onStarted={async () => {
+                  await mutate();
+                }}
+              />
+            )}
 
-        {(classInfo.status === CLASS_STATUS.Started || classInfo.status === CLASS_STATUS.Finished) && (
-          <ResultEntry classId={classId} />
+            {(classInfo.status === CLASS_STATUS.Started || classInfo.status === CLASS_STATUS.Finished) && (
+              <ResultEntry classId={classId} />
+            )}
+          </div>
         )}
       </div>
     </div>

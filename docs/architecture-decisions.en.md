@@ -40,6 +40,16 @@ Papers for a competition are usually printed in one go, so printing is done from
 
 Both kinds of list are sorted by start number, which makes a dog quick to find on paper. The paper therefore doesn't show that a dog has been moved in the running order.
 
+## Printed result lists
+
+**Implemented in sprint 2.2 (issue #74).** Result lists are printed from the same page as the other lists, not from the public results page, so that the admin can pick the finished classes and say how many get a prize and a rosette. Only finished classes are offered. Picking result lists unticks the start lists and secretary forms, unless the admin has ticked those by hand. A shared last place gets the award too.
+
+**Extended in issue #96.** Who gets a prize and who gets a rosette is no longer typed at print time. It is chosen per class when the start list is published, or declined there and set later, and saved on the class. A setting is one of five rules: everyone who finished, everyone with a clear run, the top 3, the best 15 % (of the dogs that ran, rounded up), or a number (0 to 1000). The three rules that go by placement can also be limited to clear runs ("Bara felfria").
+
+The backend works out who gets what (`AwardCalculator`) and only gives awards once the class is finished; the result list marks them from that. Changing a setting of a finished class needs an explicit acknowledgement, since it changes who gets what on the printed result list.
+
+When the admin saves a rule that can be copied (anything but declining or a count, which belongs to one class), they are asked whether it should also apply to the other classes of the same level in the competition, whatever their type and size (e.g. every Blåbär class but no Hallon class). Copying replaces whatever rule those classes had. Finished classes are never changed, and a rule the class already had is not copied again.
+
 ## Import with matching (find-or-create) against Handler/Dog
 
 **Partly implemented in sprint 2.2 (issue #72): within one competition.** The MVP created a new `Handler` and `Dog` row for every imported row. Import and manual add now reuse the rows already entered in the same competition. Two registrations are the same dog when the handler's email and name and the dog's name match, ignoring casing and extra spaces; the handler's name is part of it because a family often shares one email. A row is never changed, since it is what start lists and results show: it is reused only when it says the same as the new registration, and otherwise a new row is created. A blank breed, a year-only date of birth in the right year and a name or breed written all in lowercase count as saying the same, but only in the new registration: a stored row with a blank breed or a lowercase name is not reused by a fuller one.
@@ -78,6 +88,10 @@ These were cut in a second round, after the first round (above) still left the p
 ## Remove a single size variant from a class
 
 When editing a class group (sprint 1, "create a class + edit"), the admin can currently only change the RuleSet, judge, and custom level name shared by all five `SizeCategory` rows created together — not remove one of the five if, say, no XS entries are expected for a given level. Deferred because deleting a `Class` row cascades (`Entry` → `Class` is `OnDelete(DeleteBehavior.Cascade)`) and would silently drop any entries already registered in that size; a safe version needs its own precondition check (block the delete, or ask for confirmation, when entries exist) rather than being folded into the edit form as a quick addition.
+
+## Offline queue for the result screen
+
+If the connection drops while scoring, the result screen shows that it is gone (and when it is back), and a save that gets no answer is reported as unconfirmed. Nothing is queued or retried automatically, and nothing is stored on the device. Refusal and course-fault counters are sent as relative `+1`/`-1` changes, so a request whose answer was lost cannot safely be sent again (it could count twice); a queue would need idempotent requests, storage that survives a reload, and a way to settle changes against a class whose lock has moved to another device. The printed secretary forms are the fallback during an outage. A typed time stays in its field and the screen asks before it is left.
 
 ## Other items moved to this document earlier (see also project-description.md's own "Planned for later" sections)
 

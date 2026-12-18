@@ -14,6 +14,7 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
     public DbSet<Dog> Dogs => Set<Dog>();
     public DbSet<Entry> Entries => Set<Entry>();
     public DbSet<Result> Results => Set<Result>();
+    public DbSet<ClassLock> ClassLocks => Set<ClassLock>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -104,6 +105,25 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
         modelBuilder.Entity<Class>().Property(c => c.ReferenceTime).HasPrecision(6, 2).IsConcurrencyToken();
         modelBuilder.Entity<Class>().Property(c => c.ReferenceTimeConfirmed).IsConcurrencyToken();
         modelBuilder.Entity<Result>().Property(r => r.TimeSeconds).HasPrecision(6, 2);
+
+        // Prize and Rosette are the three columns of each award setting, seen as one value.
+        modelBuilder.Entity<Class>().Ignore(c => c.Prize).Ignore(c => c.Rosette);
+
+        // ClassId as the key lets the database guarantee at most one lock per class.
+        modelBuilder.Entity<ClassLock>().HasKey(l => l.ClassId);
+        modelBuilder.Entity<ClassLock>()
+            .HasOne<Class>()
+            .WithOne()
+            .HasForeignKey<ClassLock>(l => l.ClassId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ClassLock>()
+            .HasOne<Secretary>()
+            .WithMany()
+            .HasForeignKey(l => l.SecretaryId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Two devices taking over the same lock at the same moment: only one save succeeds.
+        modelBuilder.Entity<ClassLock>().Property(l => l.DeviceId).IsConcurrencyToken();
 
         modelBuilder.Entity<RuleSet>().HasData(
             new RuleSet

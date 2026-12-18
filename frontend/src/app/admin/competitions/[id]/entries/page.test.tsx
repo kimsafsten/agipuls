@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import EntriesPage, { translateSkipReason } from "./page";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, NetworkError, REQUEST_TIMEOUT_MS, type ApiOptions } from "@/lib/api";
 
 function renderPage() {
   return render(
@@ -61,6 +61,7 @@ const entries = [
     handlerName: "Anna Andersson",
     handlerEmail: "anna@example.com",
     startNumber: null,
+    isStruck: false,
   },
   {
     id: "e2",
@@ -77,16 +78,18 @@ const entries = [
     handlerName: "Erik Eriksson",
     handlerEmail: "erik@example.com",
     startNumber: 3,
+    isStruck: false,
   },
 ];
 
-function mockApi() {
+function mockApi(served: typeof entries = entries) {
   vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
     const method = options.method ?? "GET";
-    if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
+    if (path === "/api/competitions/comp-1/entries" && method === "GET") return served;
     if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
     if (path === "/api/competitions/comp-1/entries" && method === "POST") return undefined;
-    if (path === "/api/entries/e1" && method === "DELETE") return undefined;
+    if (path === "/api/entries/e1/strike" && method === "POST") return undefined;
+    if (path === "/api/entries/e1/unstrike" && method === "POST") return undefined;
     throw new Error(`Unexpected request: ${method} ${path}`);
   });
 }
@@ -113,17 +116,47 @@ describe("EntriesPage", () => {
     expect(await screen.findByText(/kunde inte ladda anmälningarna/i)).toBeInTheDocument();
   });
 
-  it("renders the entries and disables delete for a started class", async () => {
+  it("renders the entries with a Stryk button, and never a delete button", async () => {
     mockApi();
 
     renderPage();
 
     expect(await screen.findByText("Rex")).toBeInTheDocument();
     expect(screen.getByText("Buster")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ta bort" })).not.toBeInTheDocument();
+    const strikeButtons = screen.getAllByRole("button", { name: "Stryk" });
+    expect(strikeButtons).toHaveLength(2);
+    expect(strikeButtons[0]).not.toBeDisabled();
+    expect(strikeButtons[1]).not.toBeDisabled();
+  });
 
-    const deleteButtons = screen.getAllByRole("button", { name: "Ta bort" });
-    expect(deleteButtons[0]).not.toBeDisabled();
-    expect(deleteButtons[1]).toBeDisabled();
+  it("disables Stryk for an entry in a finished class", async () => {
+    mockApi([{ ...entries[0], classStatus: 3 }]);
+
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Stryk" })).toBeDisabled();
+  });
+
+  it("shows a struck entry crossed out, with its email, and offers to undo the strike", async () => {
+    mockApi([{ ...entries[0], isStruck: true }]);
+
+    renderPage();
+
+    const name = await screen.findByText("Rex");
+    expect(name.closest("s")).not.toBeNull();
+    expect(screen.getByText(/anna@example\.com/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stryk" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Flytta/kopiera" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Ångra strykning" })).not.toBeDisabled();
+  });
+
+  it("does not cross out an entry that is not struck", async () => {
+    mockApi();
+
+    renderPage();
+
+    expect((await screen.findByText("Rex")).closest("s")).toBeNull();
   });
 
   it("shows an error message when the classes fetch fails while the add form is open", async () => {
@@ -163,35 +196,47 @@ describe("EntriesPage", () => {
     );
   });
 
-  it("deletes an entry after confirmation", async () => {
+  it("strikes an entry after confirmation", async () => {
     mockApi();
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     renderPage();
 
-    await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
+    await user.click((await screen.findAllByRole("button", { name: "Stryk" }))[0]);
 
-    expect(window.confirm).toHaveBeenCalledWith("Ta bort anmälan för Rex?");
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/entries/e1", { method: "DELETE" }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("Stryka anmälan för Rex?"));
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/entries/e1/strike", { method: "POST" }));
   });
 
-  it("does not delete when the confirmation is cancelled", async () => {
+  it("does not strike when the confirmation is cancelled", async () => {
     mockApi();
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     renderPage();
 
-    await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
+    await user.click((await screen.findAllByRole("button", { name: "Stryk" }))[0]);
 
-    expect(apiFetch).not.toHaveBeenCalledWith("/api/entries/e1", { method: "DELETE" });
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/entries/e1/strike", { method: "POST" });
   });
 
-  it("shows a specific message when deletion is rejected because the class has started", async () => {
+  it("undoes a strike without asking for confirmation", async () => {
+    mockApi([{ ...entries[0], isStruck: true }]);
+    const confirmSpy = vi.spyOn(window, "confirm");
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Ångra strykning" }));
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/api/entries/e1/unstrike", { method: "POST" }));
+  });
+
+  it("shows a specific message when striking is rejected because the class is finished", async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
       const method = options.method ?? "GET";
       if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
       if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
-      if (path === "/api/entries/e1" && method === "DELETE") throw new ApiError(409, "conflict");
+      if (path === "/api/entries/e1/strike" && method === "POST") throw new ApiError(409, "conflict");
       throw new Error(`Unexpected request: ${method} ${path}`);
     });
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -199,10 +244,12 @@ describe("EntriesPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
+    await user.click((await screen.findAllByRole("button", { name: "Stryk" }))[0]);
 
     await waitFor(() =>
-      expect(alertSpy).toHaveBeenCalledWith("Anmälan kan inte tas bort eftersom klassen redan har startat."),
+      expect(alertSpy).toHaveBeenCalledWith(
+        "Anmälan kan inte ändras eftersom klassen är avslutad eller har ändrats. Listan har uppdaterats.",
+      ),
     );
   });
 
@@ -233,6 +280,8 @@ describe("EntriesPage", () => {
     expect(path).toBe("/api/competitions/comp-1/import");
     expect((options as RequestInit).method).toBe("POST");
     expect((options as RequestInit).body).toBeInstanceOf(FormData);
+    // A file takes longer to read and save than an ordinary request.
+    expect((options as ApiOptions).timeoutMs).toBeGreaterThan(REQUEST_TIMEOUT_MS);
   });
 
   it("does nothing when the file dialog is cancelled without a file", async () => {
@@ -265,6 +314,21 @@ describe("EntriesPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("says the import may have gone through when the answer never arrived", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === "/api/competitions/comp-1/import" && options?.method === "POST") throw new NetworkError();
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    await user.upload(input, new File(["dummy"], "entries.xlsx"));
+
+    expect(await screen.findByText(/ingen anslutning.*kontrollera anmälningslistan/i)).toBeInTheDocument();
+    expect(screen.queryByText(/giltig \.xlsx-fil/i)).not.toBeInTheDocument();
+  });
+
   it("asks to retry when a class changed during the import", async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string, options?: RequestInit) => {
       if (path === "/api/competitions/comp-1/import" && options?.method === "POST") {
@@ -282,12 +346,12 @@ describe("EntriesPage", () => {
     expect(await screen.findByText("En klass ändrades under importen. Försök igen.")).toBeInTheDocument();
   });
 
-  it("shows a generic message when deletion fails for another reason", async () => {
+  it("shows a generic message when striking fails for another reason", async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
       const method = options.method ?? "GET";
       if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
       if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
-      if (path === "/api/entries/e1" && method === "DELETE") throw new Error("network down");
+      if (path === "/api/entries/e1/strike" && method === "POST") throw new Error("network down");
       throw new Error(`Unexpected request: ${method} ${path}`);
     });
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -295,9 +359,9 @@ describe("EntriesPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click((await screen.findAllByRole("button", { name: "Ta bort" }))[0]);
+    await user.click((await screen.findAllByRole("button", { name: "Stryk" }))[0]);
 
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Kunde inte ta bort anmälan."));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Kunde inte stryka anmälan."));
   });
 });
 
@@ -461,6 +525,12 @@ describe("translateSkipReason", () => {
   it("translates a duplicate", () => {
     expect(translateSkipReason("Duplicate: dog 'Rex' already entered in 'Blåbär A'")).toBe(
       'Dubblett: hunden "Rex" är redan anmäld i "Blåbär A"',
+    );
+  });
+
+  it("translates a struck entry", () => {
+    expect(translateSkipReason("Struck: dog 'Rex' has a struck entry in 'Blåbär A'")).toBe(
+      'Struken anmälan: hunden "Rex" har en struken anmälan i "Blåbär A". Ångra strykningen först.',
     );
   });
 

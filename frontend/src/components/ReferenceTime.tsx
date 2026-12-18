@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ResultClassInfoDto } from "@/lib/secretary";
@@ -21,6 +21,7 @@ export default function ReferenceTime({
   classInfo,
   onChanged,
   variant,
+  isCorrection = false,
   announce = true,
   className = "",
 }: {
@@ -28,6 +29,7 @@ export default function ReferenceTime({
   classInfo: ResultClassInfoDto;
   onChanged: () => unknown;
   variant: "line" | "box";
+  isCorrection?: boolean; // the admin correcting a finished class
   announce?: boolean; // false where something outside reads the warning out
   className?: string; // spacing, left out while nothing is shown
 }) {
@@ -40,6 +42,7 @@ export default function ReferenceTime({
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const editing = draft !== null;
+  const effectId = useId();
 
   // The button that opened the form or the confirmation is gone, so focus is moved into it.
   useEffect(() => {
@@ -48,7 +51,10 @@ export default function ReferenceTime({
   }, [confirming, editing]);
 
   const seconds = classInfo.referenceTime;
-  const canChange = classInfo.status !== CLASS_STATUS.Finished && !classInfo.referenceTimeConfirmed;
+  // A correction can change a confirmed time, but only where the rule set uses it.
+  const canChange = isCorrection
+    ? classInfo.usesReferenceTime
+    : classInfo.status !== CLASS_STATUS.Finished && !classInfo.referenceTimeConfirmed;
   const due = classInfo.referenceTimeDue;
   const timeText = `Referenstid ${seconds === null ? "–" : `${formatSeconds(seconds)} s`}`;
 
@@ -78,6 +84,8 @@ export default function ReferenceTime({
         close();
         setError("Referenstiden har ändrats av någon annan eller klassen är låst. Uppdaterar…");
         await onChanged();
+      } else if (err instanceof NetworkError) {
+        setError("Ingen anslutning: referenstiden är inte bekräftad som sparad. Försök igen när anslutningen är tillbaka.");
       } else {
         setError("Kunde inte spara referenstiden. Försök igen.");
       }
@@ -108,6 +116,7 @@ export default function ReferenceTime({
               className="mt-1 min-h-11 w-32 rounded border bg-white px-3 py-2"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              aria-describedby={isCorrection ? effectId : undefined}
             />
           </label>
           <button type="submit" disabled={submitting} className={primaryButton}>
@@ -121,6 +130,12 @@ export default function ReferenceTime({
           >
             Avbryt
           </button>
+          {/* The results are already public here, and saving has no confirmation step of its own. */}
+          {isCorrection && (
+            <p id={effectId} className="basis-full text-sm text-gray-700">
+              Ändringen räknar om tidsfel och placeringar för hela klassen.
+            </p>
+          )}
         </form>
       );
     }

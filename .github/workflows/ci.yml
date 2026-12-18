@@ -98,7 +98,7 @@ jobs:
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.exclusions="**/Migrations/**,**/obj/**,**/bin/**,**/node_modules/**,**/.next/**" \
-            /d:sonar.coverage.exclusions="**/Migrations/**,backend/AgiPuls.Api/Program.cs,**/*.test.*,frontend/vitest.config.ts,frontend/vitest.setup.ts" \
+            /d:sonar.coverage.exclusions="**/Migrations/**,backend/AgiPuls.Api/Program.cs,**/*.test.*,frontend/vitest.config.ts,frontend/vitest.setup.ts,frontend/cypress.config.ts,frontend/cypress/**" \
             /d:sonar.cs.opencover.reportsPaths="backend/AgiPuls.Api.Tests/TestResults/**/coverage.opencover.xml" \
             /d:sonar.javascript.lcov.reportPaths="frontend/coverage/lcov.info" \
             $PR_ARGS

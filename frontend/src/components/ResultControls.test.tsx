@@ -23,6 +23,7 @@ function makeEntry(result: Partial<ResultDto> | null = {}): ResultEntryDto {
     handlerName: "Anna Andersson",
     result: result === null ? null : { ...baseResult, ...result },
     score: null,
+    isStruck: false,
   };
 }
 
@@ -54,6 +55,15 @@ describe("ResultControls", () => {
 
     expect(screen.getByRole("heading", { name: "3 · Rex" })).toBeInTheDocument();
     expect(screen.getByText("Anna Andersson")).toBeInTheDocument();
+  });
+
+  it("disables everything and explains why when the entry is struck", () => {
+    renderControls({ entry: { ...makeEntry(), isStruck: true } });
+
+    expect(screen.getByText(/anmälan är struken/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Öka Vägringar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
+    expect(screen.getByText("Rex").closest("s")).not.toBeNull();
   });
 
   it("shows the refusal and 5-fel counters with their current values", () => {
@@ -253,6 +263,25 @@ describe("ResultControls", () => {
     renderControls({ error: "Kunde inte spara. Försök igen." });
 
     expect(screen.getByRole("alert")).toHaveTextContent("Kunde inte spara. Försök igen.");
+  });
+
+  it("scrolls a failed save's message into view, as it sits below the controls", () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+
+    renderControls({ error: "Kunde inte spara. Försök igen." });
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole("alert"));
+    scrollIntoView.mockRestore();
+  });
+
+  it("does not scroll when there is no error", () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+
+    renderControls();
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    scrollIntoView.mockRestore();
   });
 
   it("says the result is missing for an entry without one", () => {

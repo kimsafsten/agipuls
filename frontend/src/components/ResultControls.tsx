@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Struck from "@/components/Struck";
 import { parseDecimal } from "@/lib/parseDecimal";
 import type { ResultEntryDto } from "@/lib/secretary";
 
@@ -77,11 +78,17 @@ export default function ResultControls({
   onAction: (action: ResultAction) => void;
 }) {
   const [timeError, setTimeError] = useState<string | null>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   const result = entry.result;
+
+  // The message sits below the controls, which can be off screen on a small one.
+  useEffect(() => {
+    if (error) alertRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   if (!result) return <p>Resultat saknas för den här anmälan.</p>;
 
-  const disabled = locked || busy;
+  const disabled = locked || busy || entry.isStruck;
   const notArrived = result.attendanceStatus === NOT_ARRIVED;
   // Only a flag is stored, so the reason is inferred: at or above the limit counts as refusals.
   const atRefusalLimit = maxRefusalsBeforeDQ !== null && result.refusals >= maxRefusalsBeforeDQ;
@@ -112,9 +119,12 @@ export default function ResultControls({
     <div className="space-y-6">
       <div>
         <h2 className="font-heading text-2xl font-extrabold text-navy">
-          {entry.startNumber ?? "–"} · {entry.dogName}
+          {entry.startNumber ?? "–"} · <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
         </h2>
         <p className="text-gray-700">{entry.handlerName}</p>
+        {entry.isStruck && (
+          <p className="mt-1 font-bold text-gray-700">Anmälan är struken. Resultat kan inte registreras.</p>
+        )}
         {result.isDisqualified && (
           <p className="mt-1 font-bold text-red-700">
             Diskvalificerad{atRefusalLimit && ` (${result.refusals} vägringar)`}
@@ -195,7 +205,7 @@ export default function ResultControls({
       </div>
 
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p ref={alertRef} role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}

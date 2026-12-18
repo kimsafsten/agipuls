@@ -2,15 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
+import ConnectionNotice from "@/components/ConnectionNotice";
 import FinishClassButton from "@/components/FinishClassButton";
 import ReferenceTime, { REFERENCE_TIME_WARNING } from "@/components/ReferenceTime";
 import ResultControls,{ type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
-import { ApiError, apiFetch } from "@/lib/api";
+import Struck from "@/components/Struck";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ClassResultsDto, ResultClassInfoDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
 import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
+import { useBackButtonGuard } from "@/lib/useBackButtonGuard";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useMoveEntry } from "@/lib/useMoveEntry";
 
@@ -30,10 +33,10 @@ function hasUnsavedTime(entry: ResultEntryDto, drafts: Record<string, string>): 
   return parseDecimal(draft) !== saved;
 }
 
-// Still to be finished: not completed, not disqualified and actually there.
+// Still to be finished: not completed, not disqualified, not struck and actually there.
 function isUnscored(entry: ResultEntryDto): boolean {
   const r = entry.result;
-  return r !== null && !r.isCompleted && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
+  return !entry.isStruck && r !== null && !r.isCompleted && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
 }
 
 // The next dog to score after `currentId` in running order, wrapping around to one that was skipped.
@@ -44,6 +47,7 @@ function nextUnscored(entries: ResultEntryDto[], currentId: string): ResultEntry
 
 function statusText(entry: ResultEntryDto, drafts: Record<string, string>): string {
   const r = entry.result;
+  if (entry.isStruck) return "Struken";
   if (hasUnsavedTime(entry, drafts)) return "Tid ej sparad";
   if (r?.isDisqualified) return "Diskvalificerad";
   if (r?.attendanceStatus === NOT_ARRIVED) return "Ej ankommen";
@@ -112,7 +116,8 @@ function requestFor(entryId: string, result: ResultDto, action: ResultAction) {
   }
 }
 
-export default function ResultEntry({ classId }: { classId: string }) {
+// isCorrection is the admin correcting a finished class. To the secretary a finished class is locked.
+export default function ResultEntry({ classId, isCorrection = false }: { classId: string; isCorrection?: boolean }) {
   const { data, mutate } = useSWR<ClassResultsDto>(`/api/classes/${classId}/results`, apiFetch);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [timeDrafts, setTimeDrafts] = useState<Record<string, string>>({});
@@ -145,6 +150,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
       window.removeEventListener("beforeunload", warn);
     };
   }, [anyUnsavedTime]);
+  // The back button is not a page unload, so it needs its own guard.
+  useBackButtonGuard(anyUnsavedTime);
 
   // Worked out before the early return, so that the scroll effect can follow it.
   const entries = data?.entries ?? [];
@@ -176,7 +183,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
   if (!data) return null;
 
   const { classInfo } = data;
-  const locked = classInfo.status === CLASS_STATUS.Finished;
+  const finished = classInfo.status === CLASS_STATUS.Finished;
+  const locked = finished && !isCorrection;
 
   // Shown only while the dog that was moved to is still the selected one.
   const movedHere = advance !== null && advance.to.entryId === selected?.entryId;
@@ -242,8 +250,17 @@ export default function ResultEntry({ classId }: { classId: string }) {
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setError("Resultatet har ändrats av någon annan eller klassen är låst. Uppdaterar…");
+        setError(
+          "Resultatet har ändrats av någon annan eller av en sparning som inte bekräftades, anmälan har strukits eller klassen är låst. Uppdaterar…",
+        );
         await mutate();
+      } else if (err instanceof NetworkError) {
+        // The typed time is still in the field. A count may have reached the server without the
+        // answer getting back, so it is checked before tapping again; it is refetched when back.
+        const isCounter = action.type === "refusals" || action.type === "courseFaults";
+        setError(
+          `Ingen anslutning: ändringen är inte bekräftad som sparad.${isCounter ? " Kontrollera antalet innan du trycker igen." : " Försök igen när anslutningen är tillbaka."}`,
+        );
       } else {
         setError("Kunde inte spara. Försök igen.");
       }
@@ -252,13 +269,36 @@ export default function ResultEntry({ classId }: { classId: string }) {
     }
   }
 
-  const lockedNotice = locked && (
-    <p className="mb-4 rounded border border-gray-400 bg-gray-100 px-4 py-2 font-medium">
-      Klassen är avslutad. Resultaten är låsta.
-    </p>
+  // The public results only list runs that are over, so a correction can make a dog drop out of them.
+  const withoutResult = entries.filter(isUnscored).length;
+
+  // Refetches when the connection is back, so that the screen shows what the server actually has.
+  const connectionNotice = <ConnectionNotice onRestored={() => void mutate()} />;
+
+  const finishedNotice = finished && (
+    <>
+      <p className="mb-4 rounded border border-gray-400 bg-gray-100 px-4 py-2 font-medium">
+        Klassen är avslutad.{" "}
+        {isCorrection
+          ? "Ändringar sparas direkt. Skriv ut resultatlistan igen om den redan är utskriven."
+          : "Resultaten är låsta."}
+      </p>
+      {/* Always there when correcting, so that screen readers announce the warning when it appears. */}
+      {isCorrection && (
+        <p
+          role="status"
+          className={
+            withoutResult > 0 ? "mb-4 rounded border border-amber-500 bg-amber-50 px-4 py-2 font-medium" : undefined
+          }
+        >
+          {withoutResult > 0 &&
+            `${withoutResult} ${withoutResult === 1 ? "hund" : "hundar"} saknar resultat och visas inte i resultatlistan.`}
+        </p>
+      )}
+    </>
   );
 
-  const referenceTimeProps = { classId, classInfo, onChanged: () => mutate() };
+  const referenceTimeProps = { classId, classInfo, isCorrection, onChanged: () => mutate() };
   const referenceTimeLine = <ReferenceTime variant="line" {...referenceTimeProps} />;
   // First in the panel on wide screens, where the panel stays in view while the list scrolls. Below
   // the controls on narrow ones, which scroll to the top of the panel for each dog.
@@ -271,7 +311,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
   const finishButton = classInfo.status === CLASS_STATUS.Started && (
     <FinishClassButton
       classId={classId}
-      unscoredCount={entries.filter(isUnscored).length}
+      unscoredCount={withoutResult}
       notArrivedCount={entries.filter((e) => e.result?.attendanceStatus === NOT_ARRIVED).length}
       hasUnsavedTime={anyUnsavedTime}
       referenceTimeToConfirm={
@@ -296,7 +336,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
   if (entries.length === 0) {
     return (
       <div>
-        {lockedNotice}
+        {connectionNotice}
+        {finishedNotice}
         {referenceTimeLine}
         <p className="text-gray-600">
           {locked ? "Inga ankomna anmälningar i den här klassen." : "Inga anmälningar i den här klassen."}
@@ -354,7 +395,8 @@ export default function ResultEntry({ classId }: { classId: string }) {
 
   return (
     <div>
-      {lockedNotice}
+      {connectionNotice}
+      {finishedNotice}
       {referenceTimeLine}
 
       {canReorder && (
@@ -405,7 +447,7 @@ export default function ResultEntry({ classId }: { classId: string }) {
             >
               <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
               <span className="flex-1">
-                {entry.dogName} · {entry.handlerName}
+                <Struck struck={entry.isStruck}>{entry.dogName}</Struck> · {entry.handlerName}
               </span>
               <span className="text-right text-sm text-gray-700">
                 <span className="block">{statusText(entry, timeDrafts)}</span>

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import FinishClassButton from "./FinishClassButton";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -190,6 +190,18 @@ describe("FinishClassButton", () => {
     await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte avsluta klassen/i);
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that finishing is not confirmed when the request gets no answer", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new NetworkError());
+    const user = userEvent.setup();
+    const { onFailed } = renderButton();
+
+    await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+    await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/ingen anslutning.*inte bekräftat/i);
     expect(onFailed).toHaveBeenCalledTimes(1);
   });
 
