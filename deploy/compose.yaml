@@ -8,6 +8,8 @@ services:
       # Secrets come from deploy/.env, which is never committed.
       ConnectionStrings__AgiPulsDb: ${DB_CONNECTION_STRING:?Set DB_CONNECTION_STRING in deploy/.env}
       Jwt__Key: ${JWT_KEY:?Set JWT_KEY in deploy/.env}
+      # Needed to register a new organizer. Left empty, registration is closed.
+      Registration__InviteCode: ${REGISTRATION_INVITE_CODE:-}
     # No published ports: the shared Caddy reaches the app over "proxy".
     networks:
       default:

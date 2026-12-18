@@ -17,7 +17,7 @@ makes no cross-origin requests.
 | `compose.yaml`     | The two containers, `web` and `api`                        |
 | `agipuls.caddy`    | The block for the shared Caddyfile                         |
 | `remote-deploy.sh` | What runs on the server at each deploy                     |
-| `.env.example`     | Template for `.env`, which holds the database and JWT secrets |
+| `.env.example`     | Template for `.env`, which holds the secrets               |
 
 The images are built on the server from `backend/Dockerfile` and
 `frontend/Dockerfile`.
@@ -43,7 +43,8 @@ record for `agipuls.se` must point to it.
 
 3. On the server, create `~/apps/agipuls/deploy/.env` from `.env.example` and
    restrict it with `chmod 600`. Use the same Neon connection string as the API
-   on Render, so the data carries over.
+   on Render, so the data carries over. Set `REGISTRATION_INVITE_CODE` if new
+   organizers should be able to register.
 4. Start the app:
 
    ```bash
