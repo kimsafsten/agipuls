@@ -15,18 +15,18 @@ export default function CorrectResultsPage() {
 
   // A failed refetch keeps the page, so that a typed time isn't lost.
   if (!data) {
-    return error ? <p className="text-red-600">Kunde inte ladda klassen.</p> : <p>Laddar…</p>;
+    return error ? <p className="text-red-700">Kunde inte ladda klassen.</p> : <p>Laddar…</p>;
   }
 
   const { classInfo } = data;
 
   return (
     <div>
-      <GuardedLink href={`/admin/competitions/${id}`} className="text-sm text-purple hover:underline">
+      <GuardedLink href={`/admin/competitions/${id}`} className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Tillbaka till tävlingen
       </GuardedLink>
 
-      <h1 className="mt-4 font-heading text-2xl font-extrabold text-navy">Rätta resultat</h1>
+      <h1 className="mt-1 font-heading text-2xl font-extrabold text-navy">Rätta resultat</h1>
       <p className="mt-1 text-gray-700">
         {classInfo.competitionName} · {classLabel({ id: classId, ...classInfo })}
         {classInfo.judgeName && <> · Domare: {classInfo.judgeName}</>}

@@ -40,6 +40,10 @@ type SortableListProps<T> = {
   renderAbove?: (item: T) => ReactNode;
   // True leaves out an item's drag handle; its move buttons stay.
   hideHandle?: (item: T) => boolean;
+  // True leaves out an item's move buttons; its drag handle stays.
+  hideMoveButtons?: (item: T) => boolean;
+  // Makes the handle and the move buttons at least 44x44 px, for a screen used by touch.
+  touch?: boolean;
   className?: string;
 };
 
@@ -62,6 +66,8 @@ export default function SortableList<T>({
   renderItem,
   renderAbove,
   hideHandle,
+  hideMoveButtons,
+  touch = false,
   className,
 }: SortableListProps<T>) {
   // Next renders on the server too, so dnd-kit's generated ids would not match the browser's.
@@ -142,6 +148,8 @@ export default function SortableList<T>({
               onMoveDown={() => onMove(ids[index], index + 2)}
               above={renderAbove?.(item)}
               noHandle={hideHandle?.(item) ?? false}
+              noMoveButtons={hideMoveButtons?.(item) ?? false}
+              touch={touch}
             >
               {renderItem(item)}
             </SortableRow>
@@ -163,6 +171,8 @@ type SortableRowProps = {
   onMoveDown: () => void;
   above: ReactNode;
   noHandle: boolean;
+  noMoveButtons: boolean;
+  touch: boolean;
   children: ReactNode;
 };
 
@@ -177,6 +187,8 @@ function SortableRow({
   onMoveDown,
   above,
   noHandle,
+  noMoveButtons,
+  touch,
   children,
 }: SortableRowProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -184,6 +196,11 @@ function SortableRow({
     // A locked row can still be dropped on, which then puts the entry after it.
     disabled: { draggable: locked || busy },
   });
+
+  // The blank spaces are as wide as what they stand in for, so that the rows line up.
+  const handleWidth = touch ? "w-11" : "w-8";
+  const buttonsWidth = touch ? "w-13" : "w-10";
+  const moveButtonClass = `${touch ? "h-11 w-11" : "h-7 w-8"} rounded text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-purple disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent`;
 
   return (
     <li
@@ -195,7 +212,7 @@ function SortableRow({
       {above}
       <div className="flex items-center">
         {locked || noHandle ? (
-          <span className="w-8 shrink-0" aria-hidden="true" />
+          <span className={`${handleWidth} shrink-0`} aria-hidden="true" />
         ) : (
           // touch-none on the handle only: the rest of the row scrolls as usual under a finger.
           <button
@@ -205,7 +222,7 @@ function SortableRow({
             {...listeners}
             disabled={busy}
             aria-label={`Dra för att flytta ${label}`}
-            className="flex h-11 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded text-gray-500 hover:text-navy focus-visible:outline-2 focus-visible:outline-purple active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
+            className={`flex h-11 ${handleWidth} shrink-0 cursor-grab touch-none items-center justify-center rounded text-gray-500 hover:text-navy focus-visible:outline-2 focus-visible:outline-purple active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40`}
           >
             <svg width="12" height="18" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true">
               <circle cx="3" cy="3" r="1.6" />
@@ -220,16 +237,16 @@ function SortableRow({
 
         <div className="min-w-0 flex-1">{children}</div>
 
-        {locked ? (
-          <span className="w-8 shrink-0" aria-hidden="true" />
+        {locked || noMoveButtons ? (
+          <span className={`${buttonsWidth} shrink-0`} aria-hidden="true" />
         ) : (
-          <div className="flex shrink-0 flex-col px-1">
+          <div className={`flex shrink-0 flex-col px-1 ${touch ? "gap-2 py-1" : ""}`}>
             <button
               type="button"
               onClick={onMoveUp}
               disabled={busy || !canMoveUp}
               aria-label={`Flytta ${label} uppåt`}
-              className="h-7 w-8 rounded text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-purple disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+              className={moveButtonClass}
             >
               ↑
             </button>
@@ -238,7 +255,7 @@ function SortableRow({
               onClick={onMoveDown}
               disabled={busy || !canMoveDown}
               aria-label={`Flytta ${label} nedåt`}
-              className="h-7 w-8 rounded text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-purple disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+              className={moveButtonClass}
             >
               ↓
             </button>

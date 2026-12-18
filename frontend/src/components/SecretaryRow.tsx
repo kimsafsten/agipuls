@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ShowPasswordCheckbox from "@/components/ShowPasswordCheckbox";
 import {
   isValidPassword,
@@ -27,6 +27,17 @@ export default function SecretaryRow({
   const [error, setError] = useState<string | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const renameRef = useRef<HTMLButtonElement>(null);
+  const passwordRef = useRef<HTMLButtonElement>(null);
+  const returnFocusTo = useRef<Mode | null>(null);
+
+  // The form, and whatever was focused in it, is gone: back to the button that opened it. Waits
+  // until saving is over, since the buttons are disabled until then.
+  useEffect(() => {
+    if (mode !== "view" || submitting || !returnFocusTo.current) return;
+    (returnFocusTo.current === "rename" ? renameRef : passwordRef).current?.focus();
+    returnFocusTo.current = null;
+  }, [mode, submitting]);
 
   function open(next: Mode) {
     setMode(next);
@@ -34,6 +45,11 @@ export default function SecretaryRow({
     setError(null);
     setPasswordSaved(false);
     setShowPassword(false);
+  }
+
+  function close() {
+    returnFocusTo.current = mode;
+    open("view");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -53,10 +69,10 @@ export default function SecretaryRow({
     try {
       if (mode === "rename") {
         await onRename(secretary.id, value.trim());
-        open("view");
+        close();
       } else {
         await onResetPassword(secretary.id, value);
-        open("view");
+        close();
         setPasswordSaved(true);
       }
     } catch (err) {
@@ -72,6 +88,7 @@ export default function SecretaryRow({
         <span className="font-medium text-navy">{secretary.username}</span>
         <div className="flex gap-4">
           <button
+            ref={renameRef}
             onClick={() => open("rename")}
             disabled={submitting}
             aria-label={`Byt användarnamn för ${secretary.username}`}
@@ -80,6 +97,7 @@ export default function SecretaryRow({
             Byt användarnamn
           </button>
           <button
+            ref={passwordRef}
             onClick={() => open("password")}
             disabled={submitting}
             aria-label={`Återställ lösenord för ${secretary.username}`}
@@ -111,7 +129,7 @@ export default function SecretaryRow({
 
           {mode === "password" && <ShowPasswordCheckbox checked={showPassword} onChange={setShowPassword} />}
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
           <div className="flex gap-3">
             <button
@@ -121,7 +139,7 @@ export default function SecretaryRow({
             >
               {submitting ? "Sparar…" : "Spara"}
             </button>
-            <button type="button" onClick={() => open("view")} disabled={submitting} className="px-2 text-sm">
+            <button type="button" onClick={close} disabled={submitting} className="px-2 text-sm">
               Avbryt
             </button>
           </div>

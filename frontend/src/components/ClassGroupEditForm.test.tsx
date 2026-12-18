@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,7 +11,38 @@ const ruleSets: RuleSetDto[] = [
   { id: "rs-2", name: "Clear round" },
 ];
 
+function OpenableForm() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Redigera klass
+      </button>
+      {open && (
+        <ClassGroupEditForm
+          ruleSets={ruleSets}
+          showCustomLevelName={false}
+          ruleSetLocked={false}
+          initialValues={{ ruleSetId: "rs-1", judgeName: "", customLevelName: null }}
+          onSubmit={vi.fn()}
+          onCancel={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
 describe("ClassGroupEditForm", () => {
+  it("puts focus back on the button that opened it when it is closed", async () => {
+    const user = userEvent.setup();
+    render(<OpenableForm />);
+
+    await user.click(screen.getByRole("button", { name: "Redigera klass" }));
+    await user.click(screen.getByRole("button", { name: "Avbryt" }));
+
+    expect(screen.getByRole("button", { name: "Redigera klass" })).toHaveFocus();
+  });
+
   it("pre-fills the fields from initialValues", () => {
     render(
       <ClassGroupEditForm

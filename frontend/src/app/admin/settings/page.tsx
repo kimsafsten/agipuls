@@ -26,17 +26,17 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <Link href="/admin" className="text-sm text-purple hover:underline">
+      <Link href="/admin" className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Tillbaka till tävlingarna
       </Link>
 
-      <h1 className="font-heading text-3xl font-extrabold text-navy mt-2 mb-2">Sekreterarkonton</h1>
+      <h1 className="font-heading text-3xl font-extrabold text-navy mt-1 mb-2">Sekreterarkonton</h1>
       <p className="mb-6 text-sm text-gray-600">
         Sekreterare loggar in med användarnamn och lösenord. Användarnamnet sparas med små bokstäver.
       </p>
 
       {isLoading && <p>Laddar…</p>}
-      {error && <p className="text-red-600">Kunde inte ladda sekreterarkontona.</p>}
+      {error && <p className="text-red-700">Kunde inte ladda sekreterarkontona.</p>}
       {data && data.length === 0 && <p className="text-gray-600">Inga sekreterarkonton än.</p>}
 
       <ul className="max-w-3xl divide-y">

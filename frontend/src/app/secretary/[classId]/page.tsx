@@ -33,9 +33,9 @@ export default function SecretaryClassPage() {
   // is there, so that a typed time isn't lost; the connection notice says what is wrong.
   if (!data) {
     if (error instanceof NetworkError) {
-      return <p className="text-red-600">Ingen anslutning. Klassen laddas om när anslutningen är tillbaka.</p>;
+      return <p className="text-red-700">Ingen anslutning. Klassen laddas om när anslutningen är tillbaka.</p>;
     }
-    return <p className="text-red-600">Kunde inte ladda klassen.</p>;
+    return <p className="text-red-700">Kunde inte ladda klassen.</p>;
   }
 
   const { classInfo } = data;
@@ -45,11 +45,11 @@ export default function SecretaryClassPage() {
 
   return (
     <div>
-      <GuardedLink href="/secretary" className="text-sm text-purple hover:underline">
+      <GuardedLink href="/secretary" className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Välj klass
       </GuardedLink>
 
-      <h1 className="mt-4 font-heading text-2xl font-extrabold text-navy">{classInfo.competitionName}</h1>
+      <h1 className="mt-1 font-heading text-2xl font-extrabold text-navy">{classInfo.competitionName}</h1>
       <p className="mt-1 text-gray-700">
         {classLabel({ id: classId, ...classInfo })}
         {classInfo.judgeName && <> · Domare: {classInfo.judgeName}</>}

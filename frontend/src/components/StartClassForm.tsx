@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { parseDecimal } from "@/lib/parseDecimal";
 
@@ -19,6 +19,20 @@ export default function StartClassForm({
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState<PendingStart | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const wasPending = useRef(false);
+
+  // The form and the confirmation replace each other, so focus is moved along.
+  useEffect(() => {
+    if (pending) {
+      wasPending.current = true;
+      headingRef.current?.focus();
+    } else if (wasPending.current) {
+      wasPending.current = false;
+      submitRef.current?.focus();
+    }
+  }, [pending]);
 
   // First step: validate, then ask for confirmation. Starting creates every Result and
   // can't be undone in the MVP, so a mis-tap shouldn't go straight to the server.
@@ -62,7 +76,12 @@ export default function StartClassForm({
   if (pending) {
     return (
       <div role="group" aria-labelledby="confirm-start-heading" className="max-w-md space-y-4 rounded border p-4">
-        <h2 id="confirm-start-heading" className="font-heading text-xl font-extrabold text-navy">
+        <h2
+          id="confirm-start-heading"
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-heading text-xl font-extrabold text-navy outline-none"
+        >
           Starta klassen?
         </h2>
         <p>
@@ -106,7 +125,7 @@ export default function StartClassForm({
           />
         </label>
         {errors.courseLength && (
-          <span id="course-length-error" className="mt-1 block text-sm text-red-600">
+          <span id="course-length-error" role="alert" className="mt-1 block text-sm text-red-700">
             {errors.courseLength}
           </span>
         )}
@@ -125,19 +144,19 @@ export default function StartClassForm({
           />
         </label>
         {errors.referenceTime && (
-          <span id="reference-time-error" className="mt-1 block text-sm text-red-600">
+          <span id="reference-time-error" role="alert" className="mt-1 block text-sm text-red-700">
             {errors.referenceTime}
           </span>
         )}
       </div>
 
       {errors.form && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-red-700">
           {errors.form}
         </p>
       )}
 
-      <button type="submit" className="min-h-11 rounded bg-purple px-6 py-2 font-medium text-white">
+      <button ref={submitRef} type="submit" className="min-h-11 rounded bg-purple px-6 py-2 font-medium text-white">
         Starta klassen
       </button>
     </form>

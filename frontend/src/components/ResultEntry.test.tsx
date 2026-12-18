@@ -1123,7 +1123,8 @@ describe("ResultEntry running order", () => {
     const user = userEvent.setup();
     renderResultEntry();
 
-    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    await user.click(screen.getByRole("button", { name: "Flytta Rex uppåt" }));
 
     expect(apiFetch).toHaveBeenCalledWith(MOVE_PATH, {
       method: "POST",
@@ -1132,17 +1133,31 @@ describe("ResultEntry running order", () => {
     await waitFor(async () => expect((await dogsInOrder())[0]).toContain("Rex"));
   });
 
-  it("keeps the result controls on the dog being scored when another dog is moved ahead of it", async () => {
+  it("keeps the result controls on the dog being scored when it is moved behind another", async () => {
     mockMove(makeData());
     const user = userEvent.setup();
     renderResultEntry();
 
     // Buster is the first dog not yet scored, so the controls start out on Buster.
     expect(await screen.findByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Flytta Rex uppåt" }));
+    await user.click(screen.getByRole("button", { name: "Flytta Buster nedåt" }));
 
     await waitFor(async () => expect((await dogsInOrder())[0]).toContain("Rex"));
     expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+  });
+
+  it("has move buttons on the selected dog only, to leave room for large ones", async () => {
+    mockMove(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    expect(await screen.findByRole("button", { name: "Flytta Buster nedåt" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^flytta rex/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /rex ·/i }));
+
+    expect(screen.getByRole("button", { name: "Flytta Rex uppåt" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^flytta buster/i })).not.toBeInTheDocument();
   });
 
   it("offers neither a handle nor buttons for an entry that has completed its run", async () => {
@@ -1155,9 +1170,11 @@ describe("ResultEntry running order", () => {
 
   it("does not let an entry be moved before one that has completed its run", async () => {
     mockMove(makeData({ first: { timeSeconds: 32.45 } }));
+    const user = userEvent.setup();
     renderResultEntry();
 
-    expect(await screen.findByRole("button", { name: "Flytta Rex uppåt" })).toBeDisabled();
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    expect(screen.getByRole("button", { name: "Flytta Rex uppåt" })).toBeDisabled();
   });
 
   it("puts the old order back and says so when the class changed", async () => {
@@ -1165,7 +1182,8 @@ describe("ResultEntry running order", () => {
     const user = userEvent.setup();
     renderResultEntry();
 
-    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    await user.click(screen.getByRole("button", { name: "Flytta Rex uppåt" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Klassen har ändrats eller så har hunden redan gått");
     expect((await dogsInOrder())[0]).toContain("Buster");

@@ -175,15 +175,15 @@ export default function EntriesPage() {
   }
 
   if (isLoading) return <p>Laddar…</p>;
-  if (error) return <p className="text-red-600">Kunde inte ladda anmälningarna.</p>;
+  if (error) return <p className="text-red-700">Kunde inte ladda anmälningarna.</p>;
 
   return (
     <div>
-      <Link href={`/admin/competitions/${id}`} className="text-sm text-purple hover:underline">
+      <Link href={`/admin/competitions/${id}`} className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Tillbaka till tävlingen
       </Link>
 
-      <h1 className="font-heading text-3xl font-extrabold text-navy mt-2 mb-6">Anmälningar</h1>
+      <h1 className="font-heading text-3xl font-extrabold text-navy mt-1 mb-6">Anmälningar</h1>
 
       <div className="mb-6 flex flex-wrap items-center gap-4">
         <button
@@ -193,12 +193,12 @@ export default function EntriesPage() {
           {showAddForm ? "Stäng formuläret" : "+ Lägg till anmälan"}
         </button>
 
-        <label className="cursor-pointer rounded border border-purple px-4 py-2 font-medium text-purple hover:bg-purple/5">
+        <label className="cursor-pointer rounded border border-purple px-4 py-2 font-medium text-purple hover:bg-purple/5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-purple">
           {importing ? "Importerar…" : "Importera från Excel"}
           <input
             type="file"
             accept=".xlsx"
-            className="hidden"
+            className="sr-only"
             disabled={importing}
             onChange={handleImport}
           />
@@ -207,29 +207,32 @@ export default function EntriesPage() {
 
       {showAddForm && (
         <div className="mb-6">
-          {classesError && <p className="text-red-600">Kunde inte ladda klasserna.</p>}
+          {classesError && <p className="text-red-700">Kunde inte ladda klasserna.</p>}
           {classes && <AddEntryForm classes={classes} onSubmit={handleAdd} />}
         </div>
       )}
 
-      {importError && <p className="mb-6 text-sm text-red-600">{importError}</p>}
-      {importResult && (
-        <div className="mb-6 text-sm">
-          <p>{importResult.importedCount} anmälningar importerades.</p>
-          {importResult.skippedRows.length > 0 && (
-            <div className="mt-1 text-gray-600">
-              <p>{importResult.skippedRows.length} rader kunde inte importeras:</p>
-              <ul className="list-disc pl-5">
-                {importResult.skippedRows.map((r) => (
-                  <li key={r.row}>
-                    Rad {r.row}: {translateSkipReason(r.reason)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
+      {importError && <p role="alert" className="mb-6 text-sm text-red-700">{importError}</p>}
+      {/* Always in the page, so that screen readers announce the result when it appears. */}
+      <div role="status">
+        {importResult && (
+          <div className="mb-6 text-sm">
+            <p>{importResult.importedCount} anmälningar importerades.</p>
+            {importResult.skippedRows.length > 0 && (
+              <div className="mt-1 text-gray-600">
+                <p>{importResult.skippedRows.length} rader kunde inte importeras:</p>
+                <ul className="list-disc pl-5">
+                  {importResult.skippedRows.map((r) => (
+                    <li key={r.row}>
+                      Rad {r.row}: {translateSkipReason(r.reason)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <h2 className="font-heading text-2xl font-bold text-navy mt-10 mb-4">Anmälda</h2>
       {entries?.length === 0 && <p>Inga anmälningar än.</p>}
@@ -269,7 +272,7 @@ export default function EntriesPage() {
                     disabled={!canChange}
                     title={canChange ? undefined : "Klassen är avslutad"}
                     className={`text-sm hover:underline disabled:cursor-not-allowed disabled:opacity-40 ${
-                      entry.isStruck ? "text-purple" : "text-red-600"
+                      entry.isStruck ? "text-purple" : "text-red-700"
                     }`}
                   >
                     {entry.isStruck ? "Ångra strykning" : "Stryk"}

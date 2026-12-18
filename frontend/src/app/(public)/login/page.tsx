@@ -69,7 +69,7 @@ export default function LoginPage() {
         />
       </label>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
       <button
         type="submit"
