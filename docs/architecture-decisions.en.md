@@ -60,7 +60,7 @@ When the admin saves a rule that can be copied (anything but declining or a coun
 
 ## Full CI/CD pipeline
 
-The MVP has a lightweight version: tests-on-push via GitHub Actions, and a deploy job that sends merges on main to the VPS once the backend tests and the frontend build have passed. The full version would also have a staging environment to deploy to before production — not needed for a one-club tool with a single developer.
+The MVP has a lightweight version: tests-on-push via GitHub Actions, and a deploy job that sends merges on main to the VPS once the backend tests and the frontend tests and build have passed. The full version would also have a staging environment to deploy to before production — not needed for a one-club tool with a single developer.
 
 ## Self-hosted VPS deployment (agipuls.se) — no longer deferred
 

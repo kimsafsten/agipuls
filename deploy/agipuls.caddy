@@ -1,6 +1,8 @@
 # The block for agipuls.se in the server's shared Caddyfile. It replaces the
 # placeholder block there. Caddy gets and renews the HTTPS certificate by itself.
 agipuls.se {
+	encode zstd gzip
+
 	handle /api/* {
 		reverse_proxy agipuls-api:8080
 	}

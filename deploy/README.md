@@ -69,7 +69,7 @@ record for `agipuls.se` must point to it.
 ## Automatic deployment
 
 The `deploy` job in `.github/workflows/ci.yml` runs when something is merged to
-`main` and the backend tests and frontend build have passed. It sends the code to
+`main` and the backend tests, frontend tests and frontend build have passed. It sends the code to
 the server, runs `remote-deploy.sh` and checks that the site and the API answer.
 
 It needs these settings under **Settings > Secrets and variables > Actions**.
