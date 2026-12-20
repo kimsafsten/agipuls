@@ -271,9 +271,12 @@ describe("EntriesPage", () => {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
     const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    // Hidden from sight only: with display: none, Tab would skip past the import.
+    expect(input).toHaveClass("sr-only");
     await user.upload(input, file);
 
-    expect(await screen.findByText("2 anmälningar importerades.")).toBeInTheDocument();
+    const imported = await screen.findByText("2 anmälningar importerades.");
+    expect(imported.closest('[role="status"]')).not.toBeNull();
     expect(screen.getByText("Rad 5: Hundens namn saknas.")).toBeInTheDocument();
 
     const [path, options] = vi.mocked(apiFetch).mock.calls.find(([p]) => p === "/api/competitions/comp-1/import")!;
@@ -411,7 +414,7 @@ describe("EntriesPage moving an entry", () => {
     await user.selectOptions(screen.getByLabelText(/ny klass/i), "c2");
     await user.click(screen.getByRole("button", { name: "Kopiera" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Rex lades även till i Blåbär A M (startnummer 4).");
+    expect(await screen.findByText("Rex lades även till i Blåbär A M (startnummer 4).")).toHaveAttribute("role", "status");
     expect(screen.getAllByRole("button", { name: "Flytta/kopiera" })).toHaveLength(2);
   });
 
@@ -435,7 +438,7 @@ describe("EntriesPage moving an entry", () => {
     await user.selectOptions(screen.getByLabelText(/ny klass/i), "c2");
     await user.click(screen.getByRole("button", { name: "Byt klass" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Rex flyttades till Blåbär A M (startnummer 4).");
+    expect(await screen.findByText("Rex flyttades till Blåbär A M (startnummer 4).")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("button", { name: "Byt klass" })).not.toBeInTheDocument();
     expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/api/competitions/comp-1/entries")).toHaveLength(2);
   });
@@ -484,7 +487,7 @@ describe("EntriesPage after a failed move", () => {
   it("says that the entry is gone and takes it off the list", async () => {
     await failMove(new ApiError(404, "Not Found"), []);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Anmälan finns inte längre. Listan har uppdaterats.");
+    expect(await screen.findByText("Anmälan finns inte längre. Listan har uppdaterats.")).toHaveAttribute("role", "status");
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Flytta/kopiera" })).not.toBeInTheDocument(),
     );

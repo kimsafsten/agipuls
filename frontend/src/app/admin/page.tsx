@@ -18,7 +18,7 @@ export default function AdminHome() {
       </div>
 
       {isLoading && <p className="mt-6">Laddar…</p>}
-      {error && <p className="mt-6 text-red-600">Kunde inte ladda tävlingar.</p>}
+      {error && <p className="mt-6 text-red-700">Kunde inte ladda tävlingar.</p>}
       {data && data.length === 0 && <p className="mt-6 text-gray-600">Inga tävlingar än.</p>}
 
       <ul className="mt-6 divide-y">

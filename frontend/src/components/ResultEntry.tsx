@@ -360,7 +360,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
           <p
             role={isWide ? "status" : undefined}
             aria-hidden={!isWide}
-            className="line-clamp-2 font-medium text-green-700"
+            className="line-clamp-2 font-medium text-green-800"
           >
             {savedText}
           </p>
@@ -405,7 +405,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         </p>
       )}
       {moveError && (
-        <p role="alert" className="mb-2 text-sm text-red-600">
+        <p role="alert" className="mb-2 text-sm text-red-700">
           {moveError}
         </p>
       )}
@@ -427,6 +427,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
           className="divide-y rounded border"
           // With the panel in it, the selected item is too tall to drag: a short drag does nothing.
           hideHandle={(entry) => !isWide && entry.entryId === selected?.entryId}
+          // Touch-sized buttons take room, so only the selected dog has them.
+          hideMoveButtons={(entry) => entry.entryId !== selected?.entryId}
+          touch
           renderAbove={
             isWide
               ? undefined

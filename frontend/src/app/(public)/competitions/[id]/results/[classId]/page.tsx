@@ -43,11 +43,11 @@ export default function ClassResultsPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <Link href={`/competitions/${classInfo.competitionId}/results`} className="text-sm text-purple hover:underline">
+      <Link href={`/competitions/${classInfo.competitionId}/results`} className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Alla klasser
       </Link>
 
-      <h1 className="mt-4 font-heading text-2xl font-extrabold text-navy">{classInfo.competitionName}</h1>
+      <h1 className="mt-1 font-heading text-2xl font-extrabold text-navy">{classInfo.competitionName}</h1>
       <p className="mt-1 text-gray-700">
         {label}
         {classInfo.judgeName && <> · Domare: {classInfo.judgeName}</>}

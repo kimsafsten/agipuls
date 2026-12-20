@@ -135,12 +135,12 @@ export default function StartList({ classId }: { classId: string }) {
       )}
 
       {publishError && (
-        <p role="alert" className="mt-2 text-sm text-red-600">
+        <p role="alert" className="mt-2 text-sm text-red-700">
           {publishError}
         </p>
       )}
       {isLoading && <p className="mt-2 text-sm">Laddar…</p>}
-      {error && <p className="mt-2 text-sm text-red-600">Kunde inte ladda startlistan.</p>}
+      {error && <p className="mt-2 text-sm text-red-700">Kunde inte ladda startlistan.</p>}
       {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
 
       {canReorder && (
@@ -149,7 +149,7 @@ export default function StartList({ classId }: { classId: string }) {
         </p>
       )}
       {moveError && (
-        <p role="alert" className="mt-2 text-sm text-red-600">
+        <p role="alert" className="mt-2 text-sm text-red-700">
           {moveError}
         </p>
       )}

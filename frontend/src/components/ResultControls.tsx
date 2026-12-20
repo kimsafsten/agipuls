@@ -130,7 +130,7 @@ export default function ResultControls({
             Diskvalificerad{atRefusalLimit && ` (${result.refusals} vägringar)`}
           </p>
         )}
-        {result.isCompleted && !result.isDisqualified && <p className="mt-1 font-bold text-green-700">Klar</p>}
+        {result.isCompleted && !result.isDisqualified && <p className="mt-1 font-bold text-green-800">Klar</p>}
         {notArrived && <p className="mt-1 font-bold text-gray-700">Ej ankommen</p>}
       </div>
 
@@ -165,7 +165,7 @@ export default function ResultControls({
               />
             </label>
             {timeError && (
-              <span id="time-error" className="mt-1 block max-w-xs text-sm text-red-600">
+              <span id="time-error" role="alert" className="mt-1 block max-w-xs text-sm text-red-700">
                 {timeError}
               </span>
             )}
@@ -205,7 +205,7 @@ export default function ResultControls({
       </div>
 
       {error && (
-        <p ref={alertRef} role="alert" className="text-sm text-red-600">
+        <p ref={alertRef} role="alert" className="text-sm text-red-700">
           {error}
         </p>
       )}

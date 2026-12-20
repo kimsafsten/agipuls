@@ -50,7 +50,7 @@ export default function CompetitionHeader({
       </div>
 
       {/* Always in the page, so that screen readers pick up the text when it appears. */}
-      <p role="status" className="mt-2 text-sm text-green-700">
+      <p role="status" className="mt-2 text-sm text-green-800">
         {saved ? "Tävlingen är sparad." : ""}
       </p>
 

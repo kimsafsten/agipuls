@@ -78,7 +78,9 @@ export default function ReferenceTime({
     try {
       await apiFetch(`/api/classes/${classId}/${path}`, { method, body: JSON.stringify({ referenceTime }) });
       await onChanged();
-      close();
+      // Saving from the form puts focus back on the button that opened it.
+      if (draft !== null) cancel("edit");
+      else close();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         close();
@@ -199,7 +201,7 @@ export default function ReferenceTime({
   }
 
   const errorText = error && (
-    <p role="alert" className="text-sm text-red-600">
+    <p role="alert" className="text-sm text-red-700">
       {error}
     </p>
   );

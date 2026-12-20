@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AwardSettingsFields, { awardsFrom, type AwardChoices } from "@/components/AwardSettingsFields";
 import { ApiError, apiFetch } from "@/lib/api";
 import { choiceFrom, describeAward, hasSpreadableChange, sameAward, spreadQuestion, type AwardsDto } from "@/lib/awards";
@@ -27,6 +27,21 @@ export default function ClassAwards({
   const finished = status === CLASS_STATUS.Finished;
   const nothingSet = awards.prize.rule === null && awards.rosette.rule === null;
   const edited = choices && awardsFrom(choices);
+  const editing = choices !== null;
+  const formRef = useRef<HTMLDivElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+
+  // The form and the button that opens it replace each other, so focus is moved along.
+  useEffect(() => {
+    if (editing) {
+      wasEditing.current = true;
+      formRef.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+    } else if (wasEditing.current) {
+      wasEditing.current = false;
+      editButtonRef.current?.focus();
+    }
+  }, [editing]);
 
   async function handleSave() {
     if (!edited) return;
@@ -68,7 +83,7 @@ export default function ClassAwards({
   return (
     <div className="mt-2 text-sm">
       {choices ? (
-        <div className="space-y-2">
+        <div ref={formRef} className="space-y-2">
           <AwardSettingsFields value={choices} onChange={setChoices} disabled={saving} />
           <div className="flex gap-3">
             <button
@@ -88,6 +103,7 @@ export default function ClassAwards({
           <span>Rosett: {describeAward(awards.rosette)}</span>
           <span>Pris: {describeAward(awards.prize)}</span>
           <button
+            ref={editButtonRef}
             onClick={() => setChoices({ prize: choiceFrom(awards.prize), rosette: choiceFrom(awards.rosette) })}
             className="text-purple hover:underline"
           >
@@ -97,7 +113,7 @@ export default function ClassAwards({
       )}
       {spreadNote && <p className="mt-1 text-gray-600">{spreadNote}</p>}
       {error && (
-        <p role="alert" className="mt-1 text-red-600">
+        <p role="alert" className="mt-1 text-red-700">
           {error}
         </p>
       )}

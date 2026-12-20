@@ -46,7 +46,7 @@ export default function PrintCompetitionPage() {
 
   // Lists already on screen stay printable even if a later refetch fails.
   if (!data) {
-    return error ? <p className="text-red-600">Kunde inte ladda startlistorna.</p> : <p>Laddar…</p>;
+    return error ? <p className="text-red-700">Kunde inte ladda startlistorna.</p> : <p>Laddar…</p>;
   }
 
   const withEntries = data.filter((list) => list.entries.length > 0);
@@ -60,7 +60,7 @@ export default function PrintCompetitionPage() {
   return (
     <div>
       <div className="mb-8 space-y-4 print:hidden">
-        <Link href={`/admin/competitions/${id}`} className="text-sm text-purple hover:underline">
+        <Link href={`/admin/competitions/${id}`} className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
           ← Tillbaka till tävlingen
         </Link>
         <h1 className="font-heading text-2xl font-extrabold text-navy">Skriv ut listor</h1>
@@ -113,7 +113,7 @@ export default function PrintCompetitionPage() {
         )}
         {resultsPending && !resultsError && <p>Laddar resultaten…</p>}
         {resultsPending && resultsError && (
-          <p role="alert" className="text-red-600">
+          <p role="alert" className="text-red-700">
             Kunde inte ladda resultaten.
           </p>
         )}

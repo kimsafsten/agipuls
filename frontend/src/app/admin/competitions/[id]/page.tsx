@@ -158,7 +158,7 @@ export default function EditCompetitionPage() {
   }
 
   if (isLoading) return <p>Laddar…</p>;
-  if (error || !data) return <p className="text-red-600">Kunde inte ladda tävlingen.</p>;
+  if (error || !data) return <p className="text-red-700">Kunde inte ladda tävlingen.</p>;
 
   const ruleSetName = (ruleSetId: string) => ruleSets?.find((r) => r.id === ruleSetId)?.name ?? ruleSetId;
 
@@ -206,7 +206,7 @@ export default function EditCompetitionPage() {
       )}
 
       {actionError && (
-        <p role="alert" className="mt-4 max-w-2xl text-red-600">
+        <p role="alert" className="mt-4 max-w-2xl text-red-700">
           {actionError}
         </p>
       )}

@@ -26,7 +26,7 @@ export default function ClassLockNotice({
 
   if (lock.status === "checking") return <p>Laddar…</p>;
   if (lock.status === "error") {
-    return <p className="text-red-600">Kunde inte öppna klassen. Försöker igen automatiskt.</p>;
+    return <p className="text-red-700">Kunde inte öppna klassen. Försöker igen automatiskt.</p>;
   }
 
   async function handleConfirm() {
@@ -52,7 +52,7 @@ export default function ClassLockNotice({
         </h2>
         <p>{lock.holderName} kan då inte längre ändra något i klassen.</p>
         {failed && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-red-700">
             Kunde inte ta över. Försök igen.
           </p>
         )}
