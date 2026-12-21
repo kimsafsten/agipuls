@@ -83,6 +83,27 @@ public partial class ClassesControllerTests
         Assert.Equal(1, await db.Entries.CountAsync());
     }
 
+    // A struck entry still holds what is needed to refund the fee.
+    [Fact]
+    public async Task Delete_WithOnlyAStruckEntry_ReturnsConflictAndKeepsTheClass()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = await CreateGroupAsync(controller, competitionId, ruleSetId);
+        var xs = created.Single(c => c.SizeCategory == SizeCategory.XS);
+        await AddEntryAsync(db, xs.Id);
+        (await db.Entries.SingleAsync()).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var result = await controller.Delete(xs.Id);
+
+        Assert.IsType<ConflictObjectResult>(result);
+        Assert.Equal(5, await db.Classes.CountAsync());
+        Assert.Equal(1, await db.Entries.CountAsync());
+    }
+
     [Fact]
     public async Task Delete_WithAnEntryAndAResult_ReturnsConflictAndKeepsBoth()
     {

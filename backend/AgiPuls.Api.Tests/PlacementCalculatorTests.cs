@@ -97,6 +97,14 @@ public class PlacementCalculatorTests
     }
 
     [Fact]
+    public void RunAHundredthOfASecondOverTheReferenceTime_CostsAHundredth()
+    {
+        var run = RunOf(time: 35.51m);
+
+        Assert.Equal(0.01m, Score(OfficialRules(), run)[run.Id].TimeFaults);
+    }
+
+    [Fact]
     public void RunFasterThanTheReferenceTime_HasNoNegativeTimeFault()
     {
         var run = RunOf(time: 30m);
