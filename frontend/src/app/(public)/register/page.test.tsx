@@ -67,11 +67,11 @@ describe("RegisterPage", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("does not call the API when the password is too short", async () => {
+  it.each(["short", " 1234567"])("does not call the API when the password is too short (%j)", async (password) => {
     const user = userEvent.setup();
     render(<RegisterPage />);
 
-    await fillIn(user, { password: "short", repeat: "short" });
+    await fillIn(user, { password, repeat: password });
     await user.click(screen.getByRole("button", { name: /skapa konto/i }));
 
     expect(await screen.findByText(/minst 8 tecken\.$/i)).toBeInTheDocument();

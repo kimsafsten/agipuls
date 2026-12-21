@@ -9,7 +9,7 @@ export const MIN_PASSWORD_LENGTH = 8;
 export const PASSWORD_TOO_SHORT_MESSAGE = `Lösenordet måste vara minst ${MIN_PASSWORD_LENGTH} tecken.`;
 
 export function isValidPassword(password: string): boolean {
-  return password.trim().length > 0 && password.length >= MIN_PASSWORD_LENGTH;
+  return password.trim().length >= MIN_PASSWORD_LENGTH;
 }
 
 export function saveErrorMessage(error: unknown): string {

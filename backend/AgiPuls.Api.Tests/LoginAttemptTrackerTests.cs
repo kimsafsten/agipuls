@@ -61,6 +61,25 @@ public class LoginAttemptTrackerTests
     }
 
     [Fact]
+    public void TryRegister_BlocksForAFullWindowFromTheLastAllowedAttempt()
+    {
+        var clock = new ManualClock();
+        var tracker = new LoginAttemptTracker(clock);
+        tracker.TryRegister("anna", out _);
+        clock.Now += LoginAttemptTracker.Window - TimeSpan.FromSeconds(1);
+        for (var i = 1; i < LoginAttemptTracker.MaxAttempts; i++)
+        {
+            tracker.TryRegister("anna", out _);
+        }
+
+        clock.Now += LoginAttemptTracker.Window - TimeSpan.FromSeconds(1);
+        Assert.False(tracker.TryRegister("anna", out _));
+
+        clock.Now += TimeSpan.FromSeconds(1);
+        Assert.True(tracker.TryRegister("anna", out _));
+    }
+
+    [Fact]
     public void Clear_LiftsTheBlock()
     {
         var tracker = new LoginAttemptTracker(new ManualClock());

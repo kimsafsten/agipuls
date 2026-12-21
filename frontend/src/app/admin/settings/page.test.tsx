@@ -70,6 +70,7 @@ describe("SettingsPage", () => {
   it.each([
     ["", "SecPass123!", /användarnamn är obligatoriskt/i],
     ["bertil", "short", /minst 8 tecken/i],
+    ["bertil", " 1234567", /minst 8 tecken/i],
   ])("does not send an invalid new account (%j, %j)", async (username, password, message) => {
     mockApi();
     const user = userEvent.setup();

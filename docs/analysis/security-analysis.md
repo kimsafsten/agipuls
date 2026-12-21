@@ -66,7 +66,7 @@ changing addresses were never stopped. The fix:
 
 - `LoginAttemptTracker` counts attempts per account name, also for names that do not exist, so the block does not
   tell which accounts there are. A successful sign-in clears the count, and so does an admin resetting a
-  secretary's password.
+  secretary's password. Ten attempts within 15 minutes block the name for 15 minutes from the tenth.
 - `PasswordPolicy` refuses a new password that is on a list of common ones or is the same as the account name.
 - A warning is logged when a name is blocked, without the name or the address. Other logging belongs to #127.
 

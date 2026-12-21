@@ -29,6 +29,8 @@ public class PasswordPolicyTests
     [InlineData("")]
     [InlineData("        ")]
     [InlineData("kort123")]
+    [InlineData(" 1234567")]
+    [InlineData("    abcd")]
     public void Validate_RefusesATooShortPassword(string? password)
     {
         Assert.Contains("at least 8", PasswordPolicy.Validate(password, "anna"));

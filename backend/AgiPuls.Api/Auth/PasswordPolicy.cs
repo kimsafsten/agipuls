@@ -22,12 +22,13 @@ public static class PasswordPolicy
     // Returns what is wrong with a new password, or null when it can be used.
     public static string? Validate(string? password, string accountName)
     {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < MinLength)
+        // Spaces first and last do not count, or they could pad a short password past the minimum.
+        var candidate = password?.Trim() ?? "";
+        if (candidate.Length < MinLength)
         {
             return $"Password must be at least {MinLength} characters.";
         }
 
-        var candidate = password.Trim();
         return CommonPasswords.Contains(candidate) || candidate.Equals(accountName, StringComparison.OrdinalIgnoreCase)
             ? TooCommonMessage
             : null;
