@@ -50,9 +50,15 @@ export default function StartList({ classId }: { classId: string }) {
   );
   const hasGeneratedStartOrder = data?.entries.every((entry) => entry.isStruck || entry.startNumber !== null) ?? false;
   const canGenerate = canEdit && !isDrawn && !isSubmitting;
-  const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting;
+  // Not while a move is being saved: published first, the move would no longer change the numbers.
+  const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting && !moving;
 
   async function handleGenerate() {
+    // The draw can't be redone, so it is asked about first.
+    if (!confirm("Startordningen kan bara lottas en gång. Anmälningar som läggs till efteråt hamnar sist. Vill du lotta nu?")) {
+      return;
+    }
+
     setIsSubmitting(true);
     setActionError(null);
     try {

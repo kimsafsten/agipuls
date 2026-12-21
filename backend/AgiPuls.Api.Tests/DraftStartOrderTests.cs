@@ -15,6 +15,8 @@ namespace AgiPuls.Api.Tests;
 // database does not enforce the unique index on (ClassId, StartNumber).
 public sealed class DraftStartOrderTests : IDisposable
 {
+    private static readonly string[] FourDogs = ["Rex", "Buster", "Alfa", "Molly"];
+
     private readonly SqliteConnection _connection;
     private readonly Guid _organizerId = Guid.NewGuid();
     private readonly Guid _competitionId = Guid.NewGuid();
@@ -203,6 +205,33 @@ public sealed class DraftStartOrderTests : IDisposable
         Assert.Equal([("Alfa", 1, 1), ("Rex", 2, 2), ("Buster", 3, 3)], await NumbersAsync(classId));
     }
 
+    // The first of the two saves has cleared the numbers, so without the transaction the class
+    // would be left without them.
+    [Fact]
+    public async Task Move_WhenTheSecondSaveFails_KeepsTheOldNumbers()
+    {
+        var classId = await SeedClassAsync();
+        await SeedEntryAsync(classId, "Rex", number: 1);
+        var buster = await SeedEntryAsync(classId, "Buster", number: 2);
+        var controller = Controller(_ => new StartListController(CreateDb(new FailSecondSaveInterceptor())));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => controller.Move(classId, new MoveEntryRequest(buster, 1)));
+
+        Assert.Equal([("Rex", 1, 1), ("Buster", 2, 2)], await NumbersAsync(classId));
+    }
+
+    private sealed class FailSecondSaveInterceptor : SaveChangesInterceptor
+    {
+        private int _saves;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            ++_saves == 2
+                ? throw new InvalidOperationException("The second save fails.")
+                : ValueTask.FromResult(result);
+    }
+
     // Classes drawn before late entries were numbered can hold one without a number.
     [Fact]
     public async Task Move_WithAnUnnumberedEntryAfterTheDraw_NumbersEveryEntry()
@@ -248,7 +277,7 @@ public sealed class DraftStartOrderTests : IDisposable
         var result = await Entries().Move(ids[moved], new EntriesController.MoveToClassRequest(target));
 
         Assert.NotNull(result.Value);
-        var left = new[] { "Rex", "Buster", "Alfa", "Molly" }.Where(name => name != moved);
+        var left = FourDogs.Where(name => name != moved);
         Assert.Equal(left.Select((name, i) => (name, (int?)(i + 1), (int?)(i + 1))), await NumbersAsync(classId));
     }
 }

@@ -94,8 +94,8 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
             .Property(c => c.Status)
             .IsConcurrencyToken();
 
-        // Set by EntriesController only. Unlike Result.RowVersion it is not regenerated on every
-        // save, which would make two devices saving results in the same class collide.
+        // Set when entries are added, struck, drawn or moved. Unlike Result.RowVersion it is not
+        // regenerated on every save, which would make two devices saving results in the same class collide.
         modelBuilder.Entity<Class>()
             .Property(c => c.EntriesVersion)
             .IsConcurrencyToken();

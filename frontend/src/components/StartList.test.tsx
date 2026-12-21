@@ -122,8 +122,22 @@ describe("StartList", () => {
     expect(await screen.findByRole("button", { name: "Publicera startlista" })).toBeEnabled();
   });
 
+  it("does not draw if the admin says no", async () => {
+    mockApi({ generated: false });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Lotta startordning" }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("bara lottas en gång"));
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/classes/class-1/start-list/generate", { method: "POST" });
+  });
+
   it("generates the start list and refreshes it", async () => {
     mockApi({ generated: false });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     renderStartList();
 
@@ -162,6 +176,7 @@ describe("StartList", () => {
       if (options.method === "POST") throw new ApiError(status, "No.");
       return { classInfo, entries: entries.map((entry) => ({ ...entry, startNumber: null })) };
     });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     renderStartList();
 
@@ -682,6 +697,7 @@ describe("StartList running order", () => {
     await waitFor(() => expect(dogsInOrder()[0]).toMatch(/rex/i));
     expect(dogsInOrder()[0]).toMatch(/1.*Rex/);
     expect(dogsInOrder()[1]).toMatch(/2.*Buster/);
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
   });
 
   it("moves an entry down with the button", async () => {
