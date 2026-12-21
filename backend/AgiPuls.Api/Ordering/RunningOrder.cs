@@ -14,6 +14,7 @@ public enum MoveOutcome
 {
     Moved,
     WrongStatus,
+    NotDrawn,
     UnknownEntry,
     PositionOutOfRange,
     EntryAlreadyRun,
@@ -53,6 +54,12 @@ public static class RunningOrderMover
 
         var entries = await query.ToListAsync();
 
+        // Numbering an undrawn class by moving a dog would take the place of the draw.
+        if (allowedStatus == ClassStatus.Draft && entries.All(e => e.StartNumber is null))
+        {
+            return new MoveResult(MoveOutcome.NotDrawn, []);
+        }
+
         var outcome = TryMove(entries, request.EntryId, request.NewPosition);
         if (outcome != MoveOutcome.Moved)
         {
@@ -66,7 +73,14 @@ public static class RunningOrderMover
 
             try
             {
-                await db.SaveChangesAsync();
+                if (allowedStatus == ClassStatus.Draft)
+                {
+                    await SaveWithNewStartNumbersAsync(db, entries);
+                }
+                else
+                {
+                    await db.SaveChangesAsync();
+                }
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -77,8 +91,31 @@ public static class RunningOrderMover
         return new MoveResult(MoveOutcome.Moved, InRunningOrder(entries).Select(e => e.Id).ToList());
     }
 
+    // Before publishing the start numbers follow the order. They are cleared and saved first:
+    // dogs swapping numbers can't be saved in one step under the unique index on
+    // (ClassId, StartNumber). The transaction keeps the class from being left without numbers.
+    private static async Task SaveWithNewStartNumbersAsync(AgiPulsDbContext db, List<Entry> entries)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        foreach (var entry in entries)
+        {
+            entry.StartNumber = null;
+        }
+
+        await db.SaveChangesAsync();
+
+        foreach (var entry in entries)
+        {
+            entry.StartNumber = entry.RunningOrder;
+        }
+
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
     // Moves one entry to a new position and renumbers RunningOrder 1..n for the whole class.
-    // StartNumber is never touched. `entries` are all of one class, with Result loaded.
+    // StartNumber is not touched here. `entries` are all of one class, with Result loaded.
     //
     // An entry that has completed its run stays where it is, and nothing can be placed before
     // one, so the list never shows a dog as still to run when it already has a result.

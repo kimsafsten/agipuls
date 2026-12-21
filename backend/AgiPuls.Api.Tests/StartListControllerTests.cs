@@ -117,7 +117,7 @@ public class StartListControllerTests
         await SeedEntryAsync(db, classId, "Buster");
         var struckId = await SeedEntryAsync(db, classId, "Alfa");
         var struck = await db.Entries.SingleAsync(e => e.Id == struckId);
-        (struck.IsStruck, struck.StartNumber, struck.RunningOrder) = (true, 9, 9);
+        struck.IsStruck = true;
         await db.SaveChangesAsync();
 
         var result = await CreateController(db, organizerId).Generate(classId);

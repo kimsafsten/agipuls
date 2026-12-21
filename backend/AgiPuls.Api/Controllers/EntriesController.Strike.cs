@@ -31,9 +31,14 @@ namespace AgiPuls.Api.Controllers
 
             if (entry.IsStruck != struck)
             {
-                // The numbers are left as they are: an entry struck before the draw has none until
-                // the start list is published, which numbers it last (StartListController.Publish).
+                // Numbers are never taken away. An entry struck before the draw has none: restored
+                // after the draw it is numbered like a late entry, and left struck it is numbered
+                // last when the start list is published (StartListController.Publish).
                 entry.IsStruck = struck;
+                if (!struck && entry.StartNumber is null)
+                {
+                    NumberLast(entry, classEntity.Status, await GetLastNumbersAsync([classEntity.Id]));
+                }
 
                 // A publish, start or finish that didn't see this change has to fail. Status is
                 // checked too, so a strike can't slip in after the class has been finished between
