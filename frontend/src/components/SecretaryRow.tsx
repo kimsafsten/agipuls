@@ -16,16 +16,19 @@ export default function SecretaryRow({
   secretary,
   onRename,
   onResetPassword,
+  onDelete,
 }: {
   secretary: SecretaryDto;
   onRename: (id: string, username: string) => Promise<void>;
   onResetPassword: (id: string, password: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
 }) {
   const [mode, setMode] = useState<Mode>("view");
   const [value, setValue] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const renameRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLButtonElement>(null);
@@ -44,6 +47,7 @@ export default function SecretaryRow({
     setValue(next === "rename" ? secretary.username : "");
     setError(null);
     setPasswordSaved(false);
+    setDeleteFailed(false);
     setShowPassword(false);
   }
 
@@ -82,11 +86,26 @@ export default function SecretaryRow({
     }
   }
 
+  async function handleDelete() {
+    const question = `Ta bort sekreterarkontot "${secretary.username}"? Alla som är inloggade på kontot loggas ut. Det går inte att ångra.`;
+    if (!confirm(question)) return;
+
+    open("view");
+    setSubmitting(true);
+    try {
+      await onDelete(secretary.id);
+    } catch {
+      setDeleteFailed(true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium text-navy">{secretary.username}</span>
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
           <button
             ref={renameRef}
             onClick={() => open("rename")}
@@ -104,6 +123,14 @@ export default function SecretaryRow({
             className="text-sm text-purple hover:underline"
           >
             Återställ lösenord
+          </button>
+          <button
+            onClick={handleDelete}
+            disabled={submitting}
+            aria-label={`Ta bort kontot ${secretary.username}`}
+            className="text-sm text-red-700 hover:underline"
+          >
+            Ta bort
           </button>
         </div>
       </div>
@@ -127,7 +154,12 @@ export default function SecretaryRow({
             />
           </label>
 
-          {mode === "password" && <ShowPasswordCheckbox checked={showPassword} onChange={setShowPassword} />}
+          {mode === "password" && (
+            <>
+              <ShowPasswordCheckbox checked={showPassword} onChange={setShowPassword} />
+              <p className="text-sm text-gray-600">Alla som är inloggade på kontot loggas ut.</p>
+            </>
+          )}
 
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
@@ -144,6 +176,12 @@ export default function SecretaryRow({
             </button>
           </div>
         </form>
+      )}
+
+      {deleteFailed && (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          Kunde inte ta bort kontot. Försök igen.
+        </p>
       )}
 
       {passwordSaved && (

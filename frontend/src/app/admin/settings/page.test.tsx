@@ -34,6 +34,7 @@ function writeCalls() {
 describe("SettingsPage", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
+    vi.restoreAllMocks();
   });
 
   it("shows an error message when the list cannot be loaded", async () => {
@@ -166,6 +167,51 @@ describe("SettingsPage", () => {
     expect(writeCalls()).toEqual([
       ["/api/secretaries/s1/password", { method: "PUT", body: JSON.stringify({ password: "NewPass456!" }) }],
     ]);
+  });
+
+  it("warns that a password reset signs the account out", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Återställ lösenord för anna" }));
+
+    expect(screen.getByText("Alla som är inloggade på kontot loggas ut.")).toBeInTheDocument();
+  });
+
+  it("deletes an account once the admin has confirmed", async () => {
+    mockApi();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Ta bort kontot anna" }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Ta bort sekreterarkontot "anna"?'));
+    expect(writeCalls()).toEqual([["/api/secretaries/s1", { method: "DELETE" }]]);
+  });
+
+  it("does not delete an account when the admin cancels", async () => {
+    mockApi();
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Ta bort kontot anna" }));
+
+    expect(writeCalls()).toEqual([]);
+  });
+
+  it("says when an account could not be deleted", async () => {
+    mockApi(new Error("boom"));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Ta bort kontot anna" }));
+
+    expect(await screen.findByText(/kunde inte ta bort kontot/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ta bort kontot anna" })).toBeEnabled();
   });
 
   it("keeps the form open when saving fails", async () => {

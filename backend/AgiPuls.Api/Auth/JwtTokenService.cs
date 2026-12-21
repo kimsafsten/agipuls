@@ -30,6 +30,7 @@ namespace AgiPuls.Api.Auth
                 new(ClaimTypes.Role, "Secretary"),
                 new("OrganizerId", secretary.OrganizerId.ToString()),
                 new(ClaimTypes.Name, secretary.Username),
+                new(SecretarySession.SecurityStampClaim, secretary.SecurityStamp.ToString()),
             };
 
             return CreateToken(claims);

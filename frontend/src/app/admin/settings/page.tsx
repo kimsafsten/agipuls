@@ -24,6 +24,11 @@ export default function SettingsPage() {
     await apiFetch(`/api/secretaries/${id}/password`, { method: "PUT", body: JSON.stringify({ password }) });
   }
 
+  async function handleDelete(id: string) {
+    await apiFetch(`/api/secretaries/${id}`, { method: "DELETE" });
+    await mutate();
+  }
+
   return (
     <div>
       <Link href="/admin" className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
@@ -41,7 +46,13 @@ export default function SettingsPage() {
 
       <ul className="max-w-3xl divide-y">
         {data?.map((s) => (
-          <SecretaryRow key={s.id} secretary={s} onRename={handleRename} onResetPassword={handleResetPassword} />
+          <SecretaryRow
+            key={s.id}
+            secretary={s}
+            onRename={handleRename}
+            onResetPassword={handleResetPassword}
+            onDelete={handleDelete}
+          />
         ))}
       </ul>
 

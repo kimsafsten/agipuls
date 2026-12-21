@@ -58,6 +58,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(jwtSigningKeyBytes),
         };
+        options.Events = new JwtBearerEvents
+        {
+            // A valid signature is not enough: the account behind the token may have changed since.
+            OnTokenValidated = async context =>
+            {
+                var db = context.HttpContext.RequestServices.GetRequiredService<AgiPulsDbContext>();
+                if (!await SecretarySession.IsStillValidAsync(context.Principal!, db))
+                {
+                    context.Fail("The session has ended.");
+                }
+            },
+        };
     });
 
 builder.Services.AddAuthorization();
