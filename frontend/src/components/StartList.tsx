@@ -12,8 +12,13 @@ import { choiceFrom, hasSpreadableChange, spreadQuestion, UNSET_AWARD, type Awar
 import type { StartListDto } from "@/lib/startList";
 import { useMoveEntry } from "@/lib/useMoveEntry";
 
-// ClassStatus.Draft = 0 — the start list can only be (re)generated or published before it's published
+// ClassStatus.Draft = 0 — the start order can only be drawn and the list published before it's published
 const DRAFT_STATUS = 0;
+
+// Before publishing the start numbers follow the order, the same way the server numbers them.
+function numberInOrder(list: StartListDto): StartListDto {
+  return { ...list, entries: list.entries.map((entry, index) => ({ ...entry, startNumber: index + 1 })) };
+}
 
 export default function StartList({ classId }: { classId: string }) {
   const { data, error, isLoading, mutate } = useSWR<StartListDto>(
@@ -21,7 +26,7 @@ export default function StartList({ classId }: { classId: string }) {
     apiFetch,
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [publishError, setPublishError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const { mutate: mutateAny } = useSWRConfig();
   // What the admin has picked, or null until they touch it. Until then the form shows what the class
   // has: declined ("Avböj"), so publishing never waits for this, or a rule copied from another class.
@@ -33,20 +38,41 @@ export default function StartList({ classId }: { classId: string }) {
     pickedChoices ?? (data ? { prize: choiceFrom(saved.prize), rosette: choiceFrom(saved.rosette) } : UNSET_CHOICES);
   const awards = awardsFrom(awardChoices);
   const canEdit = data?.classInfo.status === DRAFT_STATUS;
-  // The admin moves entries between publishing and the start; from then on it is the secretary's.
-  const canReorder = data?.classInfo.status === CLASS_STATUS.StartListPublished;
-  const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/start-list/move`, data, mutate);
+  // A class is drawn once. After that the admin moves entries, until the start; from then on it is
+  // the secretary's.
+  const isDrawn = data?.entries.some((entry) => entry.startNumber !== null) ?? false;
+  const canReorder = data?.classInfo.status === CLASS_STATUS.StartListPublished || (canEdit && isDrawn);
+  const { move, moving, error: moveError } = useMoveEntry(
+    `/api/classes/${classId}/start-list/move`,
+    data,
+    mutate,
+    canEdit ? numberInOrder : undefined,
+  );
   const hasGeneratedStartOrder = data?.entries.every((entry) => entry.isStruck || entry.startNumber !== null) ?? false;
-  const canGenerate = canEdit && !isSubmitting;
-  const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting;
+  const canGenerate = canEdit && !isDrawn && !isSubmitting;
+  // Not while a move is being saved: published first, the move would no longer change the numbers.
+  const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting && !moving;
 
   async function handleGenerate() {
+    // The draw can't be redone, so it is asked about first.
+    if (!confirm("Startordningen kan bara lottas en gång. Anmälningar som läggs till efteråt hamnar sist. Vill du lotta nu?")) {
+      return;
+    }
+
     setIsSubmitting(true);
+    setActionError(null);
     try {
       const generated = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/generate`, {
         method: "POST",
       });
       await mutate(generated, { revalidate: false });
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError && err.status === 409
+          ? "Klassen ändrades under lottningen. Kontrollera startlistan och försök igen."
+          : "Kunde inte lotta startordningen. Försök igen.",
+      );
+      await mutate();
     } finally {
       setIsSubmitting(false);
     }
@@ -64,7 +90,7 @@ export default function StartList({ classId }: { classId: string }) {
       confirm(spreadQuestion(levelLabel(data.classInfo.level, data.classInfo.customLevelName)));
 
     setIsSubmitting(true);
-    setPublishError(null);
+    setActionError(null);
     try {
       const published = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/publish`, {
         method: "POST",
@@ -73,7 +99,7 @@ export default function StartList({ classId }: { classId: string }) {
       await mutate(published, { revalidate: false });
       if (applyToSameLevel) refreshOtherClasses();
     } catch (err) {
-      setPublishError(
+      setActionError(
         err instanceof ApiError && err.status === 409
           ? "Startlistan ändrades under publiceringen. Kontrollera den och försök igen."
           : "Kunde inte publicera startlistan. Försök igen.",
@@ -96,7 +122,7 @@ export default function StartList({ classId }: { classId: string }) {
         <button
           onClick={handleGenerate}
           disabled={!canGenerate}
-          title={canEdit ? undefined : "Startlistan är redan publicerad"}
+          title={!canEdit ? "Startlistan är redan publicerad" : isDrawn ? "Startordningen är redan lottad" : undefined}
           className="rounded bg-purple px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           Lotta startordning
@@ -108,7 +134,9 @@ export default function StartList({ classId }: { classId: string }) {
             !canEdit
               ? "Startlistan är redan publicerad"
               : !hasGeneratedStartOrder
-                ? "Lotta startordningen innan du publicerar startlistan"
+                ? isDrawn
+                  ? "Flytta en hund i listan så får alla ett startnummer"
+                  : "Lotta startordningen innan du publicerar startlistan"
                 : awards === null
                   ? "Fyll i ett antal mellan 0 och 1000 för pris och rosett, eller avböj"
                   : undefined
@@ -134,9 +162,9 @@ export default function StartList({ classId }: { classId: string }) {
         />
       )}
 
-      {publishError && (
+      {actionError && (
         <p role="alert" className="mt-2 text-sm text-red-700">
-          {publishError}
+          {actionError}
         </p>
       )}
       {isLoading && <p className="mt-2 text-sm">Laddar…</p>}
@@ -145,7 +173,9 @@ export default function StartList({ classId }: { classId: string }) {
 
       {canReorder && (
         <p className="mt-2 text-sm text-gray-600">
-          Dra i handtaget eller använd pilarna för att ändra löpordningen. Startnumren ändras inte.
+          {canEdit
+            ? "Dra i handtaget eller använd pilarna för att ändra startordningen. Startnumren följer ordningen tills startlistan publiceras."
+            : "Dra i handtaget eller använd pilarna för att ändra löpordningen. Startnumren ändras inte."}
         </p>
       )}
       {moveError && (

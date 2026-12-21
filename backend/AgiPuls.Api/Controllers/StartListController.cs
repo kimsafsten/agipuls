@@ -3,6 +3,7 @@ using AgiPuls.Api.Models;
 using AgiPuls.Api.Ordering;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace AgiPuls.Api.Controllers
 {
@@ -80,13 +81,20 @@ namespace AgiPuls.Api.Controllers
 
             if (classEntity.Status != ClassStatus.Draft)
             {
-                return Conflict("The start list can no longer be generated or regenerated once it has been published.");
+                return Conflict("The start order can no longer be drawn once the start list has been published.");
             }
 
             var entries = await Db.Entries
                 .Where(e => e.ClassId == classId)
                 .Include(e => e.Dog).ThenInclude(d => d!.Handler)
                 .ToListAsync();
+
+            // A class is drawn once. From then on late entries are numbered last and the admin
+            // moves them (CreateEntry and Move).
+            if (entries.Any(e => e.StartNumber is not null))
+            {
+                return Conflict("The start order has already been drawn.");
+            }
 
             // A struck entry takes no part in the draw and is left without numbers; if the strike
             // is undone later, it is numbered like a late entry.
@@ -98,13 +106,19 @@ namespace AgiPuls.Api.Controllers
                 order[i].RunningOrder = i + 1;
             }
 
-            foreach (var struck in entries.Where(e => e.IsStruck))
-            {
-                struck.StartNumber = null;
-                struck.RunningOrder = null;
-            }
+            // EntriesVersion and Status are concurrency tokens, so this fails the save if the class
+            // was published, drawn or got a new entry since it was loaded.
+            classEntity.EntriesVersion = Guid.NewGuid();
 
-            await Db.SaveChangesAsync();
+            try
+            {
+                await Db.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException
+                || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                return Conflict("The class changed while the start order was being drawn. Try again.");
+            }
 
             return await BuildStartListDto(classEntity, entries);
         }
@@ -187,8 +201,9 @@ namespace AgiPuls.Api.Controllers
             return await BuildStartListDto(classEntity, entries);
         }
 
-        // The admin moves entries once the start list is published and until the class is
-        // started; the secretary takes over from there (RunningOrderController).
+        // The admin moves entries from the draw until the class is started; the secretary takes
+        // over from there (RunningOrderController). Before publishing the start numbers follow the
+        // order, after it they stay.
         [HttpPost("classes/{classId}/start-list/move")]
         public async Task<ActionResult<RunningOrderDto>> Move(Guid classId, MoveEntryRequest request)
         {
@@ -198,9 +213,13 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
+            var allowedStatus = classEntity.Status == ClassStatus.Draft
+                ? ClassStatus.Draft
+                : ClassStatus.StartListPublished;
+
             return await MoveEntryAsync(
-                classEntity, request, ClassStatus.StartListPublished,
-                "Entries can only be moved after the start list has been published and before the class has started.");
+                classEntity, request, allowedStatus,
+                "Entries can only be moved before the class has started.");
         }
 
         private async Task<StartListDto> BuildStartListDto(Class classEntity, List<Entry>? loadedEntries = null)

@@ -76,6 +76,7 @@ namespace AgiPuls.Api.Controllers
             {
                 MoveOutcome.Moved => new RunningOrderDto(result.EntryIds),
                 MoveOutcome.WrongStatus => Conflict(wrongStatusMessage),
+                MoveOutcome.NotDrawn => Conflict("The start order must be drawn before entries can be moved."),
                 MoveOutcome.UnknownEntry => NotFound(),
                 MoveOutcome.PositionOutOfRange =>
                     BadRequest("NewPosition must be between 1 and the number of entries in the class."),
