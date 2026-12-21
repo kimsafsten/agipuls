@@ -210,21 +210,15 @@ namespace AgiPuls.Api.Controllers
             return rows.ToDictionary(x => x.ClassId, x => (x.LastStartNumber ?? 0, x.LastRunningOrder ?? 0));
         }
 
-        // Publishing numbers the start list and starting a class creates the Results, both only
+        // The draw numbers the start list and starting a class creates the Results, both only
         // for the entries that exist at that moment, so a late entry gets its own here: last in
         // the start order. Changing EntriesVersion makes the save fail if the class has moved on
-        // since it was loaded, and makes a publish or start that missed this entry fail too.
+        // since it was loaded, and makes a draw, publish or start that missed this entry fail too.
         private Entry CreateEntry(
             Guid dogId, Class classEntity, Dictionary<Guid, (int StartNumber, int RunningOrder)> lastNumbers)
         {
             var entry = new Entry { DogId = dogId, ClassId = classEntity.Id };
-            if (classEntity.Status is ClassStatus.StartListPublished or ClassStatus.Started)
-            {
-                var (lastStartNumber, lastRunningOrder) = lastNumbers.GetValueOrDefault(classEntity.Id);
-                entry.StartNumber = lastStartNumber + 1;
-                entry.RunningOrder = lastRunningOrder + 1;
-                lastNumbers[classEntity.Id] = (entry.StartNumber.Value, entry.RunningOrder.Value);
-            }
+            NumberLast(entry, classEntity.Status, lastNumbers);
 
             if (classEntity.Status == ClassStatus.Started)
             {
@@ -233,6 +227,22 @@ namespace AgiPuls.Api.Controllers
 
             classEntity.EntriesVersion = Guid.NewGuid();
             return entry;
+        }
+
+        // Gives an entry the next start number and place in the running order of its class. A
+        // draft class is only numbered once it has been drawn, a finished one not at all.
+        private static void NumberLast(
+            Entry entry, ClassStatus status, Dictionary<Guid, (int StartNumber, int RunningOrder)> lastNumbers)
+        {
+            var (lastStartNumber, lastRunningOrder) = lastNumbers.GetValueOrDefault(entry.ClassId);
+            if (status == ClassStatus.Finished || (status == ClassStatus.Draft && lastStartNumber == 0))
+            {
+                return;
+            }
+
+            entry.StartNumber = lastStartNumber + 1;
+            entry.RunningOrder = lastRunningOrder + 1;
+            lastNumbers[entry.ClassId] = (entry.StartNumber.Value, entry.RunningOrder.Value);
         }
 
         private async Task<bool> TrySaveEntriesAsync()

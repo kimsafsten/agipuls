@@ -122,8 +122,22 @@ describe("StartList", () => {
     expect(await screen.findByRole("button", { name: "Publicera startlista" })).toBeEnabled();
   });
 
+  it("does not draw if the admin says no", async () => {
+    mockApi({ generated: false });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Lotta startordning" }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("bara lottas en gång"));
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/classes/class-1/start-list/generate", { method: "POST" });
+  });
+
   it("generates the start list and refreshes it", async () => {
-    mockApi();
+    mockApi({ generated: false });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
     renderStartList();
 
@@ -133,6 +147,43 @@ describe("StartList", () => {
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/generate", { method: "POST" }),
     );
+  });
+
+  it("draws the start order only once, and then lets the entries be moved", async () => {
+    mockApi();
+
+    renderStartList();
+
+    expect(await screen.findByRole("button", { name: "Flytta Rex uppåt" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeDisabled();
+    expect(screen.getByText(/startnumren följer ordningen/i)).toBeInTheDocument();
+  });
+
+  it("has nothing to move the entries with before the draw", async () => {
+    mockApi({ generated: false });
+
+    renderStartList();
+
+    await screen.findByText(/buster/i);
+    expect(screen.queryByRole("button", { name: "Flytta Rex uppåt" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [409, "Klassen ändrades under lottningen."],
+    [500, "Kunde inte lotta startordningen."],
+  ])("says so when the draw fails with %i", async (status, message) => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      if (options.method === "POST") throw new ApiError(status, "No.");
+      return { classInfo, entries: entries.map((entry) => ({ ...entry, startNumber: null })) };
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Lotta startordning" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 
   it("publishes the start list and refreshes it", async () => {
@@ -633,6 +684,22 @@ describe("StartList running order", () => {
     expect(dogsInOrder()[1]).toMatch(/1.*Buster/);
   });
 
+  it("renumbers a draft class at once, before the server has answered", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === MOVE_PATH) return new Promise(() => {});
+      return { classInfo, entries };
+    });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+
+    await waitFor(() => expect(dogsInOrder()[0]).toMatch(/rex/i));
+    expect(dogsInOrder()[0]).toMatch(/1.*Rex/);
+    expect(dogsInOrder()[1]).toMatch(/2.*Buster/);
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
+  });
+
   it("moves an entry down with the button", async () => {
     mockMove();
     const user = userEvent.setup();
@@ -696,7 +763,6 @@ describe("StartList running order", () => {
   });
 
   it.each([
-    [0, "a draft"],
     [2, "a started class"],
     [3, "a finished class"],
   ])("offers no way to move entries in status %i (%s)", async (status) => {

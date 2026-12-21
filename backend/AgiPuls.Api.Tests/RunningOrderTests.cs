@@ -286,10 +286,9 @@ public class RunningOrderTests
     }
 
     [Theory]
-    [InlineData(ClassStatus.Draft)]
     [InlineData(ClassStatus.Started)]
     [InlineData(ClassStatus.Finished)]
-    public async Task AdminMove_WhenTheClassIsNotPublishedOnly_ReturnsConflict(ClassStatus status)
+    public async Task AdminMove_OnceTheClassHasStarted_ReturnsConflict(ClassStatus status)
     {
         using var db = CreateDb();
         var seeded = await SeedAsync(db, status, Dogs("Rex Buster"));

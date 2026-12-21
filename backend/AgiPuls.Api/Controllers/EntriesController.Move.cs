@@ -184,6 +184,7 @@ namespace AgiPuls.Api.Controllers
                 if (source.Status == ClassStatus.Draft)
                 {
                     Db.Entries.Remove(oldEntry);
+                    await CloseGapAsync(source.Id, oldEntry.Id);
                 }
                 else
                 {
@@ -204,6 +205,22 @@ namespace AgiPuls.Api.Controllers
             }
 
             return moved;
+        }
+
+        // Closes the gap an entry leaves behind in a draft class. Numbers only move down, so one
+        // save is enough under the unique index.
+        private async Task CloseGapAsync(Guid classId, Guid removedEntryId)
+        {
+            var remaining = await Db.Entries
+                .Where(e => e.ClassId == classId && e.Id != removedEntryId && e.StartNumber != null)
+                .OrderBy(e => e.StartNumber)
+                .ToListAsync();
+
+            for (var i = 0; i < remaining.Count; i++)
+            {
+                remaining[i].StartNumber = i + 1;
+                remaining[i].RunningOrder = i + 1;
+            }
         }
 
         // Adds the move's dog to `entered`, so that two moves can't put it in the same class twice.
