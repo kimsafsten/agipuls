@@ -18,11 +18,13 @@ function Counter({
   label,
   value,
   disabled,
+  plusDisabled = false,
   onChange,
 }: {
   label: string;
   value: number;
   disabled: boolean;
+  plusDisabled?: boolean; // when only lowering the count makes sense
   onChange: (delta: 1 | -1) => void;
 }) {
   const buttonClass =
@@ -43,7 +45,7 @@ function Counter({
       <button
         type="button"
         aria-label={`Öka ${label}`}
-        disabled={disabled}
+        disabled={disabled || plusDisabled}
         onClick={() => onChange(1)}
         className={buttonClass}
       >
@@ -94,18 +96,51 @@ export default function ResultControls({
   const atRefusalLimit = maxRefusalsBeforeDQ !== null && result.refusals >= maxRefusalsBeforeDQ;
   // Then it can't be removed, only the count can be corrected. The backend refuses it as well.
   const disqualifiedByRefusals = result.isDisqualified && atRefusalLimit;
-  // Lowering the count is only possible on a run that can still be edited.
-  const showRefusalReason = disqualifiedByRefusals && !locked && !entry.isStruck;
+  // Nothing is recorded for a dog that isn't there, or on a disqualified run, which is not ranked.
+  const scoreDisabled = disabled || notArrived || result.isDisqualified;
+  // A run with a result took place, so the dog was there. One already marked can always be undone.
+  const attendanceBlocked = !notArrived && (result.isCompleted || result.isDisqualified);
+  // A locked or struck entry has nothing to undo or lower, and says why on its own.
+  const editable = !locked && !entry.isStruck;
+  let disabledReason: string | null = null;
+  if (editable && notArrived) {
+    disabledReason = "Markera hunden som ankommen för att ändra resultatet.";
+  } else if (editable && disqualifiedByRefusals) {
+    disabledReason = "Diskvalificeringen beror på vägringarna. Minska antalet om det är fel.";
+  } else if (editable && result.isDisqualified) {
+    disabledReason = "Ta bort diskvalificeringen för att ändra resultatet.";
+  }
+  // Separate from the reason above, which is about the result controls only.
+  const attendanceReason =
+    editable && attendanceBlocked ? "Hunden har ett resultat och kan inte markeras som ej ankommen." : null;
+  const attendanceLabel = notArrived ? "Markera ankommen" : "Markera ej ankommen";
   const actionButtonClass =
     "min-h-14 rounded border px-5 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="font-heading text-2xl font-extrabold text-navy">
-          {entry.startNumber ?? "–"} · <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
-        </h2>
-        <p className="text-gray-700">{entry.handlerName}</p>
+        {/* Attendance is about the dog rather than the run, so it sits apart from the result controls. */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="font-heading text-2xl font-extrabold break-words text-navy">
+              {entry.startNumber ?? "–"} · <Struck struck={entry.isStruck}>{entry.dogName}</Struck>
+            </h2>
+            <p className="text-gray-700">{entry.handlerName}</p>
+          </div>
+          {/* Says what it does, so that it isn't read as the dog's status. Wraps to stay narrow. The
+              accessible name starts with the visible text and adds the dog's name. */}
+          <button
+            type="button"
+            aria-label={`${attendanceLabel}: ${entry.dogName}`}
+            aria-describedby={attendanceReason ? "attendance-reason" : undefined}
+            disabled={disabled || attendanceBlocked}
+            onClick={() => onAction({ type: "attendance", notArrived: !notArrived })}
+            className={`${actionButtonClass} max-w-36 shrink-0 leading-tight`}
+          >
+            {attendanceLabel}
+          </button>
+        </div>
         {entry.isStruck && (
           <p className="mt-1 font-bold text-gray-700">Anmälan är struken. Resultat kan inte registreras.</p>
         )}
@@ -116,20 +151,32 @@ export default function ResultControls({
         )}
         {result.isCompleted && !result.isDisqualified && <p className="mt-1 font-bold text-green-800">Klar</p>}
         {notArrived && <p className="mt-1 font-bold text-gray-700">Ej ankommen</p>}
+        {attendanceReason && (
+          <p id="attendance-reason" className="mt-1 text-sm text-gray-700">
+            {attendanceReason}
+          </p>
+        )}
+        {disabledReason && (
+          <p id="disabled-reason" className="mt-1 text-sm text-gray-700">
+            {disabledReason}
+          </p>
+        )}
       </div>
 
       {showRefusals && (
         <Counter
           label="Vägringar"
           value={result.refusals}
-          disabled={disabled}
+          // A refusal tapped by mistake must be removable, which also lifts the disqualification it caused.
+          disabled={disabled || notArrived || (result.isDisqualified && !disqualifiedByRefusals)}
+          plusDisabled={disqualifiedByRefusals}
           onChange={(delta) => onAction({ type: "refusals", delta })}
         />
       )}
       <Counter
         label="5-fel"
         value={result.courseFaults}
-        disabled={disabled}
+        disabled={scoreDisabled}
         onChange={(delta) => onAction({ type: "courseFaults", delta })}
       />
 
@@ -137,7 +184,7 @@ export default function ResultControls({
         <TimeForm
           timeText={timeText}
           referenceTime={referenceTime}
-          disabled={disabled}
+          disabled={scoreDisabled}
           buttonClass={actionButtonClass}
           onTimeTextChange={onTimeTextChange}
           onSave={(seconds) => onAction({ type: "time", seconds })}
@@ -145,7 +192,7 @@ export default function ResultControls({
       ) : (
         <button
           type="button"
-          disabled={disabled}
+          disabled={scoreDisabled}
           onClick={() => onAction({ type: "completed", value: !result.isCompleted })}
           className={`${actionButtonClass} ${result.isCompleted ? "" : "bg-purple text-white"}`}
         >
@@ -153,29 +200,21 @@ export default function ResultControls({
         </button>
       )}
 
-      <div className="flex flex-wrap gap-3">
+      <div>
         <button
           type="button"
-          disabled={disabled || disqualifiedByRefusals}
+          // A dog that isn't there can't be disqualified, but an earlier disqualification can be removed.
+          disabled={disabled || disqualifiedByRefusals || (notArrived && !result.isDisqualified)}
           onClick={() => onAction({ type: "disqualified", value: !result.isDisqualified })}
-          aria-describedby={showRefusalReason ? "disqualified-reason" : undefined}
+          aria-describedby={
+            (disqualifiedByRefusals || (notArrived && !result.isDisqualified)) && disabledReason
+              ? "disabled-reason"
+              : undefined
+          }
           className={actionButtonClass}
         >
           {result.isDisqualified ? "Ta bort diskvalificering" : "Diskvalificera"}
         </button>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onAction({ type: "attendance", notArrived: !notArrived })}
-          className={actionButtonClass}
-        >
-          {notArrived ? "Markera som ankommen" : "Markera som ej ankommen"}
-        </button>
-        {showRefusalReason && (
-          <p id="disqualified-reason" className="w-full text-sm text-gray-700">
-            Diskvalificeringen beror på vägringarna. Minska antalet om det är fel.
-          </p>
-        )}
       </div>
 
       {error && (

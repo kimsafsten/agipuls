@@ -97,6 +97,19 @@ describe("RegisterPage", () => {
     expect(getToken()).toBeNull();
   });
 
+  it("says when the password is too common", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(
+      new ApiError(400, "The password is too common or the same as the account name. Choose another one."),
+    );
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await fillIn(user);
+    await user.click(screen.getByRole("button", { name: /skapa konto/i }));
+
+    expect(await screen.findByText(/lösenordet är för vanligt/i)).toBeInTheDocument();
+  });
+
   it("links back to the login page", () => {
     render(<RegisterPage />);
 

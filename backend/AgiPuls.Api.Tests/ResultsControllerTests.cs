@@ -709,6 +709,88 @@ public class ResultsControllerTests
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
 
+    private static async Task SetResultAsync(AgiPulsDbContext db, Action<Result> change)
+    {
+        change(await db.Results.SingleAsync());
+        await db.SaveChangesAsync();
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task SetAttendance_NotArrivedOnARunWithAResult_ReturnsConflict(bool completed, bool disqualified)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        await SetResultAsync(db, r =>
+        {
+            r.IsCompleted = completed;
+            r.IsDisqualified = disqualified;
+        });
+
+        var result = await CreateController(db, seeded.OrganizerId).SetAttendance(seeded.EntryId,
+            new ResultsController.SetAttendanceRequest(
+                AttendanceStatus.NotArrived, await RowVersionAsync(db, seeded.EntryId)));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(AttendanceStatus.Present, (await db.Results.AsNoTracking().SingleAsync()).AttendanceStatus);
+    }
+
+    [Theory]
+    [InlineData("time")]
+    [InlineData("completed")]
+    [InlineData("disqualified")]
+    [InlineData("refusals")]
+    [InlineData("courseFaults")]
+    public async Task AddingToTheResultOfADogThatHasNotArrived_ReturnsConflictAndChangesNothing(string action)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, allowNoTimeResults: action == "completed");
+        await SetResultAsync(db, r => r.AttendanceStatus = AttendanceStatus.NotArrived);
+        var controller = CreateController(db, seeded.OrganizerId);
+        var rowVersion = await RowVersionAsync(db, seeded.EntryId);
+
+        var response = action switch
+        {
+            "time" => (await controller.SetTime(seeded.EntryId, new(32.5m, rowVersion))).Result,
+            "completed" => (await controller.SetCompleted(seeded.EntryId, new(true, rowVersion))).Result,
+            "disqualified" => (await controller.SetDisqualified(seeded.EntryId, new(true, rowVersion))).Result,
+            "refusals" => (await controller.AdjustRefusals(seeded.EntryId, new(1))).Result,
+            _ => (await controller.AdjustCourseFaults(seeded.EntryId, new(1))).Result,
+        };
+
+        Assert.IsType<ConflictObjectResult>(response);
+        Assert.Equal(rowVersion, await RowVersionAsync(db, seeded.EntryId));
+    }
+
+    // Rows saved before the check above can have both, and have to be fixable.
+    [Fact]
+    public async Task UndoingOnTheResultOfADogThatHasNotArrived_IsStillAllowed()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+        await SetResultAsync(db, r =>
+        {
+            r.AttendanceStatus = AttendanceStatus.NotArrived;
+            r.TimeSeconds = 32.5m;
+            r.IsCompleted = true;
+            r.IsDisqualified = true;
+            r.CourseFaults = 1;
+        });
+        var controller = CreateController(db, seeded.OrganizerId);
+
+        await controller.AdjustCourseFaults(seeded.EntryId, new(-1));
+        await controller.SetDisqualified(seeded.EntryId,
+            new(false, await RowVersionAsync(db, seeded.EntryId)));
+        await controller.SetTime(seeded.EntryId, new(null, await RowVersionAsync(db, seeded.EntryId)));
+
+        var saved = await db.Results.AsNoTracking().SingleAsync();
+        Assert.Equal(0, saved.CourseFaults);
+        Assert.False(saved.IsDisqualified);
+        Assert.Null(saved.TimeSeconds);
+        Assert.False(saved.IsCompleted);
+    }
+
     // --- RowVersion ---
 
     [Fact]

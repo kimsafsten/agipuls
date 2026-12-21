@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api";
+import { COMMON_PASSWORD_MESSAGE, isCommonPasswordError } from "@/lib/passwords";
 
 export type SecretaryDto = { id: string; username: string };
 
@@ -13,5 +14,6 @@ export function isValidPassword(password: string): boolean {
 
 export function saveErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 409) return "Användarnamnet är upptaget.";
+  if (isCommonPasswordError(error)) return COMMON_PASSWORD_MESSAGE;
   return "Kunde inte spara. Försök igen.";
 }
