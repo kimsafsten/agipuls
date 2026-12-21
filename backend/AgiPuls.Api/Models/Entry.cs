@@ -6,12 +6,12 @@ public class Entry
     public Guid DogId { get; set; }
     public Dog? Dog { get; set; }
     public Guid ClassId { get; set; }
-    // Fixed when the start list is generated (or when a late entry is added) and never changed
-    // afterwards.
+    // Set when the start order is drawn (or when a late entry is added after that). Moves can still
+    // change it until the start list is published, then it is fixed.
     public int? StartNumber { get; set; }
 
-    // The order the dogs actually run in. Starts out equal to StartNumber and is the only thing a
-    // move changes. Set exactly when StartNumber is.
+    // The order the dogs actually run in. Starts out equal to StartNumber. Until publishing a move
+    // changes both, after that only this one. Set exactly when StartNumber is.
     public int? RunningOrder { get; set; }
 
     // An entry is never deleted: the organizer needs the handler's email and the class to refund

@@ -15,6 +15,11 @@ import { useMoveEntry } from "@/lib/useMoveEntry";
 // ClassStatus.Draft = 0 — the start order can only be drawn and the list published before it's published
 const DRAFT_STATUS = 0;
 
+// Before publishing the start numbers follow the order, the same way the server numbers them.
+function numberInOrder(list: StartListDto): StartListDto {
+  return { ...list, entries: list.entries.map((entry, index) => ({ ...entry, startNumber: index + 1 })) };
+}
+
 export default function StartList({ classId }: { classId: string }) {
   const { data, error, isLoading, mutate } = useSWR<StartListDto>(
     `/api/classes/${classId}/start-list`,
@@ -37,7 +42,12 @@ export default function StartList({ classId }: { classId: string }) {
   // the secretary's.
   const isDrawn = data?.entries.some((entry) => entry.startNumber !== null) ?? false;
   const canReorder = data?.classInfo.status === CLASS_STATUS.StartListPublished || (canEdit && isDrawn);
-  const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/start-list/move`, data, mutate);
+  const { move, moving, error: moveError } = useMoveEntry(
+    `/api/classes/${classId}/start-list/move`,
+    data,
+    mutate,
+    canEdit ? numberInOrder : undefined,
+  );
   const hasGeneratedStartOrder = data?.entries.every((entry) => entry.isStruck || entry.startNumber !== null) ?? false;
   const canGenerate = canEdit && !isDrawn && !isSubmitting;
   const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting;

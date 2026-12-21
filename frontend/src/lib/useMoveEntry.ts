@@ -7,8 +7,14 @@ type WithEntries = { entries: { entryId: string }[] };
 
 // Moves an entry in the running order: the list is reordered at once, the server is asked, and
 // the old order comes back if it says no. `data` is the SWR data of the screen, `path` the move
-// endpoint of the class (admin or secretary).
-export function useMoveEntry<T extends WithEntries>(path: string, data: T | undefined, mutate: KeyedMutator<T>) {
+// endpoint of the class (admin or secretary). `afterMove` changes whatever else in the reordered
+// list the server changes on a move, so that it shows at once too.
+export function useMoveEntry<T extends WithEntries>(
+  path: string,
+  data: T | undefined,
+  mutate: KeyedMutator<T>,
+  afterMove: (reordered: T) => T = (reordered) => reordered,
+) {
   const [moving, setMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,7 +23,7 @@ export function useMoveEntry<T extends WithEntries>(path: string, data: T | unde
     const from = data.entries.findIndex((entry) => entry.entryId === entryId);
     if (from === -1 || from === newPosition - 1) return;
 
-    const reordered: T = { ...data, entries: arrayMove(data.entries, from, newPosition - 1) };
+    const reordered = afterMove({ ...data, entries: arrayMove(data.entries, from, newPosition - 1) });
 
     setMoving(true);
     setError(null);

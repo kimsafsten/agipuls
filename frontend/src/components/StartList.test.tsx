@@ -669,6 +669,21 @@ describe("StartList running order", () => {
     expect(dogsInOrder()[1]).toMatch(/1.*Buster/);
   });
 
+  it("renumbers a draft class at once, before the server has answered", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === MOVE_PATH) return new Promise(() => {});
+      return { classInfo, entries };
+    });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Flytta Rex uppåt" }));
+
+    await waitFor(() => expect(dogsInOrder()[0]).toMatch(/rex/i));
+    expect(dogsInOrder()[0]).toMatch(/1.*Rex/);
+    expect(dogsInOrder()[1]).toMatch(/2.*Buster/);
+  });
+
   it("moves an entry down with the button", async () => {
     mockMove();
     const user = userEvent.setup();
