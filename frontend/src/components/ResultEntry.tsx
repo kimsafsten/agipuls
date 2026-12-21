@@ -24,9 +24,16 @@ function savedTimeText(entry: ResultEntryDto): string {
   return seconds === null || seconds === undefined ? "" : formatSeconds(seconds);
 }
 
+// A disqualified run or a dog that hasn't arrived takes no time, so one typed before that is kept
+// aside: it comes back if that is undone.
+function typedTime(entry: ResultEntryDto, drafts: Record<string, string>): string | undefined {
+  const takesNoTime = entry.result?.isDisqualified || entry.result?.attendanceStatus === NOT_ARRIVED;
+  return takesNoTime ? undefined : drafts[entry.entryId];
+}
+
 // Compared by value, so typing "32,5" over a saved 32.50 is not reported as an unsaved change.
 function hasUnsavedTime(entry: ResultEntryDto, drafts: Record<string, string>): boolean {
-  const draft = drafts[entry.entryId]?.trim();
+  const draft = typedTime(entry, drafts)?.trim();
   if (draft === undefined) return false;
   const saved = entry.result?.timeSeconds ?? null;
   if (draft === "") return saved !== null;
@@ -386,7 +393,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         locked={locked}
         busy={busy}
         error={error}
-        timeText={timeDrafts[selected.entryId] ?? savedTimeText(selected)}
+        timeText={typedTime(selected, timeDrafts) ?? savedTimeText(selected)}
         onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
         onAction={(action) => perform(selected, action)}
       />
@@ -411,7 +418,8 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         </p>
       )}
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      {/* The one column on narrow screens needs a zero minimum too, or a long dog name widens the page. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <SortableList
           items={entries}
           getId={(entry) => entry.entryId}
