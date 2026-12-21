@@ -18,17 +18,17 @@ When generating the start list: if the same handler has more than one dog in the
 
 ## Drag-and-drop of running order (RunningOrder)
 
-**Implemented in sprint 2.2 (issue #64).** A separate `RunningOrder` field on `Entry`, distinct from the fixed `StartNumber`. It starts out equal to the start number, and a late entry is placed last. Moving an entry only changes the running order, never the start number, and results and placements are unaffected. The lists on screen follow the running order. The printed lists are sorted by start number instead (issue #73).
+**Implemented in sprint 2.2 (issue #64).** A separate `RunningOrder` field on `Entry`, distinct from `StartNumber`. Until the start list is published `RunningOrder` holds the start order: moving an entry changes that order and the start numbers follow (issue #182). Publishing locks the numbers. From then on `RunningOrder` is the order the dogs run in, and moving an entry changes only that, never the start number. An entry added after the draw is placed last, and a move doesn't affect results or placements. The lists on screen follow the running order. The printed lists are sorted by start number instead (issue #73).
 
 The work is split by who knows what and when:
 
-* **Admin (competition leader), from publishing until the class starts.** Changes the competition leader hears about in advance.
+* **Admin (competition leader), from the draw until the class starts.** Changes the competition leader hears about in advance.
 * **Secretary, while the class is started.** Only what happens on the day. A dog that has completed its run cannot be moved, and nothing can be placed before one, so the list never shows a dog as still to run when it already has a result. A dog that was skipped can still be moved past the ones that have run.
-* **Draft and finished classes** cannot be reordered.
+* **Classes that haven't been drawn, and finished classes,** cannot be reordered.
 
 Both screens use one sortable list (dnd-kit). It is dragged by a handle, so scrolling with a finger doesn't move anything, and it works with a mouse, with touch and with the keyboard; each row also has move up and move down buttons. Not every club has a tablet, so the desktop mouse case matters as much as touch.
 
-The move endpoints renumber `RunningOrder` 1..n for the class in one save, and change `Class.EntriesVersion` so that a move that races with a start, a finish, a late entry or another move fails with 409 instead of leaving duplicate positions. There is no unique index on `RunningOrder`, since renumbering changes several rows at once.
+The move endpoints renumber `RunningOrder` 1..n for the class, and change `Class.EntriesVersion` so that a move that races with a publish, a start, a finish, a late entry or another move fails with 409 instead of leaving duplicate positions. Before publishing the start numbers are rewritten too, in two saves inside a transaction, since a swap can't be saved in one step under the unique index on `(ClassId, StartNumber)`. There is no unique index on `RunningOrder`, since renumbering changes several rows at once.
 
 One known gap: the rule that nothing can be placed before a completed dog is checked when the move is loaded, not guarded by a concurrency token. Completing a result deliberately doesn't change the class (it would make two results saved at the same moment conflict), so a dog completed in the milliseconds between a move's load and its save can end up behind a dog that is still to run. Only the order is affected, never results or placements.
 
