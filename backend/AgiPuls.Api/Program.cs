@@ -110,6 +110,14 @@ if (app.Environment.IsDevelopment())
 // First, so everything after it sees the client's address.
 app.UseForwardedHeaders();
 
+// The browser must not guess another content type than the one an answer names. The pages get their
+// security headers from the frontend, in next.config.ts.
+app.Use((context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return next(context);
+});
+
 app.UseHttpsRedirection();
 
 app.UseCors(FrontendCorsPolicy);
