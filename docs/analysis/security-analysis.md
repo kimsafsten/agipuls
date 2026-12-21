@@ -52,12 +52,30 @@ None found.
 
 | Finding | Where | Issue |
 |---|---|---|
-| S1 | Withheld | #190 |
+| S1. Fixed. Sign-in attempts were only limited per address (20 a minute), with no limit per account, and the only password rule was 8 characters. Someone changing address could guess without limit. Now an account name is blocked for 15 minutes after 10 failed attempts, and common passwords are refused. See below | `AuthController.cs`, `SecretariesController.cs` | #190 |
 | S2 | Withheld | #191 |
 | S3 | Withheld | #192 |
 | H1. The site sends no `Strict-Transport-Security`, `Content-Security-Policy`, `frame-ancestors`, `X-Content-Type-Options` or `Referrer-Policy` header, and names its framework in `X-Powered-By`. The sign-in token is kept in `localStorage`, so a content security policy is the second line of defence if a script injection ever appears | `agipuls.caddy`, `next.config.ts` | #196 |
 | H2. There is no way to erase or anonymise a competitor on request, and the site has no privacy notice. Names stay public in old results, and emails stay in the database. The rule designed for this is deferred (see the architecture decisions) | Public pages, data model | #197 |
 | H3. Dependabot alerts are off, so a newly found vulnerability in a dependency is only noticed by chance | GitHub settings | #131 |
+
+#### S1: password guessing
+
+Confirmed locally at the time of the analysis: the 21st attempt from one address got 429, while attempts from
+changing addresses were never stopped. The fix:
+
+- `LoginAttemptTracker` counts attempts per account name, also for names that do not exist, so the block does not
+  tell which accounts there are. A successful sign-in clears the count, and so does an admin resetting a
+  secretary's password.
+- `PasswordPolicy` refuses a new password that is on a list of common ones or is the same as the account name.
+- A warning is logged when a name is blocked, without the name or the address. Other logging belongs to #127.
+
+What remains:
+
+- Someone who knows an account name can get it blocked on purpose. The block lasts 15 minutes and does not affect
+  anyone already signed in.
+- The counts are kept in memory and are forgotten when the API restarts.
+- Passwords set before the fix are not checked.
 
 ### Nice to have
 
