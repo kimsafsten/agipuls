@@ -1,0 +1,88 @@
+# Security analysis
+
+Issue: #118. Analysed version: `484aebd`. Date: 2026-12-21.
+
+The security of the whole app: backend, frontend, configuration, CI and deployment.
+
+The repository is public. A finding that can be exploited is therefore listed by number and severity only, and is
+described here once it is fixed. Findings named `S` are withheld in this way, findings named `H` are described.
+
+## Method
+
+1. A review of the backend, frontend, CI workflow and deployment files.
+2. Scripted HTTP calls against the API, run locally with a temporary PostgreSQL database and test accounts. Every
+   non-public operation was called without a token, with the other role and as another organizer.
+3. `dotnet list package --vulnerable --include-transitive`, `npm audit`, SonarCloud and the GitHub security settings.
+4. A search of the git history for committed secrets.
+5. A few ordinary requests to `https://agipuls.se` to read the response headers. Nothing else was tried against
+   production.
+
+The analysis was carried out with Claude Code, an AI assistant.
+
+## Limits
+
+- The server itself (SSH, firewall, the shared Caddy and the other sites on it) and the Neon account were not
+  examined.
+- No penetration test with dedicated tools was made.
+
+## What holds
+
+- All 47 non-public operations answer 401 without a token, and refuse the wrong role or another organizer's data.
+  The list operations return only the signed-in organizer's own data (read in the code).
+- The public endpoints return no handler email and no date of birth. A class that has not started has no public
+  results.
+- Passwords are stored hashed. Tokens are checked for signature, issuer, audience and expiry, and the API does not
+  start with a signing key shorter than 256 bits.
+- All database access goes through Entity Framework, with no raw SQL. The frontend renders no raw HTML.
+- No known vulnerable package in NuGet or npm. SonarCloud reports no vulnerability and no security hotspot.
+- Production secrets are read from `deploy/.env`, which is not committed. GitHub secret scanning and push protection
+  are on. The passwords in the git history were only used for local development, not in production (confirmed by
+  the owner).
+- HTTP is redirected to HTTPS. The API publishes no port of its own, and Swagger and the OpenAPI document are not
+  served in production.
+- The containers do not run as root. The CI workflow has read access only, and its actions are pinned by commit.
+
+## Findings
+
+### Must fix
+
+None found.
+
+### Should be changed
+
+| Finding | Where | Issue |
+|---|---|---|
+| S1 | Withheld | #190 |
+| S2 | Withheld | #191 |
+| S3 | Withheld | #192 |
+| H1. The site sends no `Strict-Transport-Security`, `Content-Security-Policy`, `frame-ancestors`, `X-Content-Type-Options` or `Referrer-Policy` header, and names its framework in `X-Powered-By`. The sign-in token is kept in `localStorage`, so a content security policy is the second line of defence if a script injection ever appears | `agipuls.caddy`, `next.config.ts` | #196 |
+| H2. There is no way to erase or anonymise a competitor on request, and the site has no privacy notice. Names stay public in old results, and emails stay in the database. The rule designed for this is deferred (see the architecture decisions) | Public pages, data model | #197 |
+| H3. Dependabot alerts are off, so a newly found vulnerability in a dependency is only noticed by chance | GitHub settings | #131 |
+
+### Nice to have
+
+| Finding | Where | Issue |
+|---|---|---|
+| S4 | Withheld | #193 |
+| S5 | Withheld | #194 |
+| S6 | Withheld | #195 |
+| H4. `main` has no branch protection, and a push to it deploys to production | GitHub settings | #198 |
+| H5. CI installs the newest SonarScanner at every run, and that job holds `SONAR_TOKEN` | `ci.yml` | #199 |
+| H6. The earlier hosting is still around: `agipuls.vercel.app` answers, production CORS still allows it, and the paused API on Render may still hold the database password | `appsettings.Production.json`, Vercel, Render | #200 |
+| H7. The deploy does not ask for newer base images (`--pull`), and nothing rebuilds them between merges | `remote-deploy.sh` | #201 |
+| H8. A new controller is open to anyone unless it is given `[Authorize]`. A fallback policy would make closed the default | `Program.cs` | #202 |
+| H9. The database backups are unencrypted and lie only on the same server as the app | `backup.sh` | #203 |
+| H10. There is no `SECURITY.md`, and private vulnerability reporting is off, so a finder has no private way to report | GitHub settings | #204 |
+
+## Already tracked
+
+- An organizer cannot change or reset the password (#101).
+- Failed sign-ins are not logged, and nothing gives a warning (#127).
+
+## Not a weakness
+
+SonarCloud's one open code scanning alert (`S6932`, reading a request header directly) is about code style.
+
+## Changes made in this analysis
+
+This report only. No code was changed.
