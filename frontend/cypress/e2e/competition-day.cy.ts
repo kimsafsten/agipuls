@@ -24,6 +24,10 @@ function field(label: string) {
 // The password is read from the environment variable CYPRESS_<passwordKey>.
 function logIn(identifier: string, passwordKey: string, homePath: string) {
   cy.visit("/login");
+  // The page is prerendered: clicking before React is attached submits the form natively.
+  cy.get("form").should(($form) => {
+    expect(Object.keys($form[0]).some((key) => key.startsWith("__reactProps"))).to.equal(true);
+  });
   field("E-post eller användarnamn").type(identifier);
   cy.env([passwordKey]).then((env) => {
     field("Lösenord").type(env[passwordKey], { log: false });

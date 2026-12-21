@@ -53,6 +53,8 @@ jobs:
   e2e:
     name: End-to-end tests
     runs-on: ubuntu-latest
+    # The deploy waits for this job, so a hang should not run for the default six hours.
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17-alpine
@@ -103,7 +105,7 @@ jobs:
         # --ignore-scripts also skips the download of Cypress itself, so it is installed separately.
         run: |
           npm ci --ignore-scripts
-          npx cypress install
+          ./node_modules/.bin/cypress install
           npm run build
           cp -r .next/static .next/standalone/.next/
 
