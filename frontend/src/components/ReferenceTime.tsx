@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
-import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
+import { formatSeconds, MAX_SECONDS, parseDecimal } from "@/lib/parseDecimal";
 import type { ResultClassInfoDto } from "@/lib/secretary";
 
 const primaryButton = "min-h-11 rounded bg-purple px-6 py-2 font-medium text-white disabled:opacity-50";
@@ -99,8 +99,8 @@ export default function ReferenceTime({
   function save(e: React.FormEvent) {
     e.preventDefault();
     const value = parseDecimal(draft ?? "");
-    if (value === null) {
-      setError("Ange referenstid i sekunder, större än 0 (högst två decimaler).");
+    if (value === null || value > MAX_SECONDS) {
+      setError(`Ange referenstid i sekunder, större än 0 och högst ${formatSeconds(MAX_SECONDS)} (högst två decimaler).`);
       return;
     }
     void send("reference-time", "PUT", value);

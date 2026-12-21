@@ -34,7 +34,7 @@ namespace AgiPuls.Api.Controllers
             if (request.CourseLength <= 0 || !Seconds.IsValid(request.ReferenceTime))
             {
                 return BadRequest(
-                    "CourseLength must be positive. ReferenceTime must be positive, at most 9999.99, with at most two decimals.");
+                    "CourseLength must be positive. ReferenceTime must be positive, at most 999.99, with at most two decimals.");
             }
 
             if (classEntity.Status != ClassStatus.StartListPublished)
@@ -162,7 +162,7 @@ namespace AgiPuls.Api.Controllers
 
             if (!Seconds.IsValid(request.ReferenceTime))
             {
-                return BadRequest("ReferenceTime must be positive, at most 9999.99, with at most two decimals.");
+                return BadRequest("ReferenceTime must be positive, at most 999.99, with at most two decimals.");
             }
 
             if (classEntity.Status != ScoringStatus)

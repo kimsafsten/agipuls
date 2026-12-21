@@ -1,3 +1,6 @@
+// The longest time and reference time that can be saved, as in the backend.
+export const MAX_SECONDS = 999.99;
+
 export function formatSeconds(value: number): string {
   return value.toFixed(2).replace(".", ",");
 }

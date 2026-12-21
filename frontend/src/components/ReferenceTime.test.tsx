@@ -121,6 +121,18 @@ describe("ReferenceTime", () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
+  it("rejects a time over the maximum without calling the API", async () => {
+    const { user } = renderReferenceTime();
+
+    await user.click(button("Ändra referenstid"));
+    await user.clear(screen.getByLabelText(/ny referenstid/i));
+    await user.type(screen.getByLabelText(/ny referenstid/i), "1000");
+    await user.click(button("Spara"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/högst 999,99/);
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
   it("asks before confirming the time", async () => {
     vi.mocked(apiFetch).mockResolvedValue({});
     const { user } = renderReferenceTime();

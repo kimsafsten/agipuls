@@ -222,7 +222,7 @@ public class ClassLifecycleControllerTests
     [InlineData(-10, 35.5)]
     [InlineData(120, 0)]
     [InlineData(120, -1)]
-    [InlineData(120, 10000)]
+    [InlineData(120, 1000)]
     [InlineData(120, 35.555)]
     public async Task Start_WithInvalidCourseLengthOrReferenceTime_ReturnsBadRequest(int courseLength, decimal referenceTime)
     {
@@ -418,7 +418,7 @@ public class ClassLifecycleControllerTests
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    [InlineData(10000)]
+    [InlineData(1000)]
     [InlineData(35.555)]
     public async Task SetReferenceTime_WithInvalidValue_ReturnsBadRequest(decimal referenceTime)
     {

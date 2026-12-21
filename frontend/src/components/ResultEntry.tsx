@@ -381,6 +381,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         entry={selected}
         showRefusals={tracksRefusals(classInfo)}
         showTime={!classInfo.allowNoTimeResults}
+        referenceTime={classInfo.referenceTime}
         maxRefusalsBeforeDQ={classInfo.maxRefusalsBeforeDQ}
         locked={locked}
         busy={busy}
