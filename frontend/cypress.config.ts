@@ -1,7 +1,7 @@
 import { defineConfig } from "cypress";
 
-// End-to-end tests run against `npm run dev` (port 3000). The backend is not needed: every request to
-// the API is answered by cy.intercept in the spec.
+// End-to-end tests run against the frontend on port 3000. competition-day.cy.ts also needs the
+// backend and its database; back-button.cy.ts answers every API request itself with cy.intercept.
 export default defineConfig({
   e2e: {
     baseUrl: "http://localhost:3000",
