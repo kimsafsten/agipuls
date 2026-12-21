@@ -72,7 +72,7 @@ These were cut in a second round, after the first round (above) still left the p
 
 * **`IsWithdrawn`/`OutsideCompetition` flags on Entry.** The MVP handles a handler withdrawing, or a dog running outside the competition, by having the admin edit or delete the entry directly, instead of dedicated status flags.
 * **Full ASP.NET Identity.** The MVP uses a simpler, custom JWT issuer for the same two roles (Admin/Secretary) instead of the whole ASP.NET Identity framework. The two separate accounts are unchanged — only the implementation under the hood is simpler.
-* **Error handling on import.** The MVP assumes clean data from the Excel file and doesn't handle broken/incomplete rows specially.
+* **Error handling on import.** The MVP assumes clean data from the Excel file and doesn't handle broken/incomplete rows specially. **Since implemented:** a row that can't be imported is skipped and listed with its reason, and the rest of the file is imported.
 * **Dedicated accessibility week.** Accessibility (semantic HTML, labels, contrast, keyboard) is instead woven in continuously during development, with a smaller targeted check of screen readers/contrast in sprint 3 rather than its own big effort.
 * **Separate regression testing.** Merged with the production deploy into a single effort.
 
