@@ -16,6 +16,7 @@ namespace AgiPuls.Api.Controllers
         private const int RunsBeforeReferenceTimeIsDue = 5;
         private const int MaxDeltaAttempts = 5;
         private const string ChangedByOthersMessage = "The result was changed by someone else. Reload and try again.";
+        private const string NotArrivedMessage = "The dog has not arrived. Mark it as arrived before recording a result.";
 
         public record ResultClassInfoDto(
             ClassType Type,
@@ -153,6 +154,11 @@ namespace AgiPuls.Api.Controllers
                 return Conflict("The disqualification follows from the refusals. Lower the count instead.");
             }
 
+            if (request.IsDisqualified && IsNotArrived(result!))
+            {
+                return Conflict(NotArrivedMessage);
+            }
+
             result!.IsDisqualified = request.IsDisqualified;
             return await SaveAsync(result);
         }
@@ -169,6 +175,11 @@ namespace AgiPuls.Api.Controllers
             if (error is not null)
             {
                 return error;
+            }
+
+            if (request.TimeSeconds is not null && IsNotArrived(result!))
+            {
+                return Conflict(NotArrivedMessage);
             }
 
             result!.TimeSeconds = request.TimeSeconds;
@@ -200,6 +211,11 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("This rule set requires a time; the run is completed by saving the time.");
             }
 
+            if (request.IsCompleted && IsNotArrived(result!))
+            {
+                return Conflict(NotArrivedMessage);
+            }
+
             result!.IsCompleted = request.IsCompleted;
             return await SaveAsync(result);
         }
@@ -216,6 +232,13 @@ namespace AgiPuls.Api.Controllers
             if (error is not null)
             {
                 return error;
+            }
+
+            // A run with a result took place, so the dog was there.
+            if (request.AttendanceStatus == AttendanceStatus.NotArrived
+                && (result!.IsCompleted || result.IsDisqualified))
+            {
+                return Conflict("The run has a result, so the dog can't be marked as not arrived.");
             }
 
             result!.AttendanceStatus = request.AttendanceStatus;
@@ -243,6 +266,11 @@ namespace AgiPuls.Api.Controllers
                     return error;
                 }
 
+                if (request.Delta > 0 && IsNotArrived(result!))
+                {
+                    return Conflict(NotArrivedMessage);
+                }
+
                 var previous = get(result!);
                 var updated = previous + request.Delta;
                 if (updated < 0)
@@ -263,6 +291,10 @@ namespace AgiPuls.Api.Controllers
 
             return Conflict(ChangedByOthersMessage);
         }
+
+        // Nothing can be added to the result of a dog that isn't there. Undoing stays possible, so that
+        // a run that already has both can be fixed.
+        private static bool IsNotArrived(Result result) => result.AttendanceStatus == AttendanceStatus.NotArrived;
 
         // Reaching the threshold sets IsDisqualified. Dropping back below it (an undone tap)
         // clears it again. IsDisqualified is a single flag, so a manual disqualification on a
