@@ -119,17 +119,41 @@ describe("AddEntryForm", () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ classIds: ["c-1-m"] }));
   });
 
-  it("names the class when none of the picked classes has the size", async () => {
+  it("names every class when none of the picked classes has the size", async () => {
     const onSubmit = vi.fn();
     const user = userEvent.setup();
-    render(<AddEntryForm classes={classesWithGap} onSubmit={onSubmit} />);
+    const classesWithTwoGaps = [...classesWithGap, { ...classes[1], id: "c-3-l", type: 2 }];
+    render(<AddEntryForm classes={classesWithTwoGaps} onSubmit={onSubmit} />);
 
     await fillDog(user, "M");
     await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("checkbox", { name: "C · Blåbär" }));
     await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Storlek M saknas i: B · Hoppklass.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Inget lades till. Storlek M saknas i: B · Hoppklass, C · Blåbär. Byt storlek eller avmarkera klasserna.",
+    );
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("drops a picked class that is gone after a refetch and says so", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    const { rerender } = render(<AddEntryForm classes={classes} onSubmit={onSubmit} />);
+
+    await fillDog(user, "M");
+    await user.click(screen.getByRole("checkbox", { name: "A · Blåbär" }));
+    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    // Hoppklass is deleted in every size.
+    rerender(<AddEntryForm classes={classes.filter((c) => c.type !== 1)} onSubmit={onSubmit} />);
+    await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("En vald klass finns inte längre");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ classIds: ["c-1-m"] }));
   });
 });
 

@@ -99,6 +99,15 @@ export default function AddEntryForm({
       return;
     }
 
+    // A picked class can be gone after the list was refetched. Its checkbox is gone too, so the
+    // admin can't uncheck it: drop it from the choice and say so, instead of leaving it out silently.
+    const gone = groupKeys.filter((key) => !groups.some((g) => g.key === key));
+    if (gone.length > 0) {
+      setGroupKeys((prev) => prev.filter((key) => !gone.includes(key)));
+      setError("Inget lades till. En vald klass finns inte längre och har tagits bort från valet. Kontrollera valen och försök igen.");
+      return;
+    }
+
     // A picked class may lack the chosen size. Nothing is added then, so that the dog isn't
     // entered in only some of the classes without the admin knowing.
     const classIds: string[] = [];
@@ -111,7 +120,8 @@ export default function AddEntryForm({
 
     if (missing.length > 0) {
       const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === sizeCategory)?.label;
-      setError(`Inget lades till. Storlek ${sizeLabel} saknas i: ${missing.join(", ")}. Byt storlek eller avmarkera klassen.`);
+      const noun = missing.length > 1 ? "klasserna" : "klassen";
+      setError(`Inget lades till. Storlek ${sizeLabel} saknas i: ${missing.join(", ")}. Byt storlek eller avmarkera ${noun}.`);
       return;
     }
 
