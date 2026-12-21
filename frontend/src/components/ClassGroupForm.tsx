@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CLASS_TYPES, CLASS_LEVELS, ANNAT_LEVEL } from "@/lib/classEnums";
 
-export type RuleSetDto = { id: string; name: string };
+export type RuleSetDto = { id: string; name: string; isDefault: boolean };
 
 export type CreateClassGroupValues = {
   type: number;
@@ -23,7 +23,9 @@ export default function ClassGroupForm({
   const [type, setType] = useState(CLASS_TYPES[0].value);
   const [level, setLevel] = useState(CLASS_LEVELS[0].value);
   const [customLevelName, setCustomLevelName] = useState("");
-  const [ruleSetId, setRuleSetId] = useState(ruleSets[0]?.id ?? "");
+  const [ruleSetId, setRuleSetId] = useState(
+    (ruleSets.find((r) => r.isDefault) ?? ruleSets[0])?.id ?? "",
+  );
   const [judgeName, setJudgeName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);

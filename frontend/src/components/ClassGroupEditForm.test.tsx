@@ -7,8 +7,8 @@ import { RuleSetDto } from "./ClassGroupForm";
 import { ApiError } from "@/lib/api";
 
 const ruleSets: RuleSetDto[] = [
-  { id: "rs-1", name: "Official rules" },
-  { id: "rs-2", name: "Clear round" },
+  { id: "rs-1", name: "Officiella regler", isDefault: true },
+  { id: "rs-2", name: "Clear round", isDefault: false },
 ];
 
 function OpenableForm() {
