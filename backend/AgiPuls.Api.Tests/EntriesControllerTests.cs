@@ -3,6 +3,7 @@ using System.Text;
 using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using AgiPuls.Api.Spreadsheets;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -99,7 +100,9 @@ public partial class EntriesControllerTests
         return (entry.Id, dog.Id);
     }
 
-    private static IFormFile BuildXlsxFile(IEnumerable<string?[]> rows, string[]? headers = null, string fileName = "entries.xlsx")
+    private static IFormFile BuildXlsxFile(
+        IEnumerable<string?[]> rows, string[]? headers = null, string fileName = "entries.xlsx",
+        Action<IXLWorksheet>? edit = null, SaveOptions? saveOptions = null)
     {
         using var workbook = new XLWorkbook();
         var worksheet = workbook.Worksheets.Add("Entries");
@@ -122,7 +125,8 @@ public partial class EntriesControllerTests
         }
 
         var stream = new MemoryStream();
-        workbook.SaveAs(stream);
+        edit?.Invoke(worksheet);
+        workbook.SaveAs(stream, saveOptions ?? new SaveOptions());
         stream.Position = 0;
 
         return new FormFile(stream, 0, stream.Length, "file", fileName);
@@ -388,7 +392,7 @@ public partial class EntriesControllerTests
         var organizerId = Guid.NewGuid();
         var competitionId = await SeedCompetitionAsync(db, organizerId);
 
-        var oversized = new byte[6 * 1024 * 1024];
+        var oversized = new byte[SpreadsheetLimits.MaxFileBytes + 1];
         var file = new FormFile(new MemoryStream(oversized), 0, oversized.Length, "file", "entries.xlsx");
 
         var controller = CreateController(db, organizerId);

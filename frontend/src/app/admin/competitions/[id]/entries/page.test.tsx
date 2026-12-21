@@ -325,6 +325,41 @@ describe("EntriesPage", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      "The spreadsheet holds too much data.",
+      "Filen innehåller för mycket data. Kopiera anmälningarna till en ny fil och importera den.",
+    ],
+    ["The spreadsheet has more than 2000 rows.", "Filen har fler än 2000 rader. Dela upp den i flera filer."],
+  ])("says why the file was refused: %s", async (answer, message) => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path === "/api/competitions/comp-1/import" && options?.method === "POST") {
+        throw new ApiError(400, answer);
+      }
+      return [];
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    await user.upload(input, new File(["dummy"], "entries.xlsx"));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
+  it("does not upload a file that is too large", async () => {
+    vi.mocked(apiFetch).mockClear();
+    vi.mocked(apiFetch).mockImplementation(async () => []);
+    const user = userEvent.setup();
+    renderPage();
+
+    const input = (await screen.findByLabelText(/importera från excel/i)) as HTMLInputElement;
+    await user.upload(input, new File(["a".repeat(1024 * 1024 + 1)], "entries.xlsx"));
+
+    expect(await screen.findByText("Filen är för stor. Den får vara högst 1 MB.")).toBeInTheDocument();
+    expect(apiFetch).not.toHaveBeenCalledWith("/api/competitions/comp-1/import", expect.anything());
+  });
+
   it("says the import may have gone through when the answer never arrived", async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string, options?: RequestInit) => {
       if (path === "/api/competitions/comp-1/import" && options?.method === "POST") throw new NetworkError();
@@ -513,6 +548,10 @@ describe("EntriesPage after a failed move", () => {
 describe("translateSkipReason", () => {
   it("translates a finished class", () => {
     expect(translateSkipReason("Class is finished: 'Blåbär A'")).toBe('Klassen är avslutad: "Blåbär A"');
+  });
+
+  it("translates a cell that is too long", () => {
+    expect(translateSkipReason("A cell is too long.")).toBe("En cell på raden har för lång text (högst 500 tecken).");
   });
 
   it("translates a missing dog name", () => {

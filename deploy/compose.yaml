@@ -4,6 +4,8 @@ services:
   api:
     build: ../backend
     restart: unless-stopped
+    # The server is shared: a container that runs away may not take the memory of the other sites.
+    mem_limit: 512m
     environment:
       # Secrets come from deploy/.env, which is never committed.
       ConnectionStrings__AgiPulsDb: ${DB_CONNECTION_STRING:?Set DB_CONNECTION_STRING in deploy/.env}
@@ -23,6 +25,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: https://agipuls.se
     restart: unless-stopped
+    mem_limit: 512m
     networks:
       default:
       proxy:
