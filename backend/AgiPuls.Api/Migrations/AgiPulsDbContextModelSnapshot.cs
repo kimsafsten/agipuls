@@ -16,7 +16,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217100342_AddClassAwardSettings";
+    public override string LastMigrationId => "20261221095230_SwedishRuleSetNames";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -355,7 +355,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                         AllowNoTimeResults = false,
                         CourseFaultPenaltyValue = 5,
                         IsSystem = true,
-                        Name = "No refusals",
+                        Name = "Vägringar räknas inte",
                         RefusalCounts = false,
                         RefusalPenaltyValue = 5,
                         TimeFaultsEnabled = true
@@ -367,7 +367,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                         CourseFaultPenaltyValue = 5,
                         IsSystem = true,
                         MaxRefusalsBeforeDQ = 5,
-                        Name = "5 refusals",
+                        Name = "5 vägringar",
                         RefusalCounts = true,
                         RefusalPenaltyValue = 5,
                         TimeFaultsEnabled = true
@@ -379,7 +379,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                         CourseFaultPenaltyValue = 5,
                         IsSystem = true,
                         MaxRefusalsBeforeDQ = 3,
-                        Name = "Official rules",
+                        Name = "Officiella regler",
                         RefusalCounts = true,
                         RefusalPenaltyValue = 5,
                         TimeFaultsEnabled = true

@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 import ClassGroupForm, { RuleSetDto } from "./ClassGroupForm";
 
 const ruleSets: RuleSetDto[] = [
-  { id: "rs-1", name: "Official rules" },
-  { id: "rs-2", name: "Clear round" },
+  { id: "rs-1", name: "Officiella regler", isDefault: true },
+  { id: "rs-2", name: "Clear round", isDefault: false },
 ];
 
 describe("ClassGroupForm", () => {
@@ -57,6 +57,24 @@ describe("ClassGroupForm", () => {
       ruleSetId: "rs-1",
       judgeName: "Sara Lindh",
     });
+  });
+
+  it("starts with the default rule set even when it is not first in the list", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(
+      <ClassGroupForm
+        ruleSets={[
+          { id: "rs-five", name: "5 vägringar", isDefault: false },
+          { id: "rs-official", name: "Officiella regler", isDefault: true },
+        ]}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Skapa klass" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ ruleSetId: "rs-official" }));
   });
 
   it("shows an error message when onSubmit rejects", async () => {

@@ -141,7 +141,7 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
             new RuleSet
             {
                 Id = Guid.Parse("d9039ceb-d71d-4e78-a6fc-9a51ede93f01"),
-                Name = "No refusals",
+                Name = "Vägringar räknas inte",
                 IsSystem = true,
                 TimeFaultsEnabled = true,
                 AllowNoTimeResults = false,
@@ -153,7 +153,7 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
             new RuleSet
             {
                 Id = Guid.Parse("00eed32f-d014-44a8-9aa6-7b3bd9fbf62f"),
-                Name = "5 refusals",
+                Name = "5 vägringar",
                 IsSystem = true,
                 TimeFaultsEnabled = true,
                 AllowNoTimeResults = false,
@@ -164,8 +164,8 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
             },
             new RuleSet
             {
-                Id = Guid.Parse("2885d65b-af59-4d90-aadc-af1c0bc2ede6"),
-                Name = "Official rules",
+                Id = RuleSet.OfficialRulesId,
+                Name = "Officiella regler",
                 IsSystem = true,
                 TimeFaultsEnabled = true,
                 AllowNoTimeResults = false,

@@ -41,10 +41,24 @@ public class RuleSetsControllerTests
 
         var names = result.Value!.Select(r => r.Name).ToList();
         Assert.Equal(4, names.Count);
-        Assert.Contains("Official rules", names);
+        Assert.Contains("Officiella regler", names);
         Assert.Contains("Clear round", names);
-        Assert.Contains("No refusals", names);
-        Assert.Contains("5 refusals", names);
+        Assert.Contains("Vägringar räknas inte", names);
+        Assert.Contains("5 vägringar", names);
+    }
+
+    [Fact]
+    public async Task List_MarksOnlyTheOfficialRulesAsDefault()
+    {
+        using var db = new AgiPulsDbContext(new DbContextOptionsBuilder<AgiPulsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+        db.Database.EnsureCreated();
+
+        var result = await CreateController(db).List();
+
+        var defaultRuleSet = Assert.Single(result.Value!, r => r.IsDefault);
+        Assert.Equal("Officiella regler", defaultRuleSet.Name);
     }
 
     [Fact]
@@ -57,18 +71,18 @@ public class RuleSetsControllerTests
 
         var thresholds = await db.RuleSets.ToDictionaryAsync(r => r.Name, r => r.MaxRefusalsBeforeDQ);
 
-        Assert.Equal(3, thresholds["Official rules"]);
+        Assert.Equal(3, thresholds["Officiella regler"]);
         Assert.Equal(3, thresholds["Clear round"]);
-        Assert.Equal(5, thresholds["5 refusals"]);
-        Assert.Null(thresholds["No refusals"]);
+        Assert.Equal(5, thresholds["5 vägringar"]);
+        Assert.Null(thresholds["Vägringar räknas inte"]);
     }
 
     // PlacementCalculatorTests scores with hand-written copies of these rows, so this is what ties
     // those tests to what is actually seeded. The values are the ones in docs/project-description.md.
     [Theory]
-    [InlineData("Official rules", true, false, true, 3)]
-    [InlineData("5 refusals", true, false, true, 5)]
-    [InlineData("No refusals", true, false, false, null)]
+    [InlineData("Officiella regler", true, false, true, 3)]
+    [InlineData("5 vägringar", true, false, true, 5)]
+    [InlineData("Vägringar räknas inte", true, false, false, null)]
     [InlineData("Clear round", false, true, true, 3)]
     public async Task SeededSystemRuleSets_MatchTheSpecification(
         string name, bool timeFaults, bool noTimeAllowed, bool refusalCounts, int? maxRefusals)
