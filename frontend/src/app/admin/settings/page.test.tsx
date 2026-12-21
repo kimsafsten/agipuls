@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import SettingsPage from "./page";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, NetworkError } from "@/lib/api";
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -34,6 +34,7 @@ function writeCalls() {
 describe("SettingsPage", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
+    vi.restoreAllMocks();
   });
 
   it("shows an error message when the list cannot be loaded", async () => {
@@ -167,6 +168,80 @@ describe("SettingsPage", () => {
     expect(writeCalls()).toEqual([
       ["/api/secretaries/s1/password", { method: "PUT", body: JSON.stringify({ password: "NewPass456!" }) }],
     ]);
+  });
+
+  it("warns that a password reset signs the account out", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Återställ lösenord för anna" }));
+
+    expect(screen.getByText("Alla som är inloggade på kontot loggas ut.")).toBeInTheDocument();
+  });
+
+  it("deletes an account once the admin has confirmed", async () => {
+    mockApi();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Ta bort kontot anna" }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Ta bort sekreterarkontot "anna"?'));
+    expect(writeCalls()).toEqual([["/api/secretaries/s1", { method: "DELETE" }]]);
+  });
+
+  // GET returns anna until a DELETE has been made; the DELETE itself can still fail.
+  function mockDeletion(deleteError?: Error) {
+    let gone = false;
+    vi.mocked(apiFetch).mockImplementation(async (_path: string, options: RequestInit = {}) => {
+      if (!options.method) return gone ? [] : [{ id: "s1", username: "anna" }];
+      gone = true;
+      if (deleteError) throw deleteError;
+      return undefined;
+    });
+  }
+
+  it.each([
+    ["succeeds", undefined],
+    ["finds the account already gone", new ApiError(404, "Not Found")],
+    ["gets no answer", new NetworkError()],
+  ])("says the account is deleted and moves focus when the deletion %s", async (_case, deleteError) => {
+    mockDeletion(deleteError);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Ta bort kontot anna" }));
+
+    expect(await screen.findByText("Kontot har tagits bort.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ta bort kontot anna" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sekreterarkonton" })).toHaveFocus();
+  });
+
+  it("does not delete an account when the admin cancels", async () => {
+    mockApi();
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Ta bort kontot anna" }));
+
+    expect(writeCalls()).toEqual([]);
+  });
+
+  it("says when an account could not be deleted", async () => {
+    mockApi(new Error("boom"));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Ta bort kontot anna" }));
+
+    expect(await screen.findByText(/kunde inte ta bort kontot/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ta bort kontot anna" })).toBeEnabled();
+    expect(screen.queryByText("Kontot har tagits bort.")).not.toBeInTheDocument();
   });
 
   it("keeps the form open when saving fails", async () => {

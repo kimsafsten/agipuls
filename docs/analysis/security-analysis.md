@@ -53,7 +53,7 @@ None found.
 | Finding | Where | Issue |
 |---|---|---|
 | S1. Fixed. Sign-in attempts were only limited per address (20 a minute), with no limit per account, and the only password rule was 8 characters. Someone changing address could guess without limit. Now an account name is blocked for 15 minutes after 10 failed attempts, and common passwords are refused. See below | `AuthController.cs`, `SecretariesController.cs` | #190 |
-| S2 | Withheld | #191 |
+| S2. Fixed. A secretary's sign-in could not be ended. It lasts 10 hours, it kept working after the admin had reset the password, and a secretary account could not be deleted, so a former secretary kept access until someone reset the password. Now a password reset or a deletion ends the account's sessions at once. See below | `SecretarySession.cs`, `SecretariesController.cs` | #191 |
 | S3 | Withheld | #192 |
 | H1. The site sends no `Strict-Transport-Security`, `Content-Security-Policy`, `frame-ancestors`, `X-Content-Type-Options` or `Referrer-Policy` header, and names its framework in `X-Powered-By`. The sign-in token is kept in `localStorage`, so a content security policy is the second line of defence if a script injection ever appears | `agipuls.caddy`, `next.config.ts` | #196 |
 | H2. There is no way to erase or anonymise a competitor on request, and the site has no privacy notice. Names stay public in old results, and emails stay in the database. The rule designed for this is deferred (see the architecture decisions) | Public pages, data model | #197 |
@@ -76,6 +76,23 @@ What remains:
   anyone already signed in.
 - The counts are kept in memory and are forgotten when the API restarts.
 - Passwords set before the fix are not checked.
+
+#### S2: ending a session
+
+Confirmed locally at the time of the analysis: a secretary's token still worked after the admin had reset the
+password, and `DELETE` on the account answered 405. The fix:
+
+- Every secretary account has a security stamp that is copied into its tokens. On each request the API checks that
+  the account still exists and that the stamp is the same.
+- Resetting the password changes the stamp. An admin can also delete the account, which removes its class locks.
+  Renaming it keeps the sessions.
+
+What remains:
+
+- An organizer's token can't be ended before it expires, since the password can't be changed (#101). Replacing the
+  signing key ends every session.
+- "Logga ut" only removes the token from that device, since several devices can share one account.
+- A token still lasts 10 hours, to cover a competition day.
 
 ### Nice to have
 

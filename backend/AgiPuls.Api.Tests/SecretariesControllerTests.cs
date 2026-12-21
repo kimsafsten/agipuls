@@ -302,7 +302,39 @@ public class SecretariesControllerTests
     }
 
     [Fact]
-    public async Task UpdateAndResetPassword_ForAnotherOrganizersSecretary_ReturnNotFound()
+    public async Task Delete_RemovesOnlyThatAccount()
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+        var anna = await CreateSecretary(controller, "anna");
+        await CreateSecretary(controller, "bertil");
+
+        var result = await controller.Delete(anna.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.False(await CanLogIn(db, "anna", Password));
+        Assert.True(await CanLogIn(db, "bertil", Password));
+    }
+
+    [Fact]
+    public async Task Delete_LiftsABlockOnTheUsername()
+    {
+        using var db = CreateDb();
+        var attempts = new LoginAttemptTracker(TimeProvider.System);
+        var controller = CreateController(db, Guid.NewGuid(), attempts);
+        var created = await CreateSecretary(controller, "anna");
+        for (var i = 0; i < LoginAttemptTracker.MaxAttempts; i++)
+        {
+            attempts.TryRegister("anna", out _);
+        }
+
+        await controller.Delete(created.Id);
+
+        Assert.True(attempts.TryRegister("anna", out _));
+    }
+
+    [Fact]
+    public async Task UpdateResetPasswordAndDelete_ForAnotherOrganizersSecretary_ReturnNotFound()
     {
         using var db = CreateDb();
         var owner = CreateController(db, Guid.NewGuid());
@@ -311,9 +343,11 @@ public class SecretariesControllerTests
 
         var update = await intruder.Update(created.Id, new("mallory"));
         var reset = await intruder.ResetPassword(created.Id, new("NewPass456!"));
+        var delete = await intruder.Delete(created.Id);
 
         Assert.IsType<NotFoundResult>(update.Result);
         Assert.IsType<NotFoundResult>(reset);
+        Assert.IsType<NotFoundResult>(delete);
         Assert.True(await CanLogIn(db, "anna", Password));
     }
 }

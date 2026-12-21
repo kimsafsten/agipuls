@@ -102,7 +102,7 @@ namespace AgiPuls.Api.Controllers
             return SecretaryDto.FromModel(secretary);
         }
 
-        // Tokens already issued to the secretary stay valid until they expire.
+        // Signs out everyone using the account.
         [HttpPut("{id}/password")]
         public async Task<IActionResult> ResetPassword(Guid id, ResetPasswordRequest request)
         {
@@ -118,9 +118,29 @@ namespace AgiPuls.Api.Controllers
             }
 
             secretary.PasswordHash = HashPassword(secretary, request.Password);
+            secretary.SecurityStamp = Guid.NewGuid();
             await Db.SaveChangesAsync();
 
             // A new password also lifts a block, so a secretary who forgot theirs can sign in at once.
+            attempts.Clear(secretary.Username.ToLowerInvariant());
+
+            return NoContent();
+        }
+
+        // Results don't record who entered them, so only the account and its class locks are removed.
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> Delete(Guid id)
+        {
+            var secretary = await GetOwnedSecretaryAsync(id);
+            if (secretary is null)
+            {
+                return NotFound();
+            }
+
+            Db.Secretaries.Remove(secretary);
+            await Db.SaveChangesAsync();
+
+            // So that a new account with the same name does not inherit a block.
             attempts.Clear(secretary.Username.ToLowerInvariant());
 
             return NoContent();
