@@ -36,7 +36,7 @@ export default function RegisterPage() {
     e.preventDefault();
     setError(null);
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
+    if (password.trim().length < MIN_PASSWORD_LENGTH) {
       setError(`Lösenordet måste vara minst ${MIN_PASSWORD_LENGTH} tecken.`);
       return;
     }

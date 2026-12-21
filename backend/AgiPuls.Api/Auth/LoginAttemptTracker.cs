@@ -31,8 +31,11 @@ public sealed class LoginAttemptTracker(TimeProvider time)
                 return false;
             }
 
-            attempts[identifier] = (entry.Count + 1, entry.Ends);
-            isLastAttempt = entry.Count + 1 == MaxAttempts;
+            var count = entry.Count + 1;
+            isLastAttempt = count == MaxAttempts;
+
+            // The block lasts a full window from the attempt that causes it, not from the first one counted.
+            attempts[identifier] = (count, isLastAttempt ? now + Window : entry.Ends);
             return true;
         }
     }
