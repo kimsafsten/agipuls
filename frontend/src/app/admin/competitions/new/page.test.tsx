@@ -27,7 +27,7 @@ describe("NewCompetitionPage", () => {
 
     await user.type(screen.getByLabelText("Namn"), "Club Championship");
     await user.type(screen.getByLabelText("Plats"), "Malmö");
-    await user.type(screen.getByLabelText("Datum"), "2027-05-01");
+    await user.type(screen.getByLabelText("Datum"), "2099-05-01");
     await user.type(screen.getByLabelText("Kontakt-e-post"), "admin@example.com");
     await user.click(screen.getByRole("button", { name: "Skapa" }));
 
@@ -36,7 +36,7 @@ describe("NewCompetitionPage", () => {
       body: JSON.stringify({
         name: "Club Championship",
         location: "Malmö",
-        date: "2027-05-01",
+        date: "2099-05-01",
         contactEmail: "admin@example.com",
       }),
     });

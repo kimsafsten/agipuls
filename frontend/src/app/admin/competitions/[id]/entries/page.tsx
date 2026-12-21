@@ -254,7 +254,9 @@ export default function EntriesPage() {
                     {entry.dogBreed && <span className="text-gray-600"> ({entry.dogBreed})</span>}
                   </span>
                   <span className="ml-2 text-sm text-gray-600">
-                    {classLabel(entryClass(entry))} · {entry.handlerName} · {entry.handlerEmail}
+                    {classLabel(entryClass(entry))} · {entry.handlerName}
+                    {/* Empty once the handler is anonymized. */}
+                    {entry.handlerEmail && ` · ${entry.handlerEmail}`}
                   </span>
                 </div>
                 <div className="flex shrink-0 gap-3">

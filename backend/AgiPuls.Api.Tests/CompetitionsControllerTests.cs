@@ -15,9 +15,11 @@ public partial class CompetitionsControllerTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options);
 
+    private static readonly DateOnly Today = new(2026, 12, 21);
+
     private static CompetitionsController CreateController(AgiPulsDbContext db, Guid organizerId)
     {
-        var controller = new CompetitionsController(db);
+        var controller = new CompetitionsController(db, new FixedClock(Today));
         var user = new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim(ClaimTypes.Role, "Admin"),
@@ -50,6 +52,47 @@ public partial class CompetitionsControllerTests
 
         var dto = Assert.Single(list.Value!);
         Assert.Equal("Club Championship", dto.Name);
+    }
+
+    [Theory]
+    [InlineData("2026-12-21", true)]
+    [InlineData("2027-05-01", true)]
+    [InlineData("2026-12-20", false)]
+    [InlineData("2025-12-22", false)] // the wrong year
+    public async Task Create_RefusesADateThatHasPassed(string date, bool accepted)
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+
+        var result = await controller.Create(ValidRequest() with { Date = DateOnly.Parse(date) });
+
+        Assert.Equal(accepted, result.Result is CreatedAtActionResult);
+        Assert.Equal(accepted ? 1 : 0, await db.Competitions.CountAsync());
+    }
+
+    [Fact]
+    public async Task Update_OfAHeldCompetition_KeepsItsDateButAcceptsNoOtherPastOne()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var held = new Competition
+        {
+            OrganizerId = organizerId,
+            Name = "Held",
+            Location = "Malmö",
+            Date = Today.AddDays(-3),
+            ContactEmail = "club@example.com",
+        };
+        db.Competitions.Add(held);
+        await db.SaveChangesAsync();
+        var controller = CreateController(db, organizerId);
+
+        var renamed = await controller.Update(held.Id, ValidRequest() with { Date = held.Date });
+        var moved = await controller.Update(held.Id, ValidRequest() with { Date = Today.AddDays(-20) });
+
+        Assert.Equal("Club Championship", renamed.Value!.Name);
+        Assert.IsType<BadRequestObjectResult>(moved.Result);
+        Assert.Equal(Today.AddDays(-3), held.Date);
     }
 
     [Fact]

@@ -13,6 +13,11 @@ export type CompetitionDto = CompetitionFormValues & { id: string };
 
 const emptyValues: CompetitionFormValues = { name: "", location: "", date: "", contactEmail: "" };
 
+// Today's date in Sweden as yyyy-MM-dd, the format of a date input.
+function todayInSweden() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
+}
+
 export default function CompetitionForm({
   initialValues = emptyValues,
   onSubmit,
@@ -35,6 +40,13 @@ export default function CompetitionForm({
 
     if (!values.name.trim() || !values.location.trim() || !values.contactEmail.trim() || !values.date) {
       setError("Namn, plats, datum och kontakt-e-post är obligatoriska.");
+      return;
+    }
+
+    // The API refuses this too: names are anonymized some days after the date, so a mistyped year
+    // must not get through. A competition that has been held keeps its date.
+    if (values.date !== initialValues.date && values.date < todayInSweden()) {
+      setError("Datumet har passerat. Välj i dag eller ett senare datum.");
       return;
     }
 
