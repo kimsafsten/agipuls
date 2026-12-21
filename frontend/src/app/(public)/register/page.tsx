@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError, apiFetch } from "@/lib/api";
 import { homePathForRole, setSession } from "@/lib/auth";
+import { COMMON_PASSWORD_MESSAGE, isCommonPasswordError } from "@/lib/passwords";
 
 type LoginResponse = { token: string; role: string };
 
@@ -15,6 +16,7 @@ function errorMessageFor(err: unknown): string {
     if (err.status === 403) return "Fel inbjudningskod, eller så är registreringen stängd just nu.";
     if (err.status === 429) return "För många försök. Vänta en minut och försök igen.";
     if (err.status === 409) return "E-postadressen används redan.";
+    if (isCommonPasswordError(err)) return COMMON_PASSWORD_MESSAGE;
     if (err.status === 400) return "Kontrollera att alla fält är ifyllda och att e-postadressen är giltig.";
   }
   return "Det gick inte att skapa kontot. Försök igen.";

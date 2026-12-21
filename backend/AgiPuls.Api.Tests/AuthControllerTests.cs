@@ -5,8 +5,10 @@ using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -25,12 +27,74 @@ public class AuthControllerTests
 
     private const string InviteCode = "club-invite-2026";
 
-    private static AuthController CreateController(AgiPulsDbContext db, string? inviteCode = InviteCode) =>
+    private static AuthController CreateController(
+        AgiPulsDbContext db, string? inviteCode = InviteCode, LoginAttemptTracker? attempts = null) =>
         new(db, CreateTokenService(), new ConfigurationBuilder()
             .AddInMemoryCollection(inviteCode is null
                 ? []
                 : [new KeyValuePair<string, string?>("Registration:InviteCode", inviteCode)])
-            .Build());
+            .Build(), attempts ?? new LoginAttemptTracker(TimeProvider.System), NullLogger<AuthController>.Instance);
+
+    private static async Task<int?> FailToLogIn(AuthController controller, string identifier, int times)
+    {
+        int? lastStatus = null;
+        for (var i = 0; i < times; i++)
+        {
+            var result = await controller.Login(new AuthController.LoginRequest(identifier, "WrongPassword"));
+            lastStatus = (result.Result as IStatusCodeActionResult)?.StatusCode;
+        }
+
+        return lastStatus;
+    }
+
+    [Fact]
+    public async Task Login_AfterTooManyFailures_RefusesEvenTheRightPassword()
+    {
+        using var db = await SeedAsync();
+        var controller = CreateController(db);
+
+        var lastAllowed = await FailToLogIn(controller, "admin@example.com", LoginAttemptTracker.MaxAttempts);
+        var result = await controller.Login(new AuthController.LoginRequest(" Admin@Example.com ", "AdminPass123!"));
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, lastAllowed);
+        Assert.Equal(StatusCodes.Status429TooManyRequests, (result.Result as IStatusCodeActionResult)?.StatusCode);
+        Assert.Null(result.Value);
+    }
+
+    [Fact]
+    public async Task Login_WithAnUnknownName_IsBlockedLikeARealOne()
+    {
+        using var db = await SeedAsync();
+        var controller = CreateController(db);
+
+        var status = await FailToLogIn(controller, "nobody", LoginAttemptTracker.MaxAttempts + 1);
+
+        Assert.Equal(StatusCodes.Status429TooManyRequests, status);
+    }
+
+    [Fact]
+    public async Task Login_ThatSucceeds_ForgetsEarlierFailures()
+    {
+        using var db = await SeedAsync();
+        var controller = CreateController(db);
+
+        await FailToLogIn(controller, "sekreterare", LoginAttemptTracker.MaxAttempts - 1);
+        await controller.Login(new AuthController.LoginRequest("sekreterare", "SecPass123!"));
+        var status = await FailToLogIn(controller, "sekreterare", LoginAttemptTracker.MaxAttempts);
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, status);
+    }
+
+    [Fact]
+    public async Task Login_WithAnOverlongName_IsRefusedAndNotCounted()
+    {
+        using var db = await SeedAsync();
+        var controller = CreateController(db);
+
+        var status = await FailToLogIn(controller, new string('a', 255), LoginAttemptTracker.MaxAttempts + 1);
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, status);
+    }
 
     private static AuthController.RegisterRequest ValidRegistration(
         string email = "new@club.se", string inviteCode = InviteCode) =>
@@ -248,6 +312,8 @@ public class AuthControllerTests
     [InlineData("Ny Klubb", "not-an-email", "NewPass123!")]
     [InlineData("Ny Klubb", "", "NewPass123!")]
     [InlineData("Ny Klubb", "new@club.se", "short")]
+    [InlineData("Ny Klubb", "new@club.se", "password123")]
+    [InlineData("Ny Klubb", "new@club.se", "new@club.se")]
     [InlineData("Ny Klubb", "new@club.se", "")]
     public async Task Register_WithInvalidFields_ReturnsBadRequest(string name, string email, string password)
     {

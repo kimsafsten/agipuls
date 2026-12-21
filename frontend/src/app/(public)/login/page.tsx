@@ -36,7 +36,7 @@ export default function LoginPage() {
         err instanceof NetworkError
           ? "Ingen anslutning till servern. Försök igen om en stund."
           : err instanceof ApiError && err.status === 429
-            ? "För många försök. Vänta en minut och försök igen."
+            ? "För många försök. Vänta några minuter och försök igen."
             : "Fel e-post/användarnamn eller lösenord.",
       );
     } finally {
