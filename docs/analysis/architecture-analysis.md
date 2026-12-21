@@ -67,7 +67,7 @@ No issues have been created for these.
 - Logging, monitoring and a health check (#127).
 - Loading and error states with a way to try again (#159).
 - One class name everywhere (#153) and shared UI components (#158).
-- End-to-end tests (#128).
+- End-to-end tests (#128), added after this analysis.
 
 ## Changes made in this analysis
 

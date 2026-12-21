@@ -50,6 +50,95 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    # The deploy waits for this job, so a hang should not run for the default six hours.
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: agipuls_e2e
+          # No password: the database only lives for this job and is only reachable from its runner.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Development, for the invite code and seed names in appsettings.Development.json.
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://localhost:5134
+      ConnectionStrings__AgiPulsDb: Host=localhost;Port=5432;Database=agipuls_e2e;Username=postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: "11.0.x"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Create throwaway secrets
+        run: |
+          password="$(openssl rand -hex 16)"
+          {
+            echo "Jwt__Key=$(openssl rand -base64 32)"
+            echo "Seed__OrganizerPassword=$password"
+            echo "Seed__SecretaryPassword=$password"
+            echo "CYPRESS_organizerPassword=$password"
+            echo "CYPRESS_secretaryPassword=$password"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the API
+        working-directory: backend
+        run: dotnet build AgiPuls.Api --configuration Release
+
+      - name: Build the frontend
+        working-directory: frontend
+        # --ignore-scripts also skips the download of Cypress itself, so it is installed separately.
+        run: |
+          npm ci --ignore-scripts
+          ./node_modules/.bin/cypress install
+          npm run build
+          cp -r .next/static .next/standalone/.next/
+
+      - name: Start the API
+        working-directory: backend/AgiPuls.Api
+        run: nohup dotnet run --no-build --configuration Release --no-launch-profile > "$RUNNER_TEMP/api.log" 2>&1 &
+
+      - name: Start the frontend
+        working-directory: frontend/.next/standalone
+        run: HOSTNAME=localhost PORT=3000 nohup node server.js > "$RUNNER_TEMP/web.log" 2>&1 &
+
+      - name: Wait for both to answer
+        # Not the list of competitions: it is cached for a few seconds, and an empty copy could
+        # then be served to the first test that reads it.
+        run: |
+          for url in http://localhost:5134/api/public/competitions/today http://localhost:3000/login; do
+            curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors "$url" > /dev/null
+          done
+
+      - name: Run Cypress
+        working-directory: frontend
+        run: npm run e2e
+
+      - name: Keep the screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: e2e-failure
+          path: |
+            frontend/cypress/screenshots
+            ${{ runner.temp }}/api.log
+            ${{ runner.temp }}/web.log
+
   sonar:
     name: SonarCloud analysis
     runs-on: ubuntu-latest
@@ -124,7 +213,7 @@ jobs:
 
   deploy:
     name: Deploy to agipuls.se
-    needs: [backend, frontend]
+    needs: [backend, frontend, e2e]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Never run two deploys at the same time.

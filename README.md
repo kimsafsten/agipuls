@@ -47,13 +47,22 @@ npm test
 
 ### Frontend end-to-end tests (Cypress)
 
-With `npm run dev` running, in another terminal:
+The specs are in `frontend/cypress/e2e/`:
+
+- `competition-day.cy.ts` follows one competition from setting it up to the public results, against the real backend and database.
+- `back-button.cy.ts` tests the back button on the result screen and answers every API request itself.
+- `result-screen-width.cy.ts` checks that the result screen fits a phone, also with the API stubbed.
+
+With the backend and `npm run dev` running, in another terminal (PowerShell):
 
 ```
 cd frontend
 npx cypress install   # once: npm install does not download the Cypress binary
+$env:CYPRESS_organizerPassword = "<your Seed:OrganizerPassword>"
+$env:CYPRESS_secretaryPassword = "<your Seed:SecretaryPassword>"
 npm run e2e           # or `npm run e2e:open` for the interactive runner
 ```
 
-The backend is not needed: the specs in `frontend/cypress/e2e/` answer every API request themselves.
-They are not part of CI yet.
+The passwords are the ones the database was seeded with. Every run adds a competition to the database the backend uses. To keep it out of your development data, set `ConnectionStrings__AgiPulsDb` to another database before starting the backend.
+
+CI runs all the specs against a throwaway database (the `e2e` job in `.github/workflows/ci.yml`), and the deploy waits for it.
