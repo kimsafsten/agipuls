@@ -98,6 +98,9 @@ Neon's Free plan can only restore 6 hours back. `backup.sh` therefore runs on th
 server every 6 hours and keeps about 30 days of dumps in `~/backups/agipuls`,
 outside both Neon and this repository. The dumps contain personal data.
 
+A restored dump brings back data that has since been erased by hand, see
+[docs/erasure-requests.md](../docs/erasure-requests.md).
+
 ### Setup, once
 
 1. Create the folder and the settings file:
