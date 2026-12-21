@@ -37,6 +37,8 @@ Initials together with the dog's name can still identify a person, so what is le
 upcoming or less than 10 days old gets their name replaced by initials and their email deleted. There is no way back.
 
 - New competition dates in the past are refused, so that a mistyped year does not anonymize the entries.
+- If something is anonymized by mistake, restoring a backup is not enough, because the API anonymizes again when it
+  starts. Correct the competition date in the restored database before starting the API.
 - After 10 days, importing the same spreadsheet again does not recognize the anonymized entries and would add them
   a second time.
 - The club's own registration forms, spreadsheets and printouts are not touched.

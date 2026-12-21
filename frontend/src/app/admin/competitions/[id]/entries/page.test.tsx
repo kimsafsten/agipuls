@@ -159,6 +159,14 @@ describe("EntriesPage", () => {
     expect((await screen.findByText("Rex")).closest("s")).toBeNull();
   });
 
+  it("leaves out the email and its separator for an anonymized entry", async () => {
+    mockApi([{ ...entries[0], handlerName: "A.A.", handlerEmail: "" }]);
+
+    renderPage();
+
+    expect(await screen.findByText(/A\.A\./)).toHaveTextContent(/^Blåbär A M · A\.A\.$/);
+  });
+
   it("shows an error message when the classes fetch fails while the add form is open", async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string) => {
       if (path === "/api/competitions/comp-1/entries") return entries;
