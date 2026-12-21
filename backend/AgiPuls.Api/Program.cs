@@ -62,6 +62,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 builder.Services.AddAuthRateLimiting();
+builder.Services.AddSingleton<LoginAttemptTracker>();
 
 // The API runs behind a reverse proxy (Render), so without this every request would appear to come
 // from the proxy's address and share one rate-limit bucket. Only X-Forwarded-For is read. The proxy

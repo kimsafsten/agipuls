@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
@@ -31,9 +32,10 @@ public class SecretariesControllerTests
         return new AgiPulsDbContext(options.Options);
     }
 
-    private static SecretariesController CreateController(AgiPulsDbContext db, Guid organizerId)
+    private static SecretariesController CreateController(
+        AgiPulsDbContext db, Guid organizerId, LoginAttemptTracker? attempts = null)
     {
-        var controller = new SecretariesController(db);
+        var controller = new SecretariesController(db, attempts ?? new LoginAttemptTracker(TimeProvider.System));
         var user = new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim(ClaimTypes.Role, "Admin"),
@@ -66,7 +68,10 @@ public class SecretariesControllerTests
             ExpiryMinutes = 60,
         }));
 
-        var result = await new AuthController(db, tokenService, new ConfigurationBuilder().Build()).Login(new(username, password));
+        var controller = new AuthController(
+            db, tokenService, new ConfigurationBuilder().Build(),
+            new LoginAttemptTracker(TimeProvider.System), NullLogger<AuthController>.Instance);
+        var result = await controller.Login(new(username, password));
 
         return result.Value?.Role == "Secretary";
     }
@@ -99,6 +104,8 @@ public class SecretariesControllerTests
     [InlineData("   ", Password)]
     [InlineData("anna", "short")]
     [InlineData("anna", "        ")]
+    [InlineData("anna", "password123")]
+    [InlineData("annakarin", "AnnaKarin")]
     public async Task Create_WithInvalidInput_ReturnsBadRequest(string username, string password)
     {
         using var db = CreateDb();
@@ -262,6 +269,36 @@ public class SecretariesControllerTests
 
         Assert.IsType<BadRequestObjectResult>(result);
         Assert.True(await CanLogIn(db, "anna", Password));
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithACommonPassword_ReturnsBadRequestAndKeepsTheOld()
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+        var created = await CreateSecretary(controller, "anna");
+
+        var result = await controller.ResetPassword(created.Id, new("password123"));
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.True(await CanLogIn(db, "anna", Password));
+    }
+
+    [Fact]
+    public async Task ResetPassword_LiftsABlockOnSigningIn()
+    {
+        using var db = CreateDb();
+        var attempts = new LoginAttemptTracker(TimeProvider.System);
+        var controller = CreateController(db, Guid.NewGuid(), attempts);
+        var created = await CreateSecretary(controller, "anna");
+        for (var i = 0; i < LoginAttemptTracker.MaxAttempts; i++)
+        {
+            attempts.TryRegister("anna", out _);
+        }
+
+        await controller.ResetPassword(created.Id, new("NewPass456!"));
+
+        Assert.True(attempts.TryRegister("anna", out _));
     }
 
     [Fact]

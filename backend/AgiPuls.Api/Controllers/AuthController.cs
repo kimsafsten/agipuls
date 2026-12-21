@@ -14,12 +14,16 @@ namespace AgiPuls.Api.Controllers
 {
     [ApiController]
     [Route("api/auth")]
-    public class AuthController(AgiPulsDbContext db, JwtTokenService tokenService, IConfiguration configuration)
+    public class AuthController(
+        AgiPulsDbContext db,
+        JwtTokenService tokenService,
+        IConfiguration configuration,
+        LoginAttemptTracker attempts,
+        ILogger<AuthController> logger)
         : ControllerBase
     {
         private const int MaxNameLength = 100;
         private const int MaxEmailLength = 254;
-        private const int MinPasswordLength = 8;
         private const string EmailTakenMessage = "The email address is already in use.";
 
         public record LoginRequest(string Identifier, string Password);
@@ -38,16 +42,37 @@ namespace AgiPuls.Api.Controllers
             // Usernames are stored trimmed, and tablet keyboards like to add a trailing space.
             var identifier = request.Identifier.Trim().ToLowerInvariant();
 
+            // No account has a longer name, and the tracker should not have to remember such a string.
+            if (identifier.Length > MaxEmailLength)
+            {
+                return Unauthorized();
+            }
+
+            if (!attempts.TryRegister(identifier, out var isLastAttempt))
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+
             var organizer = await db.Organizers.SingleOrDefaultAsync(o => o.Email.ToLower() == identifier);
             if (organizer is not null && VerifyPassword(organizer, organizer.PasswordHash, request.Password))
             {
+                attempts.Clear(identifier);
                 return new LoginResponse(tokenService.CreateToken(organizer), "Admin");
             }
 
             var secretary = await db.Secretaries.SingleOrDefaultAsync(s => s.Username.ToLower() == identifier);
             if (secretary is not null && VerifyPassword(secretary, secretary.PasswordHash, request.Password))
             {
+                attempts.Clear(identifier);
                 return new LoginResponse(tokenService.CreateToken(secretary), "Secretary");
+            }
+
+            if (isLastAttempt)
+            {
+                // Deliberately without the name or the address: no personal data in the logs.
+                logger.LogWarning(
+                    "Sign-in blocked for one account name after {MaxAttempts} failed attempts.",
+                    LoginAttemptTracker.MaxAttempts);
             }
 
             return Unauthorized();
@@ -124,13 +149,9 @@ namespace AgiPuls.Api.Controllers
             {
                 error = "A valid email address is required.";
             }
-            else if (string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength)
-            {
-                error = $"Password must be at least {MinPasswordLength} characters.";
-            }
             else
             {
-                error = null;
+                error = PasswordPolicy.Validate(password, email);
             }
 
             return error is null;

@@ -95,6 +95,18 @@ describe("SettingsPage", () => {
     expect(await screen.findByText(/användarnamnet är upptaget/i)).toBeInTheDocument();
   });
 
+  it("says when the password is too common", async () => {
+    mockApi(new ApiError(400, "The password is too common or the same as the account name. Choose another one."));
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(screen.getByLabelText("Användarnamn"), "anna");
+    await user.type(screen.getByLabelText("Lösenord"), "password123");
+    await user.click(screen.getByRole("button", { name: "Skapa konto" }));
+
+    expect(await screen.findByText(/lösenordet är för vanligt/i)).toBeInTheDocument();
+  });
+
   it.each(["Byt användarnamn", "Återställ lösenord"])(
     "puts focus back on the button when the form behind %j is cancelled",
     async (action) => {

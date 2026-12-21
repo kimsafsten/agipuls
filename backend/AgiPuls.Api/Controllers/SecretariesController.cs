@@ -1,3 +1,4 @@
+using AgiPuls.Api.Auth;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Identity;
@@ -8,10 +9,9 @@ using Npgsql;
 namespace AgiPuls.Api.Controllers
 {
     [Route("api/secretaries")]
-    public class SecretariesController(AgiPulsDbContext db) : AdminControllerBase(db)
+    public class SecretariesController(AgiPulsDbContext db, LoginAttemptTracker attempts) : AdminControllerBase(db)
     {
         private const int MaxUsernameLength = 50;
-        private const int MinPasswordLength = 8;
         private const string UsernameTakenMessage = "The username is already taken.";
 
         // Deliberately has no password hash: it must never leave the backend.
@@ -45,7 +45,7 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest(usernameError);
             }
 
-            if (!IsValidPassword(request.Password, out var passwordError))
+            if (PasswordPolicy.Validate(request.Password, username) is { } passwordError)
             {
                 return BadRequest(passwordError);
             }
@@ -106,19 +106,22 @@ namespace AgiPuls.Api.Controllers
         [HttpPut("{id}/password")]
         public async Task<IActionResult> ResetPassword(Guid id, ResetPasswordRequest request)
         {
-            if (!IsValidPassword(request.Password, out var passwordError))
-            {
-                return BadRequest(passwordError);
-            }
-
             var secretary = await GetOwnedSecretaryAsync(id);
             if (secretary is null)
             {
                 return NotFound();
             }
 
+            if (PasswordPolicy.Validate(request.Password, secretary.Username) is { } passwordError)
+            {
+                return BadRequest(passwordError);
+            }
+
             secretary.PasswordHash = HashPassword(secretary, request.Password);
             await Db.SaveChangesAsync();
+
+            // A new password also lifts a block, so a secretary who forgot theirs can sign in at once.
+            attempts.Clear(secretary.Username.ToLowerInvariant());
 
             return NoContent();
         }
@@ -147,15 +150,6 @@ namespace AgiPuls.Api.Controllers
                 > MaxUsernameLength => $"Username must be at most {MaxUsernameLength} characters.",
                 _ => null,
             };
-
-            return error is null;
-        }
-
-        private static bool IsValidPassword(string password, out string? error)
-        {
-            error = string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength
-                ? $"Password must be at least {MinPasswordLength} characters."
-                : null;
 
             return error is null;
         }
