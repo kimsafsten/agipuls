@@ -40,10 +40,15 @@ function hasUnsavedTime(entry: ResultEntryDto, drafts: Record<string, string>): 
   return parseDecimal(draft) !== saved;
 }
 
-// Still to be finished: not completed, not disqualified, not struck and actually there.
-function isUnscored(entry: ResultEntryDto): boolean {
+// The run is over: completed (a saved time, or marked as such), disqualified, or the dog didn't show up.
+function isRunOver(entry: ResultEntryDto): boolean {
   const r = entry.result;
-  return !entry.isStruck && r !== null && !r.isCompleted && !r.isDisqualified && r.attendanceStatus !== NOT_ARRIVED;
+  return r !== null && (r.isCompleted || r.isDisqualified || r.attendanceStatus === NOT_ARRIVED);
+}
+
+// Still to be finished: not over, not struck and with a result to fill in.
+function isUnscored(entry: ResultEntryDto): boolean {
+  return !entry.isStruck && entry.result !== null && !isRunOver(entry);
 }
 
 // The next dog to score after `currentId` in running order, wrapping around to one that was skipped.
@@ -130,9 +135,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
   const [timeDrafts, setTimeDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The latest automatic move to the next dog, for the confirmation with the way back. `from` is
-  // emptied when that confirmation is out of date; `to` stays, so that its space does too.
-  const [advance, setAdvance] = useState<{ from: ResultEntryDto | null; to: ResultEntryDto } | null>(null);
+  // The dog whose last save went through. The confirmation is worked out from it, so it can't go
+  // out of date: it is only shown while that dog's run is over.
+  const [savedId, setSavedId] = useState<string | null>(null);
 
   // Once the class has started the secretary handles what happens on the day, including a dog
   // that has to run later or earlier than planned.
@@ -193,16 +198,17 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
   const finished = classInfo.status === CLASS_STATUS.Finished;
   const locked = finished && !isCorrection;
 
-  // Shown only while the dog that was moved to is still the selected one.
-  const movedHere = advance !== null && advance.to.entryId === selected?.entryId;
-  const justSaved = movedHere && advance.from ? { from: advance.from, to: advance.to } : null;
-  // On narrow screens an empty space above the dog's name is only kept for a dog that was moved to.
-  const showConfirmationSpace = isWide || movedHere;
+  // The next dog left to score, which the "Nästa" button goes to.
+  const next = selected ? nextUnscored(entries, selected.entryId) : undefined;
+  const savedText =
+    selected && selected.entryId === savedId && isRunOver(selected)
+      ? `Sparat: ${selected.dogName} · ${statusText(selected, {})}`
+      : null;
 
   function select(entryId: string) {
     setSelectedId(entryId);
     setError(null);
-    setAdvance(null);
+    setSavedId(null);
   }
 
   async function perform(entry: ResultEntryDto, action: ResultAction) {
@@ -210,10 +216,11 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
     const { path, method, body } = requestFor(entry.entryId, entry.result, action);
 
     // Pin the selection to the entry being worked on: without an explicit selection it is derived
-    // ("first unscored"), which would move on even when the save fails.
+    // ("first unscored"), which would move on to the next dog as soon as this run is over.
     setSelectedId(entry.entryId);
     setBusy(true);
     setError(null);
+    setSavedId(null);
     try {
       const updated = await apiFetch<ResultDto>(path, { method, body: JSON.stringify(body) });
       // Show the saved result at once; placements depend on every entry in the class, so refetch,
@@ -228,26 +235,15 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
       );
       const finishedRun = isUnscored(entry) && !isUnscored({ ...entry, result: updated });
       // The reference time warning arrives with the refetch and takes room above the controls. While
-      // it can still appear, wait for it, so that it doesn't push them down under the next dog.
+      // it can still appear, wait for it: the controls stay disabled until then, so that it doesn't
+      // push "Nästa" down under a finger.
       const { usesReferenceTime, referenceTimeConfirmed, referenceTimeDue } = data!.classInfo;
       if (finishedRun && usesReferenceTime && !referenceTimeConfirmed && !referenceTimeDue) {
         await mutate();
       } else {
         void mutate();
       }
-      // Move on only when this action finished the dog's run, so that correcting an entry that was
-      // already scored (or undoing a disqualification) stays on it.
-      if (finishedRun) {
-        // A typed time that wasn't part of this save would be left behind, so stay with it.
-        const leavesUnsavedTime = action.type !== "time" && hasUnsavedTime(entry, timeDrafts);
-        const nextEntry = leavesUnsavedTime ? undefined : nextUnscored(entries, entry.entryId);
-        if (nextEntry) {
-          // Stays put if the secretary selected another row while this one was being saved.
-          setSelectedId((current) => (current === entry.entryId ? nextEntry.entryId : current));
-        }
-        // Without a move, the confirmation of an earlier one is out of date and is removed.
-        setAdvance((current) => (nextEntry ? { from: entry, to: nextEntry } : current && { ...current, from: null }));
-      }
+      setSavedId(entry.entryId);
       if (action.type === "time") {
         setTimeDrafts((drafts) => {
           const next = { ...drafts };
@@ -354,34 +350,21 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
     );
   }
 
-  const savedText = justSaved && `Sparat: ${justSaved.from.dogName}. Nu: ${justSaved.to.dogName}.`;
-
   const panel = selected && (
     <>
       {isWide && referenceTimeBox}
-      {/* On wide screens the status region is always there, so that screen readers announce what appears
-          in it. Its height is fixed, so that the controls below don't move when it is filled. */}
-      {showConfirmationSpace && (
-        <div data-testid="saved-confirmation" className="mb-4 flex h-14 items-center gap-3">
-          {/* On narrow screens the panel moves between rows, so the region outside the list announces instead. */}
-          <p
-            role={isWide ? "status" : undefined}
-            aria-hidden={!isWide}
-            className="line-clamp-2 font-medium text-green-800"
-          >
-            {savedText}
-          </p>
-          {justSaved && (
-            <button
-              type="button"
-              onClick={() => select(justSaved.from.entryId)}
-              className="h-14 max-w-[60%] shrink-0 truncate rounded border px-5 font-medium"
-            >
-              Tillbaka till {justSaved.from.dogName}
-            </button>
-          )}
-        </div>
-      )}
+      {/* The status region is always there, so that screen readers announce what appears in it. Its
+          height is fixed, so that the controls below don't move when it is filled. */}
+      <div data-testid="saved-confirmation" className="mb-4 flex h-12 items-center">
+        {/* On narrow screens the panel moves between rows, so the region outside the list announces instead. */}
+        <p
+          role={isWide ? "status" : undefined}
+          aria-hidden={!isWide}
+          className="line-clamp-2 min-w-0 flex-1 font-medium break-words text-green-800"
+        >
+          {savedText}
+        </p>
+      </div>
       {/* Keyed per dog, so an error message or a focused button doesn't carry over to the next. */}
       <ResultControls
         key={selected.entryId}
@@ -396,6 +379,8 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         timeText={typedTime(selected, timeDrafts) ?? savedTimeText(selected)}
         onTimeTextChange={(text) => setTimeDrafts((drafts) => ({ ...drafts, [selected.entryId]: text }))}
         onAction={(action) => perform(selected, action)}
+        nextDisabled={busy || !isRunOver(selected) || !next}
+        onNext={() => next && select(next.entryId)}
       />
       {!isWide && referenceTimeBox}
     </>
@@ -485,7 +470,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
 
       {!isWide && (
         <p role="status" className="sr-only">
-          {[savedText, classInfo.referenceTimeDue && REFERENCE_TIME_WARNING].filter(Boolean).join(" ")}
+          {[savedText && `${savedText}.`, classInfo.referenceTimeDue && REFERENCE_TIME_WARNING]
+            .filter(Boolean)
+            .join(" ")}
         </p>
       )}
 

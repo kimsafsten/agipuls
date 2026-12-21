@@ -247,7 +247,8 @@ describe("ResultEntry", () => {
 
     await user.click(await screen.findByRole("button", { name: "Diskvalificera" }));
 
-    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+    expect(await screen.findByText(/sparat: buster/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Diskvalificerad");
     expect(actionCalls()).toEqual([
       [
@@ -264,7 +265,8 @@ describe("ResultEntry", () => {
 
     await user.click(await screen.findByRole("button", { name: "Markera ej ankommen: Buster" }));
 
-    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+    expect(await screen.findByText(/sparat: buster/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Ej ankommen");
     expect(actionCalls()).toEqual([
       [
@@ -282,7 +284,8 @@ describe("ResultEntry", () => {
     await user.type(await screen.findByLabelText("Tid (sekunder)"), "32,45");
     await user.click(screen.getByRole("button", { name: "Spara tid" }));
 
-    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+    expect(await screen.findByText(/sparat: buster/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("32,45 s");
     expect(actionCalls()).toEqual([
       ["/api/entries/e1/result/time", { method: "PUT", body: JSON.stringify({ timeSeconds: 32.45, rowVersion: "v1" }) }],
@@ -621,7 +624,8 @@ describe("ResultEntry", () => {
 
       await user.click(await screen.findByRole("button", { name: "Öka Vägringar" }));
 
-      expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+      expect(await screen.findByText(/sparat: buster/i)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("DiskvalificeradVägringar 3");
       await user.click(screen.getByRole("button", { name: /buster ·/i }));
       expect(screen.getByText("Diskvalificerad (3 vägringar)", { selector: "p" })).toBeInTheDocument();
@@ -681,7 +685,8 @@ describe("ResultEntry", () => {
 
       await user.click(await screen.findByRole("button", { name: "Markera som klar" }));
 
-      expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
+      expect(await screen.findByText(/sparat: buster/i)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Klar");
       expect(actionCalls()).toEqual([
         [
@@ -932,7 +937,7 @@ describe("ResultEntry correcting a finished class", () => {
   });
 });
 
-describe("ResultEntry moving on after a run is scored", () => {
+describe("ResultEntry going to the next dog", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
   });
@@ -950,20 +955,77 @@ describe("ResultEntry moving on after a run is scored", () => {
     return screen.findByRole("heading", { name: new RegExp(`· ${name}$`) });
   }
 
+  function nextButton() {
+    return screen.getByRole("button", { name: "Nästa" });
+  }
+
   async function disqualify(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole("button", { name: "Diskvalificera" }));
   }
 
-  it("moves to the next dog in running order and says what was saved", async () => {
+  it.each([
+    ["a time is saved", "Spara tid", { timeSeconds: 32.45, isCompleted: true }, "Sparat: Buster · 32,45 s"],
+    ["the dog is disqualified", "Diskvalificera", { isDisqualified: true }, "Sparat: Buster · Diskvalificerad"],
+    ["the dog is marked as not arrived", "Markera ej ankommen: Buster", { attendanceStatus: 1 }, "Sparat: Buster · Ej ankommen"],
+  ])("stays on the dog and says what was saved when %s", async (_name, button, change, confirmation) => {
+    mockApi(makeThreeDogs(), { ...baseResult, ...change, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.type(await screen.findByLabelText("Tid (sekunder)"), "32,45");
+    await user.click(screen.getByRole("button", { name: button }));
+
+    expect(await screen.findByText(confirmation)).toBeInTheDocument();
+    expect(await dogHeading("Buster")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /buster ·/i })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("stays on the dog when a refusal disqualifies it", async () => {
+    mockApi(makeThreeDogs({ first: { refusals: 2 } }), { ...baseResult, refusals: 3, isDisqualified: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Öka Vägringar" }));
+
+    expect(await screen.findByText("Sparat: Buster · Diskvalificerad")).toBeInTheDocument();
+    expect(await dogHeading("Buster")).toBeInTheDocument();
+  });
+
+  it("stays on the dog when it is marked as completed under a rule set without time", async () => {
+    mockApi(makeThreeDogs({ allowNoTimeResults: true }), { ...baseResult, isCompleted: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Markera som klar" }));
+
+    expect(await screen.findByText("Sparat: Buster · Klar")).toBeInTheDocument();
+    expect(await dogHeading("Buster")).toBeInTheDocument();
+    expect(nextButton()).toBeEnabled();
+  });
+
+  it("has a Nästa button that can't be pressed while the dog's run is not over", async () => {
+    mockApi(makeThreeDogs());
+    renderResultEntry();
+
+    expect(await dogHeading("Buster")).toBeInTheDocument();
+    expect(nextButton()).toBeDisabled();
+  });
+
+  it("goes to the next dog in running order with Nästa", async () => {
     mockApi(makeThreeDogs(), disqualified);
     const user = userEvent.setup();
     renderResultEntry();
 
     await disqualify(user);
+    await user.click(await waitFor(() => {
+      expect(nextButton()).toBeEnabled();
+      return nextButton();
+    }));
 
     expect(await dogHeading("Rex")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /rex ·/i })).toHaveAttribute("aria-current", "true");
-    expect(screen.getByText("Sparat: Buster. Nu: Rex.")).toBeInTheDocument();
+    expect(screen.queryByText(/sparat:/i)).not.toBeInTheDocument();
+    expect(nextButton()).toBeDisabled();
   });
 
   it("skips dogs that are already scored", async () => {
@@ -972,6 +1034,8 @@ describe("ResultEntry moving on after a run is scored", () => {
     renderResultEntry();
 
     await disqualify(user);
+    await waitFor(() => expect(nextButton()).toBeEnabled());
+    await user.click(nextButton());
 
     expect(await dogHeading("Mille")).toBeInTheDocument();
   });
@@ -983,11 +1047,13 @@ describe("ResultEntry moving on after a run is scored", () => {
 
     await user.click(await screen.findByRole("button", { name: /mille ·/i }));
     await disqualify(user);
+    await waitFor(() => expect(nextButton()).toBeEnabled());
+    await user.click(nextButton());
 
     expect(await dogHeading("Buster")).toBeInTheDocument();
   });
 
-  it("stays on the last unscored dog", async () => {
+  it("can't be pressed when no dog is left to score", async () => {
     mockApi(makeData({ second: { timeSeconds: 30 } }), disqualified);
     const user = userEvent.setup();
     renderResultEntry();
@@ -996,20 +1062,44 @@ describe("ResultEntry moving on after a run is scored", () => {
 
     expect(await screen.findByRole("button", { name: "Ta bort diskvalificering" })).toBeInTheDocument();
     expect(await dogHeading("Buster")).toBeInTheDocument();
-    expect(screen.queryByText(/sparat:/i)).not.toBeInTheDocument();
+    expect(nextButton()).toBeDisabled();
   });
 
-  it("returns to the previous dog with one tap", async () => {
-    mockApi(makeData(), disqualified);
+  it("can be pressed on a dog that was scored earlier", async () => {
+    mockApi(makeThreeDogs({ first: { timeSeconds: 32.45 } }));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
+    await user.click(nextButton());
+
+    expect(await dogHeading("Rex")).toBeInTheDocument();
+  });
+
+  it("can't be pressed while a save is on its way", async () => {
+    mockApi(makeThreeDogs({ first: { timeSeconds: 32.45 } }), new Promise<never>(() => {}));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
+    expect(nextButton()).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Öka 5-fel" }));
+
+    expect(nextButton()).toBeDisabled();
+  });
+
+  it("takes the confirmation away when the disqualification is undone", async () => {
+    mockApi(makeThreeDogs(), disqualified);
     const user = userEvent.setup();
     renderResultEntry();
 
     await disqualify(user);
-    await user.click(await screen.findByRole("button", { name: "Tillbaka till Buster" }));
+    expect(await screen.findByText("Sparat: Buster · Diskvalificerad")).toBeInTheDocument();
+    mockApi(makeThreeDogs(), { ...baseResult, rowVersion: "v3" });
+    await user.click(screen.getByRole("button", { name: "Ta bort diskvalificering" }));
 
-    expect(await dogHeading("Buster")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ta bort diskvalificering" })).toBeInTheDocument();
-    expect(screen.queryByText(/sparat:/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/sparat:/i)).not.toBeInTheDocument());
+    expect(nextButton()).toBeDisabled();
   });
 
   it("stays when a scored time is corrected", async () => {
@@ -1055,6 +1145,7 @@ describe("ResultEntry moving on after a run is scored", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(await dogHeading("Buster")).toBeInTheDocument();
+    expect(screen.queryByText(/sparat:/i)).not.toBeInTheDocument();
   });
 
   it("stays on the row the secretary selected while the save was in flight", async () => {
@@ -1084,6 +1175,8 @@ describe("ResultEntry moving on after a run is scored", () => {
     await user.click(screen.getByRole("button", { name: "Spara tid" }));
     expect(screen.getByText(/ange tiden i sekunder/i)).toBeInTheDocument();
     await disqualify(user);
+    await waitFor(() => expect(nextButton()).toBeEnabled());
+    await user.click(nextButton());
 
     expect(await dogHeading("Rex")).toBeInTheDocument();
     expect(screen.queryByText(/ange tiden i sekunder/i)).not.toBeInTheDocument();
@@ -1106,26 +1199,13 @@ describe("ResultEntry moving on after a run is scored", () => {
     expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("");
     expect(screen.getByRole("button", { name: /buster ·/i })).not.toHaveTextContent("Tid ej sparad");
     expect(hasUnsavedChanges()).toBe(false);
-    expect(screen.queryByText(/sparat:/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/sparat: buster/i)).toBeInTheDocument();
 
     mockApi(makeData(), { ...baseResult, rowVersion: "v3" });
     await user.click(undoButton);
 
     await waitFor(() => expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("32,45"));
     expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Tid ej sparad");
-  });
-
-  it("removes the confirmation when the last dog is scored", async () => {
-    mockApi(makeData(), disqualified);
-    const user = userEvent.setup();
-    renderResultEntry();
-
-    await disqualify(user);
-    expect(await screen.findByText("Sparat: Buster. Nu: Rex.")).toBeInTheDocument();
-    await disqualify(user);
-
-    expect(await screen.findByRole("button", { name: "Ta bort diskvalificering" })).toBeInTheDocument();
-    expect(screen.queryByText(/sparat:/i)).not.toBeInTheDocument();
   });
 });
 
@@ -1364,29 +1444,35 @@ describe("ResultEntry layout", () => {
     expect(panel.scrollTop).toBe(0);
   });
 
-  it("keeps space for the confirmation on a wide screen", async () => {
+  it.each([
+    ["wide", false],
+    ["narrow", true],
+  ])("has room for the confirmation, and Nästa next to Diskvalificera, on a %s screen", async (_, narrow) => {
+    if (narrow) mockNarrowScreen();
     mockApi(makeData());
     renderResultEntry();
 
     expect(await screen.findByTestId("saved-confirmation")).toHaveTextContent(/^$/);
+    const next = screen.getByRole("button", { name: "Nästa" });
+    expect(next).toBeDisabled();
+    expect(next.parentElement).toBe(screen.getByRole("button", { name: "Diskvalificera" }).parentElement);
   });
 
-  it("has no empty space above the name on a narrow screen until a dog is moved to", async () => {
+  it("keeps the space the same when a dog is saved and when its confirmation goes", async () => {
     mockNarrowScreen();
     mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
     const user = userEvent.setup();
     renderResultEntry();
-    await rowOf("buster");
-    expect(screen.queryByTestId("saved-confirmation")).not.toBeInTheDocument();
+    const space = await screen.findByTestId("saved-confirmation");
 
     await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+    await waitFor(() => expect(space).toHaveTextContent("Sparat: Buster · Diskvalificerad"));
+    mockApi(makeData(), { ...baseResult, rowVersion: "v3" });
+    await user.click(screen.getByRole("button", { name: "Ta bort diskvalificering" }));
 
-    expect(await screen.findByTestId("saved-confirmation")).toHaveTextContent("Sparat: Buster. Nu: Rex.");
-
-    // Rex is the last one, so there is no move: the text goes, but the controls must not jump up.
-    await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
-
-    await waitFor(() => expect(screen.getByTestId("saved-confirmation")).toHaveTextContent(/^$/));
+    // The same element throughout, so that the controls below it never move.
+    await waitFor(() => expect(space).toHaveTextContent(/^$/));
+    expect(screen.getByTestId("saved-confirmation")).toBe(space);
   });
 
   it("keeps the controls outside the list on a wide screen", async () => {
@@ -1466,9 +1552,14 @@ describe("ResultEntry layout", () => {
 
     await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
 
-    await waitFor(() => expect(region).toHaveTextContent("Sparat: Buster. Nu: Rex."));
+    await waitFor(() => expect(region).toHaveTextContent("Sparat: Buster · Diskvalificerad."));
     expect(listItemOf(region!)).toBeNull();
+    expect(listItemOf(screen.getByRole("heading", { name: "1 · Buster" }))).toBe(listItemOf(await rowOf("buster")));
+
+    await user.click(screen.getByRole("button", { name: "Nästa" }));
+
     expect(listItemOf(screen.getByRole("heading", { name: "2 · Rex" }))).toBe(listItemOf(await rowOf("rex")));
+    expect(region).toHaveTextContent("");
   });
 
   it.each([
@@ -1522,7 +1613,7 @@ describe("ResultEntry reference time", () => {
     expect(screen.queryAllByText(/referenstiden 35,50 s fastställs samtidigt/i)).toHaveLength(mentions);
   });
 
-  it("shows the next dog together with a warning that the run made due", async () => {
+  it("shows the warning that the run made due before the dog can be left", async () => {
     const data = makeData();
     const before: ClassResultsDto = { ...data, classInfo: { ...data.classInfo, referenceTimeConfirmed: false } };
     const saved: ResultDto = { ...baseResult, isDisqualified: true, rowVersion: "v2" };
@@ -1542,13 +1633,15 @@ describe("ResultEntry reference time", () => {
 
     await user.click(await screen.findByRole("button", { name: "Diskvalificera" }));
 
-    // Still on the same dog while the refetch is on its way, so nothing shifts under the next one.
+    // Nästa waits for the refetch, so that the warning doesn't push it down under a finger.
     await waitFor(() => expect(finishRefetch).toBeDefined());
-    expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nästa" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Fastställ referenstid" })).not.toBeInTheDocument();
 
     finishRefetch(after);
 
-    expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Fastställ referenstid" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fastställ referenstid" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Nästa" })).toBeEnabled());
+    expect(screen.getByRole("heading", { name: "1 · Buster" })).toBeInTheDocument();
   });
 });

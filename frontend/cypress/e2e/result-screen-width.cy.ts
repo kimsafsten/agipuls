@@ -1,10 +1,10 @@
 import { classResults, emptyResult } from "../classResults";
 
-// Long enough that "Tillbaka till <name>" is wider than a phone if nothing holds it back.
+// Long enough that "Sparat: <name> · …" is wider than a phone if nothing holds it back.
 const LONG_NAME = "Fjällräven Snövits Lilla Stjärnskott";
 
 describe("the result screen on a phone", () => {
-  it("is no wider than the screen after moving on from a dog with a long name", () => {
+  it("is no wider than the screen after saving a dog with a long name", () => {
     const saved = { ...emptyResult, timeSeconds: 31.5, isCompleted: true, rowVersion: "v2" };
     let first = emptyResult;
 
@@ -27,7 +27,8 @@ describe("the result screen on a phone", () => {
 
     cy.contains("label", "Tid (sekunder)").find("input").type("31,5");
     cy.contains("button", "Spara tid").click();
-    cy.contains("button", `Tillbaka till ${LONG_NAME}`).should("be.visible");
+    cy.get('[data-testid="saved-confirmation"]').should("contain", `Sparat: ${LONG_NAME}`);
+    cy.contains("button", "Nästa").should("be.enabled");
 
     cy.document().should((doc) => {
       expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
