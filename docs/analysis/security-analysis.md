@@ -57,7 +57,7 @@ None found.
 | S3. Fixed. The import limited the size of the uploaded file (5 MB) but not what it unpacks to, and the containers had no memory limit. A small spreadsheet could take much of the memory on a server that other sites share. It needed an organizer account. Now the import limits what the file may hold and reads only the cell values, and the containers have a memory limit. See below | `SpreadsheetValues.cs`, `SpreadsheetLimits.cs`, `compose.yaml` | #192 |
 | H1. Fixed. The site sent no `Strict-Transport-Security`, `Content-Security-Policy`, `frame-ancestors`, `X-Content-Type-Options` or `Referrer-Policy` header, and named its framework in `X-Powered-By`. The sign-in token is kept in `localStorage`, so a content security policy is the second line of defence if a script injection ever appears. Now the headers are sent and `X-Powered-By` is off. See below | `next.config.ts`, `Program.cs` | #196 |
 | H2. There is no way to erase or anonymise a competitor on request, and the site has no privacy notice. Names stay public in old results, and emails stay in the database. The rule designed for this is deferred (see the architecture decisions) | Public pages, data model | #197 |
-| H3. Dependabot alerts are off, so a newly found vulnerability in a dependency is only noticed by chance | GitHub settings | #131 |
+| H3. Fixed. Dependabot alerts were off, so a newly found vulnerability in a dependency was only noticed by chance. Now alerts and security updates are on, and Dependabot proposes new versions weekly. See below | GitHub settings, `dependabot.yml` | #131 |
 
 #### S1: password guessing
 
@@ -139,6 +139,18 @@ What remains:
   user, which the policy allows.
 - Cypress removes `script-src`, `default-src` and `frame-ancestors` from the policy, so the end-to-end tests only
   check that those are sent, not how the pages behave under them.
+
+#### H3: dependency updates
+
+Dependabot alerts and security updates are turned on in the repository settings. `.github/dependabot.yml` adds weekly
+update pull requests for NuGet, npm, GitHub Actions and Docker, at the earliest a week after a release. Minor and patch
+updates of NuGet and npm are grouped. SonarCloud is skipped on these pull requests, since they cannot read its token,
+and analyses the change on `main` after the merge.
+
+What remains:
+
+- The base images have floating tags, so Dependabot does not propose patches to them (#201).
+- CI does not build the Docker images, so a new base image version is first built by the deploy.
 
 ### Nice to have
 
