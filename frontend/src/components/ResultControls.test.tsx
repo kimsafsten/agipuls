@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -36,6 +37,7 @@ function renderControls(
       entry={makeEntry()}
       showRefusals={true}
       showTime={true}
+      referenceTime={35.5}
       maxRefusalsBeforeDQ={3}
       locked={false}
       busy={false}
@@ -210,6 +212,7 @@ describe("ResultControls", () => {
         entry={makeEntry()}
         showRefusals={true}
         showTime={true}
+        referenceTime={35.5}
         maxRefusalsBeforeDQ={3}
         locked={false}
         busy={false}
@@ -227,6 +230,7 @@ describe("ResultControls", () => {
         entry={makeEntry()}
         showRefusals={true}
         showTime={true}
+        referenceTime={35.5}
         maxRefusalsBeforeDQ={3}
         locked={false}
         busy={false}
@@ -289,6 +293,111 @@ describe("ResultControls", () => {
 
     expect(screen.getByText(/resultat saknas/i)).toBeInTheDocument();
   });
+  describe("when the time is far from the reference time", () => {
+    const question = () => screen.queryByRole("group", { name: "Bekräfta tiden" });
+    const save = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    // The field is controlled by the parent, so typing needs a parent that keeps the text.
+    function Typed({ onAction }: { onAction: () => void }) {
+      const [timeText, setTimeText] = useState("4532");
+      return (
+        <ResultControls
+          entry={makeEntry()}
+          showRefusals={true}
+          showTime={true}
+          referenceTime={45}
+          maxRefusalsBeforeDQ={3}
+          locked={false}
+          busy={false}
+          error={null}
+          timeText={timeText}
+          onTimeTextChange={setTimeText}
+          onAction={onAction}
+        />
+      );
+    }
+
+    it.each([
+      ["4532", "Tiden 4532,00 s är mer än dubbelt så lång som referenstiden 45,00 s. Stämmer den?"],
+      ["90,01", "Tiden 90,01 s är mer än dubbelt så lång som referenstiden 45,00 s. Stämmer den?"],
+      ["4,53", "Tiden 4,53 s är mindre än hälften av referenstiden 45,00 s. Stämmer den?"],
+      ["22,49", "Tiden 22,49 s är mindre än hälften av referenstiden 45,00 s. Stämmer den?"],
+    ])("asks before saving %s", async (timeText, text) => {
+      const user = userEvent.setup();
+      const onAction = renderControls({ timeText, referenceTime: 45 });
+
+      await save(user);
+
+      expect(screen.getByText(text)).toHaveFocus();
+      expect(onAction).not.toHaveBeenCalled();
+    });
+
+    it.each(["90", "22,5"])("saves %s, which is on the limit, without asking", async (timeText) => {
+      const user = userEvent.setup();
+      const onAction = renderControls({ timeText, referenceTime: 45 });
+
+      await save(user);
+
+      expect(question()).not.toBeInTheDocument();
+      expect(onAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves without asking when there is no reference time", async () => {
+      const user = userEvent.setup();
+      const onAction = renderControls({ timeText: "4532", referenceTime: null });
+
+      await save(user);
+
+      expect(onAction).toHaveBeenCalledWith({ type: "time", seconds: 4532 });
+    });
+
+    it("saves the typed time unchanged once it is confirmed", async () => {
+      const user = userEvent.setup();
+      const onAction = renderControls({ timeText: "4532", referenceTime: 45 });
+
+      await save(user);
+      await user.click(screen.getByRole("button", { name: "Ja, spara tiden" }));
+
+      expect(onAction.mock.calls).toEqual([[{ type: "time", seconds: 4532 }]]);
+      expect(question()).not.toBeInTheDocument();
+    });
+
+    it("does not take a second tap on the save button as a yes", async () => {
+      const user = userEvent.setup();
+      const onAction = renderControls({ timeText: "4532", referenceTime: 45 });
+
+      await user.dblClick(screen.getByRole("button", { name: "Spara tid" }));
+
+      expect(question()).toBeInTheDocument();
+      expect(onAction).not.toHaveBeenCalled();
+    });
+
+    it("goes back to the field, keeping the text, when the answer is no", async () => {
+      const user = userEvent.setup();
+      const onAction = renderControls({ timeText: "4532", referenceTime: 45 });
+
+      await save(user);
+      await user.click(screen.getByRole("button", { name: "Nej, ändra" }));
+
+      expect(question()).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Tid (sekunder)")).toHaveFocus();
+      expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("4532");
+      expect(onAction).not.toHaveBeenCalled();
+    });
+
+    it("drops the question when the text is changed, even back to the same time", async () => {
+      const user = userEvent.setup();
+      render(<Typed onAction={vi.fn()} />);
+
+      await save(user);
+      await user.type(screen.getByLabelText("Tid (sekunder)"), "1{Backspace}");
+
+      expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("4532");
+      expect(question()).not.toBeInTheDocument();
+    });
+  });
+
   describe("when the rule set takes no time", () => {
     it("hides the time field and offers to mark the run as completed", async () => {
       const user = userEvent.setup();

@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Struck from "@/components/Struck";
-import { parseDecimal } from "@/lib/parseDecimal";
+import TimeForm from "@/components/TimeForm";
 import type { ResultEntryDto } from "@/lib/secretary";
 
 const NOT_ARRIVED = 1;
-const MAX_TIME_SECONDS = 9999.99; // matches the backend's decimal(6,2) column
 
 export type ResultAction =
   | { type: "refusals" | "courseFaults"; delta: 1 | -1 }
@@ -58,6 +57,7 @@ export default function ResultControls({
   entry,
   showRefusals,
   showTime,
+  referenceTime,
   maxRefusalsBeforeDQ,
   locked,
   busy,
@@ -69,6 +69,7 @@ export default function ResultControls({
   entry: ResultEntryDto;
   showRefusals: boolean;
   showTime: boolean; // false for rule sets that take no time: the run is marked completed instead
+  referenceTime: number | null; // a time far from it is asked about before it is saved
   maxRefusalsBeforeDQ: number | null; // null when the rule set never disqualifies on refusals
   locked: boolean;
   busy: boolean;
@@ -77,7 +78,6 @@ export default function ResultControls({
   onTimeTextChange: (text: string) => void;
   onAction: (action: ResultAction) => void;
 }) {
-  const [timeError, setTimeError] = useState<string | null>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const result = entry.result;
 
@@ -94,26 +94,6 @@ export default function ResultControls({
   const atRefusalLimit = maxRefusalsBeforeDQ !== null && result.refusals >= maxRefusalsBeforeDQ;
   const actionButtonClass =
     "min-h-14 rounded border px-5 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-40";
-
-  function handleSaveTime(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = timeText.trim();
-
-    if (trimmed === "") {
-      setTimeError(null);
-      onAction({ type: "time", seconds: null });
-      return;
-    }
-
-    const seconds = parseDecimal(trimmed);
-    if (seconds === null || seconds > MAX_TIME_SECONDS) {
-      setTimeError("Ange tiden i sekunder, större än 0, högst två decimaler.");
-      return;
-    }
-
-    setTimeError(null);
-    onAction({ type: "time", seconds });
-  }
 
   return (
     <div className="space-y-6">
@@ -150,30 +130,14 @@ export default function ResultControls({
       />
 
       {showTime ? (
-        <form onSubmit={handleSaveTime} noValidate className="flex flex-wrap items-start gap-3">
-          <div>
-            <label className="block">
-              <span className="block text-sm font-medium">Tid (sekunder)</span>
-              <input
-                inputMode="decimal"
-                className="mt-1 min-h-14 w-40 rounded border px-3 py-2 text-xl"
-                value={timeText}
-                onChange={(e) => onTimeTextChange(e.target.value)}
-                disabled={disabled}
-                aria-invalid={Boolean(timeError)}
-                aria-describedby={timeError ? "time-error" : undefined}
-              />
-            </label>
-            {timeError && (
-              <span id="time-error" role="alert" className="mt-1 block max-w-xs text-sm text-red-700">
-                {timeError}
-              </span>
-            )}
-          </div>
-          <button type="submit" disabled={disabled} className={`${actionButtonClass} mt-6 bg-purple text-white`}>
-            Spara tid
-          </button>
-        </form>
+        <TimeForm
+          timeText={timeText}
+          referenceTime={referenceTime}
+          disabled={disabled}
+          buttonClass={actionButtonClass}
+          onTimeTextChange={onTimeTextChange}
+          onSave={(seconds) => onAction({ type: "time", seconds })}
+        />
       ) : (
         <button
           type="button"

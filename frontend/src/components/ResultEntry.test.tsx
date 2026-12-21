@@ -848,6 +848,34 @@ describe("ResultEntry", () => {
   });
 });
 
+describe("ResultEntry saving a time far from the reference time", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it.each([
+    ["the secretary", 2, false],
+    ["the admin correcting", 3, true],
+  ])("sends nothing until %s has confirmed it", async (_who, status, isCorrection) => {
+    mockApi(makeData({ status }), { ...baseResult, timeSeconds: 3550, isCompleted: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection });
+
+    await user.type(await screen.findByLabelText("Tid (sekunder)"), "3550");
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    expect(actionCalls()).toEqual([]);
+    // Still the same dog, with the time flagged as unsaved.
+    expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Tid ej sparad");
+
+    await user.click(screen.getByRole("button", { name: "Ja, spara tiden" }));
+
+    expect(actionCalls()).toEqual([
+      ["/api/entries/e1/result/time", { method: "PUT", body: JSON.stringify({ timeSeconds: 3550, rowVersion: "v1" }) }],
+    ]);
+  });
+});
+
 describe("ResultEntry correcting a finished class", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
