@@ -33,6 +33,16 @@ describe("StartClassForm", () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
+  it("rejects a reference time over the maximum", async () => {
+    const user = userEvent.setup();
+    render(<StartClassForm classId="class-1" onStarted={vi.fn()} />);
+
+    await fillAndReview(user, "120", "1000");
+
+    expect(screen.getByText(/högst 999,99/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Starta klassen?" })).not.toBeInTheDocument();
+  });
+
   it("keeps each field's accessible name free of its error text and links the error with aria-describedby", async () => {
     const user = userEvent.setup();
     render(<StartClassForm classId="class-1" onStarted={vi.fn()} />);

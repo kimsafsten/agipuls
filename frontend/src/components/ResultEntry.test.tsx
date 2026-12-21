@@ -857,11 +857,11 @@ describe("ResultEntry saving a time far from the reference time", () => {
     ["the secretary", 2, false],
     ["the admin correcting", 3, true],
   ])("sends nothing until %s has confirmed it", async (_who, status, isCorrection) => {
-    mockApi(makeData({ status }), { ...baseResult, timeSeconds: 3550, isCompleted: true, rowVersion: "v2" });
+    mockApi(makeData({ status }), { ...baseResult, timeSeconds: 355, isCompleted: true, rowVersion: "v2" });
     const user = userEvent.setup();
     renderResultEntry({ isCorrection });
 
-    await user.type(await screen.findByLabelText("Tid (sekunder)"), "3550");
+    await user.type(await screen.findByLabelText("Tid (sekunder)"), "355");
     await user.click(screen.getByRole("button", { name: "Spara tid" }));
 
     expect(actionCalls()).toEqual([]);
@@ -871,7 +871,7 @@ describe("ResultEntry saving a time far from the reference time", () => {
     await user.click(screen.getByRole("button", { name: "Ja, spara tiden" }));
 
     expect(actionCalls()).toEqual([
-      ["/api/entries/e1/result/time", { method: "PUT", body: JSON.stringify({ timeSeconds: 3550, rowVersion: "v1" }) }],
+      ["/api/entries/e1/result/time", { method: "PUT", body: JSON.stringify({ timeSeconds: 355, rowVersion: "v1" }) }],
     ]);
   });
 });

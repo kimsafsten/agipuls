@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
+import { formatSeconds, MAX_SECONDS, parseDecimal } from "@/lib/parseDecimal";
 
-const MAX_TIME_SECONDS = 9999.99; // matches the backend's decimal(6,2) column
-
-// A time far from the reference time is usually a typo ("4532" for "45,32"), so it is asked about
+// A time far from the reference time is usually a typo ("453" for "45,3"), so it is asked about
 // before it is saved. Null when there is nothing to ask.
 function implausibleTimeQuestion(seconds: number, referenceTime: number | null): string | null {
   if (referenceTime === null) return null;
@@ -69,8 +67,8 @@ export default function TimeForm({
     }
 
     const seconds = parseDecimal(trimmed);
-    if (seconds === null || seconds > MAX_TIME_SECONDS) {
-      setError("Ange tiden i sekunder, större än 0, högst två decimaler.");
+    if (seconds === null || seconds > MAX_SECONDS) {
+      setError(`Ange tiden i sekunder, större än 0 och högst ${formatSeconds(MAX_SECONDS)} (högst två decimaler).`);
       return;
     }
 

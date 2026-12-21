@@ -523,10 +523,22 @@ public class ResultsControllerTests
         Assert.Null(cleared.Value!.TimeSeconds);
     }
 
+    [Fact]
+    public async Task SetTime_AtTheMaximum_IsSaved()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db);
+
+        var result = await CreateController(db, seeded.OrganizerId).SetTime(seeded.EntryId,
+            new ResultsController.SetTimeRequest(999.99m, await RowVersionAsync(db, seeded.EntryId)));
+
+        Assert.Equal(999.99m, result.Value!.TimeSeconds);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1.5)]
-    [InlineData(10000)]
+    [InlineData(1000)]
     [InlineData(32.456)]
     public async Task SetTime_WithInvalidValue_ReturnsBadRequest(double seconds)
     {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
-import { parseDecimal } from "@/lib/parseDecimal";
+import { formatSeconds, MAX_SECONDS, parseDecimal } from "@/lib/parseDecimal";
 
 type Errors = { courseLength?: string; referenceTime?: string; form?: string };
 type PendingStart = { courseLength: number; referenceTime: number };
@@ -43,9 +43,12 @@ export default function StartClassForm({
     const time = parseDecimal(referenceTime);
     const next: Errors = {};
     if (length <= 0) next.courseLength = "Ange banlängd i hela meter, större än 0.";
-    if (time === null) next.referenceTime = "Ange referenstid i sekunder, större än 0 (högst två decimaler).";
+    const validTime = time !== null && time <= MAX_SECONDS;
+    if (!validTime) {
+      next.referenceTime = `Ange referenstid i sekunder, större än 0 och högst ${formatSeconds(MAX_SECONDS)} (högst två decimaler).`;
+    }
     setErrors(next);
-    if (time === null || length <= 0) return;
+    if (!validTime || length <= 0) return;
 
     setPending({ courseLength: length, referenceTime: time });
   }

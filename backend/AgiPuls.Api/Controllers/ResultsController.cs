@@ -154,7 +154,7 @@ namespace AgiPuls.Api.Controllers
         {
             if (request.TimeSeconds is { } time && !Seconds.IsValid(time))
             {
-                return BadRequest("TimeSeconds must be positive, at most 9999.99, with at most two decimals.");
+                return BadRequest("TimeSeconds must be positive, at most 999.99, with at most two decimals.");
             }
 
             var (result, ruleSet, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
