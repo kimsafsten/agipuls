@@ -3,6 +3,7 @@ import { metadata as competitions } from "./(public)/competitions/page";
 import { metadata as results } from "./(public)/results/page";
 import { metadata as admin } from "./admin/layout";
 import { metadata as secretary } from "./secretary/layout";
+import { metadata as privacy } from "./(public)/integritet/page";
 import LoginLayout, { metadata as loginLayout } from "./(public)/login/layout";
 import RegisterLayout, { metadata as registerLayout } from "./(public)/register/layout";
 import CompetitionLayout, { metadata as competitionLayout } from "./(public)/competitions/[id]/layout";
@@ -35,7 +36,7 @@ const layouts = [
 
 describe("page titles", () => {
   it("gives each page a title of its own, ending in the name of the site", () => {
-    const titles = [competitions, results, admin, secretary, ...layouts.map(([, metadata]) => metadata)].map(
+    const titles = [competitions, results, admin, secretary, privacy, ...layouts.map(([, metadata]) => metadata)].map(
       (metadata) => metadata.title as string,
     );
 
