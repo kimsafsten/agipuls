@@ -507,6 +507,41 @@ public class ResultsControllerTests
         Assert.False(unset.Value!.IsDisqualified);
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task SetDisqualified_RemovingItAtTheRefusalLimit_ReturnsConflictAndKeepsIt(int refusals)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, maxRefusalsBeforeDq: 3);
+        var controller = CreateController(db, seeded.OrganizerId);
+        await TapRefusalsAsync(controller, seeded.EntryId, refusals);
+
+        var result = await controller.SetDisqualified(seeded.EntryId,
+            new ResultsController.SetDisqualifiedRequest(false, await RowVersionAsync(db, seeded.EntryId)));
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.True((await db.Results.AsNoTracking().SingleAsync()).IsDisqualified);
+    }
+
+    [Theory]
+    [InlineData(3, 2)]
+    [InlineData(null, 5)]
+    public async Task SetDisqualified_CanBeRemovedWhenTheRefusalsDoNotCauseIt(int? limit, int refusals)
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, maxRefusalsBeforeDq: limit);
+        var controller = CreateController(db, seeded.OrganizerId);
+        await TapRefusalsAsync(controller, seeded.EntryId, refusals);
+        var set = await controller.SetDisqualified(seeded.EntryId,
+            new ResultsController.SetDisqualifiedRequest(true, await RowVersionAsync(db, seeded.EntryId)));
+
+        var unset = await controller.SetDisqualified(seeded.EntryId,
+            new ResultsController.SetDisqualifiedRequest(false, set.Value!.RowVersion));
+
+        Assert.False(unset.Value!.IsDisqualified);
+    }
+
     [Fact]
     public async Task SetTime_StoresTimeAndNullClearsIt()
     {
