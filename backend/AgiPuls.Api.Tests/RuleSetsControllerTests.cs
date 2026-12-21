@@ -63,6 +63,32 @@ public class RuleSetsControllerTests
         Assert.Null(thresholds["No refusals"]);
     }
 
+    // PlacementCalculatorTests scores with hand-written copies of these rows, so this is what ties
+    // those tests to what is actually seeded. The values are the ones in docs/project-description.md.
+    [Theory]
+    [InlineData("Official rules", true, false, true, 3)]
+    [InlineData("5 refusals", true, false, true, 5)]
+    [InlineData("No refusals", true, false, false, null)]
+    [InlineData("Clear round", false, true, true, 3)]
+    public async Task SeededSystemRuleSets_MatchTheSpecification(
+        string name, bool timeFaults, bool noTimeAllowed, bool refusalCounts, int? maxRefusals)
+    {
+        using var db = new AgiPulsDbContext(new DbContextOptionsBuilder<AgiPulsDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+        db.Database.EnsureCreated();
+
+        var ruleSet = await db.RuleSets.SingleAsync(r => r.Name == name);
+
+        Assert.True(ruleSet.IsSystem);
+        Assert.Equal(timeFaults, ruleSet.TimeFaultsEnabled);
+        Assert.Equal(noTimeAllowed, ruleSet.AllowNoTimeResults);
+        Assert.Equal(refusalCounts, ruleSet.RefusalCounts);
+        Assert.Equal(maxRefusals, ruleSet.MaxRefusalsBeforeDQ);
+        Assert.Equal(5, ruleSet.RefusalPenaltyValue);
+        Assert.Equal(5, ruleSet.CourseFaultPenaltyValue);
+    }
+
     [Fact]
     public async Task SeededClearRound_CountsRefusalsAndDisqualifiesAtThree()
     {
