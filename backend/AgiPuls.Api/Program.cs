@@ -1,6 +1,7 @@
 using AgiPuls.Api;
 using AgiPuls.Api.Auth;
 using AgiPuls.Api.Data;
+using AgiPuls.Api.Privacy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,7 @@ builder.Services.AddCors(options =>
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<TimeProvider, StockholmTimeProvider>();
+builder.Services.AddHostedService<HandlerAnonymizationService>();
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
     ?? throw new InvalidOperationException("JWT configuration section is missing.");

@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 namespace AgiPuls.Api.Controllers
 {
     [Route("api/competitions")]
-    public class CompetitionsController(AgiPulsDbContext db) : AdminControllerBase(db)
+    public class CompetitionsController(AgiPulsDbContext db, TimeProvider clock) : AdminControllerBase(db)
     {
+        private const string PastDateMessage = "The date can't be in the past.";
+
         public record CompetitionDto(Guid Id, string Name, string Location, DateOnly Date, string ContactEmail)
         {
             public static CompetitionDto FromModel(Competition c) => new(c.Id, c.Name, c.Location, c.Date, c.ContactEmail);
@@ -53,6 +55,11 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest(error);
             }
 
+            if (IsPast(request.Date))
+            {
+                return BadRequest(PastDateMessage);
+            }
+
             var competition = new Competition
             {
                 OrganizerId = GetOrganizerId(),
@@ -85,6 +92,12 @@ namespace AgiPuls.Api.Controllers
             if (competition is null)
             {
                 return NotFound();
+            }
+
+            // A competition that has been held can still be edited, as long as its date stays.
+            if (request.Date != competition.Date && IsPast(request.Date))
+            {
+                return BadRequest(PastDateMessage);
             }
 
             competition.Name = request.Name;
@@ -134,6 +147,10 @@ namespace AgiPuls.Api.Controllers
 
             return NoContent();
         }
+
+        // Handlers are anonymized a number of days after the competition date, with no way back, so
+        // a mistyped year must not get through. See HandlerAnonymizer.
+        private bool IsPast(DateOnly date) => date < DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
         private static bool TryValidate(CompetitionRequest request, out string? error)
         {

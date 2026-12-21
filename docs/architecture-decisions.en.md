@@ -100,5 +100,5 @@ These are already documented directly in `project-description.md` under their re
 * The competition's entry deadline, contact person/email, uploading invitation/program, `DefaultRuleSetId` on Competition.
 * Self-registration, with open/closed logic tied to the entry deadline.
 * Participant account (login on top of `Handler`), with management of own dogs, past/upcoming entries, changing password.
-* The privacy rule: account \= consent to being shown permanently; anonymous entries are reduced to initials one week after the competition via a scheduled background job.
+* The privacy rule: account \= consent to being shown permanently. The other half is built: every handler is reduced to initials, and their email deleted, 10 days after the competition (decided 2026-12-21 instead of one week, see [personal-data.md](personal-data.md)).
 * Payment: `PricePerEntry` on Competition, a `Payment` table per entry, entry is not confirmed until payment is complete.
