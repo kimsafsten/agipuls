@@ -262,7 +262,7 @@ describe("ResultEntry", () => {
     const user = userEvent.setup();
     renderResultEntry();
 
-    await user.click(await screen.findByRole("button", { name: "Markera Buster som ej ankommen" }));
+    await user.click(await screen.findByRole("button", { name: "Markera ej ankommen: Buster" }));
 
     expect(await screen.findByRole("heading", { name: "2 · Rex" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /buster ·/i })).toHaveTextContent("Ej ankommen");
@@ -910,7 +910,7 @@ describe("ResultEntry correcting a finished class", () => {
 
     await user.click(await screen.findByRole("button", { name: /rex ·/i }));
     expect(screen.queryByText(/saknar resultat/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Markera Rex som ankommen" }));
+    await user.click(screen.getByRole("button", { name: "Markera ankommen: Rex" }));
 
     expect(await screen.findByText("1 hund saknar resultat och visas inte i resultatlistan.")).toBeInTheDocument();
   });
@@ -921,7 +921,7 @@ describe("ResultEntry correcting a finished class", () => {
     renderResultEntry({ isCorrection: true });
 
     await user.click(await screen.findByRole("button", { name: /rex ·/i }));
-    await user.click(screen.getByRole("button", { name: "Markera Rex som ankommen" }));
+    await user.click(screen.getByRole("button", { name: "Markera ankommen: Rex" }));
 
     expect(actionCalls()).toEqual([
       [
@@ -1091,7 +1091,7 @@ describe("ResultEntry moving on after a run is scored", () => {
 
   it.each([
     ["disqualifying", "Diskvalificera", { isDisqualified: true }, "Ta bort diskvalificering"],
-    ["not arrived", "Markera Buster som ej ankommen", { attendanceStatus: 1 }, "Markera Buster som ankommen"],
+    ["not arrived", "Markera ej ankommen: Buster", { attendanceStatus: 1 }, "Markera ankommen: Buster"],
   ])("keeps a typed time aside after %s, and brings it back once undone", async (_name, action, change, undo) => {
     mockApi(makeData(), { ...baseResult, ...change, rowVersion: "v2" });
     const user = userEvent.setup();

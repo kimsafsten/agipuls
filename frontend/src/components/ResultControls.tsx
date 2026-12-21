@@ -109,9 +109,11 @@ export default function ResultControls({
     disabledReason = "Diskvalificeringen beror på vägringarna. Minska antalet om det är fel.";
   } else if (editable && result.isDisqualified) {
     disabledReason = "Ta bort diskvalificeringen för att ändra resultatet.";
-  } else if (editable && attendanceBlocked) {
-    disabledReason = "Hunden har ett resultat och kan inte markeras som ej ankommen.";
   }
+  // Separate from the reason above, which is about the result controls only.
+  const attendanceReason =
+    editable && attendanceBlocked ? "Hunden har ett resultat och kan inte markeras som ej ankommen." : null;
+  const attendanceLabel = notArrived ? "Markera ankommen" : "Markera ej ankommen";
   const actionButtonClass =
     "min-h-14 rounded border px-5 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -126,15 +128,17 @@ export default function ResultControls({
             </h2>
             <p className="text-gray-700">{entry.handlerName}</p>
           </div>
+          {/* Says what it does, so that it isn't read as the dog's status. Wraps to stay narrow. The
+              accessible name starts with the visible text and adds the dog's name. */}
           <button
             type="button"
-            aria-label={`Markera ${entry.dogName} som ${notArrived ? "ankommen" : "ej ankommen"}`}
-            aria-describedby={attendanceBlocked && disabledReason ? "disabled-reason" : undefined}
+            aria-label={`${attendanceLabel}: ${entry.dogName}`}
+            aria-describedby={attendanceReason ? "attendance-reason" : undefined}
             disabled={disabled || attendanceBlocked}
             onClick={() => onAction({ type: "attendance", notArrived: !notArrived })}
-            className={`${actionButtonClass} shrink-0`}
+            className={`${actionButtonClass} max-w-36 shrink-0 leading-tight`}
           >
-            {notArrived ? "Ankommen" : "Ej ankommen"}
+            {attendanceLabel}
           </button>
         </div>
         {entry.isStruck && (
@@ -147,6 +151,11 @@ export default function ResultControls({
         )}
         {result.isCompleted && !result.isDisqualified && <p className="mt-1 font-bold text-green-800">Klar</p>}
         {notArrived && <p className="mt-1 font-bold text-gray-700">Ej ankommen</p>}
+        {attendanceReason && (
+          <p id="attendance-reason" className="mt-1 text-sm text-gray-700">
+            {attendanceReason}
+          </p>
+        )}
         {disabledReason && (
           <p id="disabled-reason" className="mt-1 text-sm text-gray-700">
             {disabledReason}
