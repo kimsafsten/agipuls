@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using AgiPuls.Api.Spreadsheets;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,6 @@ namespace AgiPuls.Api.Controllers
     [Route("api")]
     public partial class EntriesController(AgiPulsDbContext db) : AdminControllerBase(db)
     {
-        private const long MaxFileSizeBytes = 5 * 1024 * 1024;
         private const string ClassChangedMessage = "A class changed while the entries were being added. Try again.";
 
         public record SkippedRow(int Row, string Reason);
@@ -296,6 +296,7 @@ namespace AgiPuls.Api.Controllers
         }
 
         [HttpPost("competitions/{competitionId}/import")]
+        [RequestSizeLimit(SpreadsheetLimits.MaxRequestBytes)]
         public async Task<ActionResult<ImportResultDto>> Import(Guid competitionId, IFormFile file)
         {
             if (!await OwnsCompetition(competitionId))
@@ -308,9 +309,9 @@ namespace AgiPuls.Api.Controllers
                 return BadRequest("A file is required.");
             }
 
-            if (file.Length > MaxFileSizeBytes)
+            if (file.Length > SpreadsheetLimits.MaxFileBytes)
             {
-                return BadRequest("The file is too large. Maximum allowed size is 5 MB.");
+                return BadRequest("The file is too large. Maximum allowed size is 1 MB.");
             }
 
             if (!Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -324,7 +325,11 @@ namespace AgiPuls.Api.Controllers
             IXLWorksheet? worksheet;
             try
             {
-                workbook = new XLWorkbook(stream);
+                if (!SpreadsheetValues.TryLoad(stream, out workbook))
+                {
+                    return BadRequest("The spreadsheet holds too much data.");
+                }
+
                 worksheet = workbook.Worksheets.FirstOrDefault();
             }
             catch (Exception)
@@ -350,6 +355,11 @@ namespace AgiPuls.Api.Controllers
                     return BadRequest(headerError);
                 }
 
+                if (worksheet.RowsUsed().Skip(1).Count() > SpreadsheetLimits.MaxRows)
+                {
+                    return BadRequest($"The spreadsheet has more than {SpreadsheetLimits.MaxRows} rows.");
+                }
+
                 var classes = await Db.Classes
                     .Where(c => c.CompetitionId == competitionId)
                     .ToListAsync();
@@ -369,6 +379,12 @@ namespace AgiPuls.Api.Controllers
 
                 foreach (var row in worksheet.RowsUsed().Skip(1))
                 {
+                    if (RequiredColumns.Any(c => row.Cell(columns[c]).GetString().Length > SpreadsheetLimits.MaxCellLength))
+                    {
+                        skippedRows.Add(new SkippedRow(row.RowNumber(), "A cell is too long."));
+                        continue;
+                    }
+
                     var dogName = row.Cell(columns["Hundens tilltalsnamn"]).GetString().Trim();
                     if (dogName.Length == 0)
                     {

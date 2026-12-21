@@ -23,6 +23,10 @@ export function translateSkipReason(reason: string): string {
     return "Hundens namn saknas.";
   }
 
+  if (reason === "A cell is too long.") {
+    return "En cell på raden har för lång text (högst 500 tecken).";
+  }
+
   const unknownSize = /^Unknown size: '(.*)'$/.exec(reason);
   if (unknownSize) {
     return `Okänd storlek: "${unknownSize[1]}"`;
@@ -63,6 +67,29 @@ function doneMessage(created: EntryDto[], action: EntryAction): string {
   });
   const verb = action === "duplicate" ? "lades även till i" : "flyttades till";
   return `${created[0].dogName} ${verb} ${places.join(", ")}.`;
+}
+
+// The same limit as the API has. Checked here too, since the API may refuse a much larger upload
+// without saying why.
+const MAX_IMPORT_FILE_BYTES = 1024 * 1024;
+
+const FILE_TOO_LARGE_MESSAGE = "Filen är för stor. Den får vara högst 1 MB.";
+const IMPORT_FAILED_MESSAGE = "Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil.";
+
+// Why the import endpoint refused a file, in Swedish.
+function importErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return IMPORT_FAILED_MESSAGE;
+
+  if (error.message === "The spreadsheet holds too much data.") {
+    return "Filen innehåller för mycket data. Kopiera anmälningarna till en ny fil och importera den.";
+  }
+
+  const tooManyRows = /^The spreadsheet has more than (\d+) rows\.$/.exec(error.message);
+  if (tooManyRows) {
+    return `Filen har fler än ${tooManyRows[1]} rader. Dela upp den i flera filer.`;
+  }
+
+  return IMPORT_FAILED_MESSAGE;
 }
 
 // Reading the file and saving its rows can take a while.
@@ -122,6 +149,10 @@ export default function EntriesPage() {
 
     setImportError(null);
     setImportResult(null);
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setImportError(FILE_TOO_LARGE_MESSAGE);
+      return;
+    }
     setImporting(true);
     try {
       const formData = new FormData();
@@ -142,7 +173,7 @@ export default function EntriesPage() {
           "Ingen anslutning: det är inte bekräftat att importen gick igenom. Kontrollera anmälningslistan innan du importerar igen.",
         );
       } else {
-        setImportError("Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil.");
+        setImportError(importErrorMessage(e));
       }
     } finally {
       setImporting(false);
