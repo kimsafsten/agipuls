@@ -141,6 +141,8 @@ jobs:
 
   sonar:
     name: SonarCloud analysis
+    # Dependabot's runs cannot read SONAR_TOKEN. The update is analysed on main after the merge.
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

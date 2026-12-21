@@ -1,0 +1,64 @@
+# Weekly update PRs. Minor and patch updates are grouped, majors come one at a time.
+# A merge to main deploys to production.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Stockholm
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Pinned on purpose, see AgiPuls.Api.csproj.
+      - dependency-name: Microsoft.Bcl.Cryptography
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Stockholm
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The types follow the Node version in ci.yml and the Dockerfile.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Stockholm
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The base images have floating tags (11.0, 24-slim), so this only reports new versions.
+  # Patches behind the same tag are fetched by the deploy (#201).
+  - package-ecosystem: docker
+    directories:
+      - /backend
+      - /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Stockholm
+    cooldown:
+      default-days: 7
+    ignore:
+      # Node is upgraded by hand, together with ci.yml.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
