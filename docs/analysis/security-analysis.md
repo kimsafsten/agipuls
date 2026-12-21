@@ -55,7 +55,7 @@ None found.
 | S1. Fixed. Sign-in attempts were only limited per address (20 a minute), with no limit per account, and the only password rule was 8 characters. Someone changing address could guess without limit. Now an account name is blocked for 15 minutes after 10 failed attempts, and common passwords are refused. See below | `AuthController.cs`, `SecretariesController.cs` | #190 |
 | S2. Fixed. A secretary's sign-in could not be ended. It lasts 10 hours, it kept working after the admin had reset the password, and a secretary account could not be deleted, so a former secretary kept access until someone reset the password. Now a password reset or a deletion ends the account's sessions at once. See below | `SecretarySession.cs`, `SecretariesController.cs` | #191 |
 | S3. Fixed. The import limited the size of the uploaded file (5 MB) but not what it unpacks to, and the containers had no memory limit. A small spreadsheet could take much of the memory on a server that other sites share. It needed an organizer account. Now the import limits what the file may hold and reads only the cell values, and the containers have a memory limit. See below | `SpreadsheetValues.cs`, `SpreadsheetLimits.cs`, `compose.yaml` | #192 |
-| H1. The site sends no `Strict-Transport-Security`, `Content-Security-Policy`, `frame-ancestors`, `X-Content-Type-Options` or `Referrer-Policy` header, and names its framework in `X-Powered-By`. The sign-in token is kept in `localStorage`, so a content security policy is the second line of defence if a script injection ever appears | `agipuls.caddy`, `next.config.ts` | #196 |
+| H1. Fixed. The site sent no `Strict-Transport-Security`, `Content-Security-Policy`, `frame-ancestors`, `X-Content-Type-Options` or `Referrer-Policy` header, and named its framework in `X-Powered-By`. The sign-in token is kept in `localStorage`, so a content security policy is the second line of defence if a script injection ever appears. Now the headers are sent and `X-Powered-By` is off. See below | `next.config.ts`, `Program.cs` | #196 |
 | H2. There is no way to erase or anonymise a competitor on request, and the site has no privacy notice. Names stay public in old results, and emails stay in the database. The rule designed for this is deferred (see the architecture decisions) | Public pages, data model | #197 |
 | H3. Dependabot alerts are off, so a newly found vulnerability in a dependency is only noticed by chance | GitHub settings | #131 |
 
@@ -117,6 +117,28 @@ What remains:
 - The worst files within the limits make the answer large: 46 MB, with a peak of about 310 MB in a local test.
   Several such imports at the same time can make the API run out of memory, but the memory limit keeps that within
   its own container.
+
+#### H1: security headers
+
+Confirmed on `https://agipuls.se` before the fix: none of the headers were sent, and the pages sent
+`X-Powered-By: Next.js`. The fix:
+
+- The pages get their headers from `next.config.ts`. The API is reached without passing the frontend, so it sets
+  `X-Content-Type-Options` itself.
+- The content security policy only allows the site's own address for scripts, styles, images, fonts and requests,
+  plus the API's address where it differs, as it does locally. It forbids showing the site in a frame.
+- `Strict-Transport-Security` lasts a year, without `includeSubDomains` or `preload`.
+
+What remains:
+
+- The policy allows inline scripts (`'unsafe-inline'`), since Next.js writes them into every page. An injected
+  inline script would therefore still run. It could not load more code from another host or send data there with a
+  request, but it could still navigate away with the data in the address. Stopping that takes a nonce, which means
+  rendering every page per request instead of prerendering it.
+- Such a script would not even need to take the token away: it can call the API from the page as the signed-in
+  user, which the policy allows.
+- Cypress removes `script-src`, `default-src` and `frame-ancestors` from the policy, so the end-to-end tests only
+  check that those are sent, not how the pages behave under them.
 
 ### Nice to have
 
