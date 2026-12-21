@@ -54,7 +54,7 @@ None found.
 |---|---|---|
 | S1. Fixed. Sign-in attempts were only limited per address (20 a minute), with no limit per account, and the only password rule was 8 characters. Someone changing address could guess without limit. Now an account name is blocked for 15 minutes after 10 failed attempts, and common passwords are refused. See below | `AuthController.cs`, `SecretariesController.cs` | #190 |
 | S2. Fixed. A secretary's sign-in could not be ended. It lasts 10 hours, it kept working after the admin had reset the password, and a secretary account could not be deleted, so a former secretary kept access until someone reset the password. Now a password reset or a deletion ends the account's sessions at once. See below | `SecretarySession.cs`, `SecretariesController.cs` | #191 |
-| S3 | Withheld | #192 |
+| S3. Fixed. The import limited the size of the uploaded file (5 MB) but not what it unpacks to, and the containers had no memory limit. A small spreadsheet could take much of the memory on a server that other sites share. It needed an organizer account. Now the import limits what the file may hold and reads only the cell values, and the containers have a memory limit. See below | `SpreadsheetValues.cs`, `SpreadsheetLimits.cs`, `compose.yaml` | #192 |
 | H1. The site sends no `Strict-Transport-Security`, `Content-Security-Policy`, `frame-ancestors`, `X-Content-Type-Options` or `Referrer-Policy` header, and names its framework in `X-Powered-By`. The sign-in token is kept in `localStorage`, so a content security policy is the second line of defence if a script injection ever appears | `agipuls.caddy`, `next.config.ts` | #196 |
 | H2. There is no way to erase or anonymise a competitor on request, and the site has no privacy notice. Names stay public in old results, and emails stay in the database. The rule designed for this is deferred (see the architecture decisions) | Public pages, data model | #197 |
 | H3. Dependabot alerts are off, so a newly found vulnerability in a dependency is only noticed by chance | GitHub settings | #131 |
@@ -93,6 +93,30 @@ What remains:
   signing key ends every session.
 - "Logga ut" only removes the token from that device, since several devices can share one account.
 - A token still lasts 10 hours, to cover a competition day.
+
+#### S3: memory used by the import
+
+Measured locally at the time of the analysis: a file of 0.16 MB, 31 MB unpacked with 100,000 rows, raised the API's
+peak memory from 133 to 364 MB. An `.xlsx` file is a zip file, and all of it was loaded into memory. Reviewing the
+first fix showed that limiting the size is not enough: the library that reads spreadsheets (ClosedXML) goes through
+every cell or column that a hyperlink, an array formula or a column setting points out. Files of 1 to 12 kB ran out of
+memory or were still loading after 40 seconds. The fix:
+
+- ClosedXML no longer opens the uploaded file. `SpreadsheetValues` reads the values saved in the cells of the first
+  sheet, one element at a time, and puts them in a new workbook. Formulas are not calculated, and nothing else in the
+  file is looked at.
+- The import takes a file of at most 1 MB that unpacks to at most 5 MB, checked before the file is opened. It may
+  hold at most 100,000 cells and 2,000 rows, with no value past row 10,000 or column 200. A request over 2 MB is
+  refused before it is read.
+- A row with more than 500 characters in a cell is skipped, since the answer repeats cell text for every class in the
+  row.
+- Each container may use at most 512 MB.
+
+What remains:
+
+- The worst files within the limits make the answer large: 46 MB, with a peak of about 310 MB in a local test.
+  Several such imports at the same time can make the API run out of memory, but the memory limit keeps that within
+  its own container.
 
 ### Nice to have
 
