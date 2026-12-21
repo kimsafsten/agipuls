@@ -333,6 +333,21 @@ describe("ResultControls", () => {
       expect(onAction).not.toHaveBeenCalled();
     });
 
+    it("scrolls the answers into view, also when the time is submitted again", async () => {
+      const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+      const user = userEvent.setup();
+      renderControls({ timeText: "4532", referenceTime: 45 });
+
+      await save(user);
+      await save(user);
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(question());
+      expect(screen.getByText(/stämmer den/i)).toHaveFocus();
+      scrollIntoView.mockRestore();
+    });
+
     it.each(["90", "22,5"])("saves %s, which is on the limit, without asking", async (timeText) => {
       const user = userEvent.setup();
       const onAction = renderControls({ timeText, referenceTime: 45 });
