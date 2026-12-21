@@ -147,6 +147,41 @@ describe("ResultControls", () => {
     expect(screen.getByText("Diskvalificerad")).toBeInTheDocument();
   });
 
+  it("does not offer to remove a disqualification that the refusals cause, and says why", () => {
+    renderControls({ entry: makeEntry({ isDisqualified: true, refusals: 3 }) });
+
+    const button = screen.getByRole("button", { name: "Ta bort diskvalificering" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(
+      "Diskvalificeringen beror på vägringarna. Minska antalet om det är fel.",
+    );
+  });
+
+  it.each([
+    ["below the limit", { refusals: 2 }, 3],
+    ["without a limit", { refusals: 5 }, null],
+  ])("lets a disqualification be removed %s", (_name, result, maxRefusalsBeforeDQ) => {
+    renderControls({ entry: makeEntry({ isDisqualified: true, ...result }), maxRefusalsBeforeDQ });
+
+    expect(screen.getByRole("button", { name: "Ta bort diskvalificering" })).toBeEnabled();
+    expect(screen.queryByText(/beror på vägringarna/i)).not.toBeInTheDocument();
+  });
+
+  it("still allows disqualifying a dog at the limit that is not disqualified", () => {
+    renderControls({ entry: makeEntry({ refusals: 3 }) });
+
+    expect(screen.getByRole("button", { name: "Diskvalificera" })).toBeEnabled();
+  });
+
+  it.each([
+    ["locked", { locked: true }],
+    ["struck", { entry: { ...makeEntry({ isDisqualified: true, refusals: 3 }), isStruck: true } }],
+  ])("does not ask to lower the count when the run is %s", (_name, props) => {
+    renderControls({ entry: makeEntry({ isDisqualified: true, refusals: 3 }), ...props });
+
+    expect(screen.queryByText(/beror på vägringarna/i)).not.toBeInTheDocument();
+  });
+
   it("toggles attendance", async () => {
     const user = userEvent.setup();
     const onAction = renderControls();

@@ -92,6 +92,10 @@ export default function ResultControls({
   const notArrived = result.attendanceStatus === NOT_ARRIVED;
   // Only a flag is stored, so the reason is inferred: at or above the limit counts as refusals.
   const atRefusalLimit = maxRefusalsBeforeDQ !== null && result.refusals >= maxRefusalsBeforeDQ;
+  // Then it can't be removed, only the count can be corrected. The backend refuses it as well.
+  const disqualifiedByRefusals = result.isDisqualified && atRefusalLimit;
+  // Lowering the count is only possible on a run that can still be edited.
+  const showRefusalReason = disqualifiedByRefusals && !locked && !entry.isStruck;
   const actionButtonClass =
     "min-h-14 rounded border px-5 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -152,8 +156,9 @@ export default function ResultControls({
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || disqualifiedByRefusals}
           onClick={() => onAction({ type: "disqualified", value: !result.isDisqualified })}
+          aria-describedby={showRefusalReason ? "disqualified-reason" : undefined}
           className={actionButtonClass}
         >
           {result.isDisqualified ? "Ta bort diskvalificering" : "Diskvalificera"}
@@ -166,6 +171,11 @@ export default function ResultControls({
         >
           {notArrived ? "Markera som ankommen" : "Markera som ej ankommen"}
         </button>
+        {showRefusalReason && (
+          <p id="disqualified-reason" className="w-full text-sm text-gray-700">
+            Diskvalificeringen beror på vägringarna. Minska antalet om det är fel.
+          </p>
+        )}
       </div>
 
       {error && (

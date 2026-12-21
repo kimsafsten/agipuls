@@ -139,10 +139,18 @@ namespace AgiPuls.Api.Controllers
         [HttpPut("entries/{entryId}/result/disqualified")]
         public async Task<ActionResult<ResultDto>> SetDisqualified(Guid entryId, SetDisqualifiedRequest request)
         {
-            var (result, _, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
+            var (result, ruleSet, error) = await LoadEditableResultAsync(entryId, request.RowVersion);
             if (error is not null)
             {
                 return error;
+            }
+
+            // At the refusal limit the disqualification follows from the rules, so there is no override:
+            // a count that is wrong is lowered instead, which clears it (see ApplyAutoDisqualification).
+            if (!request.IsDisqualified
+                && ruleSet!.MaxRefusalsBeforeDQ is { } max && result!.Refusals >= max)
+            {
+                return Conflict("The disqualification follows from the refusals. Lower the count instead.");
             }
 
             result!.IsDisqualified = request.IsDisqualified;
