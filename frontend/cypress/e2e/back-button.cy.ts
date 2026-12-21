@@ -1,61 +1,6 @@
-import type { ClassResultsDto, ResultDto } from "../../src/lib/secretary";
+import { classResults, emptyResult } from "../classResults";
 
 const QUESTION = "Det finns en tid som inte är sparad. Lämna sidan ändå?";
-
-const emptyResult: ResultDto = {
-  refusals: 0,
-  courseFaults: 0,
-  timeSeconds: null,
-  isDisqualified: false,
-  isCompleted: false,
-  attendanceStatus: 0,
-  rowVersion: "v1",
-};
-
-function classResults(first: ResultDto): ClassResultsDto {
-  return {
-    classInfo: {
-      type: 0,
-      level: 0,
-      customLevelName: "",
-      sizeCategory: 2,
-      judgeName: "",
-      status: 2, // started
-      courseLength: 120,
-      referenceTime: 35.5,
-      competitionId: "comp-1",
-      competitionName: "Club Championship",
-      refusalCounts: true,
-      maxRefusalsBeforeDQ: 3,
-      allowNoTimeResults: false,
-      usesReferenceTime: true,
-      referenceTimeConfirmed: true,
-      referenceTimeDue: false,
-    },
-    entries: [
-      {
-        entryId: "e1",
-        startNumber: 1,
-        dogName: "Buster",
-        dogBreed: "",
-        handlerName: "Erik Eriksson",
-        result: first,
-        score: null,
-        isStruck: false,
-      },
-      {
-        entryId: "e2",
-        startNumber: 2,
-        dogName: "Rex",
-        dogBreed: "Border Collie",
-        handlerName: "Anna Andersson",
-        result: { ...emptyResult },
-        score: null,
-        isStruck: false,
-      },
-    ],
-  };
-}
 
 // Stands in for the backend. The class is served with the first dog's time once it has been saved.
 function stubApi() {

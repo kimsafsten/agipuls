@@ -182,11 +182,118 @@ describe("ResultControls", () => {
     expect(screen.queryByText(/beror på vägringarna/i)).not.toBeInTheDocument();
   });
 
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it.each([
+    ["with time", true, ["Spara tid"]],
+    ["without time", false, ["Markera som klar"]],
+  ])("disables the result controls of a disqualified run %s, and says why", (_name, showTime, timeButtons) => {
+    renderControls({ entry: makeEntry({ isDisqualified: true, refusals: 1, courseFaults: 1 }), showTime });
+
+    for (const name of [
+      "Minska Vägringar",
+      "Öka Vägringar",
+      "Minska 5-fel",
+      "Öka 5-fel",
+      "Markera ej ankommen: Rex",
+      ...timeButtons,
+    ]) {
+      expect(button(name)).toBeDisabled();
+    }
+    if (showTime) expect(screen.getByLabelText("Tid (sekunder)")).toBeDisabled();
+    expect(button("Ta bort diskvalificering")).toBeEnabled();
+    expect(screen.getByText("Ta bort diskvalificeringen för att ändra resultatet.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["with time", true, ["Spara tid"]],
+    ["without time", false, ["Markera som klar"]],
+  ])("leaves only the refusal minus enabled when the refusals disqualify %s", (_name, showTime, timeButtons) => {
+    renderControls({ entry: makeEntry({ isDisqualified: true, refusals: 3, courseFaults: 1 }), showTime });
+
+    expect(button("Minska Vägringar")).toBeEnabled();
+    for (const name of [
+      "Öka Vägringar",
+      "Minska 5-fel",
+      "Öka 5-fel",
+      "Ta bort diskvalificering",
+      "Markera ej ankommen: Rex",
+      ...timeButtons,
+    ]) {
+      expect(button(name)).toBeDisabled();
+    }
+    if (showTime) expect(screen.getByLabelText("Tid (sekunder)")).toBeDisabled();
+  });
+
+  it.each([
+    ["with time", true, ["Spara tid"]],
+    ["without time", false, ["Markera som klar"]],
+  ])("disables the result controls of a dog that has not arrived %s, and says why", (_name, showTime, timeButtons) => {
+    renderControls({ entry: makeEntry({ attendanceStatus: 1, refusals: 1, courseFaults: 1 }), showTime });
+
+    for (const name of ["Minska Vägringar", "Öka Vägringar", "Minska 5-fel", "Öka 5-fel", ...timeButtons]) {
+      expect(button(name)).toBeDisabled();
+    }
+    if (showTime) expect(screen.getByLabelText("Tid (sekunder)")).toBeDisabled();
+    expect(button("Diskvalificera")).toBeDisabled();
+    expect(button("Diskvalificera")).toHaveAccessibleDescription(
+      "Markera hunden som ankommen för att ändra resultatet.",
+    );
+    expect(button("Markera ankommen: Rex")).toBeEnabled();
+  });
+
+  it("can still remove a disqualification from a dog that has not arrived", () => {
+    renderControls({ entry: makeEntry({ attendanceStatus: 1, isDisqualified: true }) });
+
+    expect(button("Ta bort diskvalificering")).toBeEnabled();
+  });
+
+  it("does not offer to mark a dog with a result as not arrived, and says why", () => {
+    renderControls({ entry: makeEntry({ isCompleted: true, timeSeconds: 32.5 }) });
+
+    expect(button("Markera ej ankommen: Rex")).toBeDisabled();
+    expect(button("Markera ej ankommen: Rex")).toHaveAccessibleDescription(
+      "Hunden har ett resultat och kan inte markeras som ej ankommen.",
+    );
+    // The result itself can still be corrected.
+    expect(button("Öka 5-fel")).toBeEnabled();
+    expect(button("Spara tid")).toBeEnabled();
+  });
+
+  it.each([
+    ["disqualified", 0],
+    ["disqualified by refusals", 3],
+  ])("says why the dog can't be marked as not arrived when the run is %s", (_name, refusals) => {
+    renderControls({ entry: makeEntry({ isDisqualified: true, refusals }) });
+
+    expect(button("Markera ej ankommen: Rex")).toHaveAccessibleDescription(
+      "Hunden har ett resultat och kan inte markeras som ej ankommen.",
+    );
+  });
+
+  it.each([
+    ["disqualified", { isDisqualified: true }],
+    ["completed", { isCompleted: true }],
+  ])("can still undo not arrived on a %s run", (_name, result) => {
+    renderControls({ entry: makeEntry({ attendanceStatus: 1, ...result }) });
+
+    expect(button("Markera ankommen: Rex")).toBeEnabled();
+  });
+
+  it.each([
+    ["locked", { locked: true }],
+    ["struck", { entry: { ...makeEntry({ isCompleted: true }), isStruck: true } }],
+  ])("gives no reason of its own when the run is %s", (_name, props) => {
+    renderControls({ entry: makeEntry({ isDisqualified: true }), ...props });
+
+    expect(screen.queryByText(/för att ändra resultatet|har ett resultat/i)).not.toBeInTheDocument();
+  });
+
   it("toggles attendance", async () => {
     const user = userEvent.setup();
     const onAction = renderControls();
 
-    await user.click(screen.getByRole("button", { name: "Markera som ej ankommen" }));
+    await user.click(screen.getByRole("button", { name: "Markera ej ankommen: Rex" }));
 
     expect(onAction).toHaveBeenCalledWith({ type: "attendance", notArrived: true });
   });
@@ -196,7 +303,7 @@ describe("ResultControls", () => {
     const onAction = renderControls({ entry: makeEntry({ attendanceStatus: 1 }) });
 
     expect(screen.getByText("Ej ankommen")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Markera som ankommen" }));
+    await user.click(screen.getByRole("button", { name: "Markera ankommen: Rex" }));
 
     expect(onAction).toHaveBeenCalledWith({ type: "attendance", notArrived: false });
   });
@@ -291,7 +398,7 @@ describe("ResultControls", () => {
       "Öka 5-fel",
       "Spara tid",
       "Diskvalificera",
-      "Markera som ej ankommen",
+      "Markera ej ankommen: Rex",
     ]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
     }
