@@ -85,6 +85,52 @@ describe("AddEntryForm", () => {
       expect.objectContaining({ dogBreed: "Border Collie", classIds: ["c-1-l"] }),
     );
   });
+
+  // Hoppklass has no size M, as when the admin has deleted it.
+  const classesWithGap = classes.filter((c) => c.id !== "c-2-m");
+
+  async function fillDog(user: ReturnType<typeof userEvent.setup>, size: string) {
+    await user.type(screen.getByLabelText("Förarens namn"), "Anna Andersson");
+    await user.type(screen.getByLabelText("Förarens epost"), "anna@example.com");
+    await user.type(screen.getByLabelText("Hundens namn"), "Rex");
+    await user.type(screen.getByLabelText("Född"), "2022-06-05");
+    await user.selectOptions(screen.getByLabelText("Storlek"), size);
+  }
+
+  it("adds nothing and names the picked class that lacks the size, until it is unchecked", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<AddEntryForm classes={classesWithGap} onSubmit={onSubmit} />);
+
+    await fillDog(user, "M");
+    await user.click(screen.getByRole("checkbox", { name: "A · Blåbär" }));
+    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Inget lades till. Storlek M saknas i: B · Hoppklass. Byt storlek eller avmarkera klassen.",
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Hundens namn")).toHaveValue("Rex");
+
+    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ classIds: ["c-1-m"] }));
+  });
+
+  it("names the class when none of the picked classes has the size", async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<AddEntryForm classes={classesWithGap} onSubmit={onSubmit} />);
+
+    await fillDog(user, "M");
+    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Storlek M saknas i: B · Hoppklass.");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });
 
 describe("addErrorMessage", () => {
