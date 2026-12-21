@@ -392,6 +392,20 @@ namespace AgiPuls.Api.Controllers
                         continue;
                     }
 
+                    var handlerName = $"{row.Cell(columns["Förarens förnamn"]).GetString().Trim()} {row.Cell(columns["Förarens efternamn"]).GetString().Trim()}".Trim();
+                    if (handlerName.Length == 0)
+                    {
+                        skippedRows.Add(new SkippedRow(row.RowNumber(), "Missing handler name."));
+                        continue;
+                    }
+
+                    var email = row.Cell(columns["Epost"]).GetString().Trim();
+                    if (email.Length == 0)
+                    {
+                        skippedRows.Add(new SkippedRow(row.RowNumber(), "Missing email."));
+                        continue;
+                    }
+
                     var sizeText = row.Cell(columns["Hundens storlek"]).GetString().Trim();
                     if (!TryParseSize(sizeText, out var size))
                     {
@@ -408,9 +422,12 @@ namespace AgiPuls.Api.Controllers
 
                     var classTokens = row.Cell(columns["Klasser"]).GetString()
                         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    if (classTokens.Length == 0)
+                    {
+                        skippedRows.Add(new SkippedRow(row.RowNumber(), "Missing class."));
+                        continue;
+                    }
 
-                    var handlerName = $"{row.Cell(columns["Förarens förnamn"]).GetString().Trim()} {row.Cell(columns["Förarens efternamn"]).GetString().Trim()}".Trim();
-                    var email = row.Cell(columns["Epost"]).GetString().Trim();
                     var identity = DogIdentity.From(email, handlerName, dogName);
 
                     var matchedClasses = new List<Class>();

@@ -350,6 +350,68 @@ public partial class EntriesControllerTests
         Assert.Empty(db.Dogs);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" , ")]
+    public async Task Import_WithoutAClass_ReportsSkippedRow(string classes)
+    {
+        var (db, organizerId, competitionId, _) = await SeedBlabarAsync();
+        using var _db = db;
+        var file = BuildXlsxFile([Row(classes: classes)]);
+
+        var result = await CreateController(db, organizerId).Import(competitionId, file);
+
+        Assert.Equal(0, result.Value!.ImportedCount);
+        Assert.Equal(new EntriesController.SkippedRow(2, "Missing class."), Assert.Single(result.Value.SkippedRows));
+        Assert.Empty(db.Dogs);
+    }
+
+    [Fact]
+    public async Task Import_WithoutAHandlerName_ReportsSkippedRow()
+    {
+        var (db, organizerId, competitionId, _) = await SeedBlabarAsync();
+        using var _db = db;
+        var file = BuildXlsxFile([Row(firstName: "", lastName: " ")]);
+
+        var result = await CreateController(db, organizerId).Import(competitionId, file);
+
+        Assert.Equal(0, result.Value!.ImportedCount);
+        Assert.Equal(
+            new EntriesController.SkippedRow(2, "Missing handler name."), Assert.Single(result.Value.SkippedRows));
+        Assert.Empty(db.Handlers);
+        Assert.Empty(db.Dogs);
+    }
+
+    [Theory]
+    [InlineData("Anna", "")]
+    [InlineData("", "Andersson")]
+    public async Task Import_WithOnlyOnePartOfTheHandlerName_ImportsTheRow(string firstName, string lastName)
+    {
+        var (db, organizerId, competitionId, _) = await SeedBlabarAsync();
+        using var _db = db;
+        var file = BuildXlsxFile([Row(firstName: firstName, lastName: lastName)]);
+
+        var result = await CreateController(db, organizerId).Import(competitionId, file);
+
+        Assert.Equal(1, result.Value!.ImportedCount);
+        Assert.Equal(firstName + lastName, Assert.Single(db.Handlers).Name);
+    }
+
+    [Fact]
+    public async Task Import_WithoutAnEmail_ReportsSkippedRow()
+    {
+        var (db, organizerId, competitionId, _) = await SeedBlabarAsync();
+        using var _db = db;
+        var file = BuildXlsxFile([Row(email: " ")]);
+
+        var result = await CreateController(db, organizerId).Import(competitionId, file);
+
+        Assert.Equal(0, result.Value!.ImportedCount);
+        Assert.Equal(new EntriesController.SkippedRow(2, "Missing email."), Assert.Single(result.Value.SkippedRows));
+        Assert.Empty(db.Handlers);
+        Assert.Empty(db.Dogs);
+    }
+
     [Fact]
     public async Task Import_WithNumericSizeValue_ReportsUnknownSize()
     {
@@ -1231,21 +1293,5 @@ public partial class EntriesControllerTests
 
         Assert.Equal("ANNA ANDERSSON", Assert.Single(result.Value!).HandlerName);
         Assert.Equal(2, db.Handlers.Count());
-    }
-
-    [Fact]
-    public async Task Import_WithoutAnEmail_NeverReusesAHandlerOrDog()
-    {
-        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
-        using var _db = db;
-        var otherClassId = await SeedClassAsync(db, competitionId, ClassType.A, ClassLevel.Hallon, SizeCategory.M);
-        await SeedEntryAsync(db, otherClassId, "Rex", handlerEmail: "");
-        var file = BuildXlsxFile([Row(email: "")]);
-
-        var result = await CreateController(db, organizerId).Import(competitionId, file);
-
-        Assert.Equal(1, result.Value!.ImportedCount);
-        Assert.Equal(2, db.Handlers.Count());
-        Assert.Equal(2, db.Dogs.Count());
     }
 }
