@@ -118,13 +118,19 @@ describe("ResultControls", () => {
     it("shows the faults so far while the run is still going", () => {
       renderControls({ entry: withScore({ courseFaults: 2 }, unscored) });
 
-      expect(screen.getByTestId("total-faults")).toHaveTextContent("Totalt: 10,00 fel");
+      expect(screen.getByText("Totalt: 10,00 fel")).toBeInTheDocument();
+    });
+
+    it("is a status region, so that a screen reader announces it when it changes", () => {
+      renderControls({ entry: withScore({ courseFaults: 2 }, unscored) });
+
+      expect(screen.getAllByRole("status")).toContain(screen.getByText("Totalt: 10,00 fel"));
     });
 
     it("writes a decimal with a comma", () => {
       renderControls({ entry: withScore({ isCompleted: true }, { ...unscored, totalFaults: 9.12, state: 0 }) });
 
-      expect(screen.getByTestId("total-faults")).toHaveTextContent("Totalt: 9,12 fel");
+      expect(screen.getByText("Totalt: 9,12 fel")).toBeInTheDocument();
     });
 
     it.each([
@@ -133,13 +139,13 @@ describe("ResultControls", () => {
     ])("shows nothing for a run that is %s", (_name, result) => {
       renderControls({ entry: withScore(result, unscored) });
 
-      expect(screen.getByTestId("total-faults")).toBeEmptyDOMElement();
+      expect(screen.queryByText(/totalt/i)).not.toBeInTheDocument();
     });
 
-    it("shows nothing when there is no score, as for a struck entry", () => {
-      renderControls({ entry: makeEntry() });
+    it("shows nothing for a struck entry, which has no score", () => {
+      renderControls({ entry: { ...makeEntry(), isStruck: true } });
 
-      expect(screen.getByTestId("total-faults")).toBeEmptyDOMElement();
+      expect(screen.queryByText(/totalt/i)).not.toBeInTheDocument();
     });
   });
 

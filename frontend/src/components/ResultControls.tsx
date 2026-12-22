@@ -202,11 +202,12 @@ export default function ResultControls({
             disabled={scoreDisabled}
             onChange={(delta) => onAction({ type: "courseFaults", delta })}
           />
-          {/* Always there, so that the controls below don't move when it appears or goes. It follows the
-              counters with the server's answer, so it can trail a tap by a moment. */}
-          <p data-testid="total-faults" className="min-h-6 font-medium text-navy">
+          {/* Always there, so that the controls below don't move when it appears or goes, and so that screen
+              readers announce it when it is filled. It follows the counters with the server's answer, so it can
+              trail a tap by a moment. */}
+          <output className="block min-h-6 font-medium text-navy">
             {totalFaults !== null && `Totalt: ${formatSeconds(totalFaults)} fel`}
-          </p>
+          </output>
         </div>
 
         <div className="space-y-6">
