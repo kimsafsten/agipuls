@@ -42,6 +42,7 @@ type ClassDto = {
   judgeName: string;
   status: number;
   entryCount: number;
+  isDrawn: boolean;
 };
 
 export default function EditCompetitionPage() {
@@ -287,7 +288,7 @@ export default function EditCompetitionPage() {
 
               <SizeStartLists
                 sizes={group}
-                onStatusMayHaveChanged={() => mutateClasses()}
+                onClassMayHaveChanged={() => mutateClasses()}
                 renderActions={(c) => {
                   const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
                   return (

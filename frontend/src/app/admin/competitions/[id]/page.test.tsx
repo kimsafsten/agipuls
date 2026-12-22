@@ -68,10 +68,10 @@ vi.mock("@/components/ClassGroupEditForm", () => ({
 
 vi.mock("@/components/StartList", () => ({
   __esModule: true,
-  default: ({ classId, onStatusMayHaveChanged }: { classId: string; onStatusMayHaveChanged?: () => void }) => (
+  default: ({ classId, onClassMayHaveChanged }: { classId: string; onClassMayHaveChanged?: () => void }) => (
     <div>
       stub-start-list {classId}
-      <button onClick={onStatusMayHaveChanged}>stub-publish {classId}</button>
+      <button onClick={onClassMayHaveChanged}>stub-publish {classId}</button>
     </div>
   ),
 }));
@@ -85,7 +85,7 @@ const competition = {
 };
 
 const classes = [
-  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0, entryCount: 0 },
+  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0, entryCount: 0, isDrawn: false },
 ];
 
 const ruleSets = [{ id: "rs-1", name: "Standard 2024" }];
@@ -464,7 +464,7 @@ describe("EditCompetitionPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    const toggle = await screen.findByRole("button", { name: /xs · startlista/i });
+    const toggle = await screen.findByRole("button", { name: /xs · .*deltagare/i });
     await user.click(toggle);
 
     expect(screen.getByText(/stub-start-list c1/)).toBeInTheDocument();
@@ -479,8 +479,8 @@ describe("EditCompetitionPage", () => {
 
     renderPage();
 
-    expect(await screen.findByRole("button", { name: /^xs · startlista utkast/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^s · startlista pågår/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^xs · .*utkast deltagare/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^s · .*pågår startlista/i })).toBeInTheDocument();
     expect(screen.getAllByText("Utkast")).toHaveLength(4);
   });
 
@@ -489,8 +489,8 @@ describe("EditCompetitionPage", () => {
 
     renderPage();
 
-    const xs = (await screen.findByRole("button", { name: /^xs · startlista/i })).closest("li")!;
-    const s = screen.getByRole("button", { name: /^s · startlista/i }).closest("li")!;
+    const xs = (await screen.findByRole("button", { name: /^xs · .*deltagare/i })).closest("li")!;
+    const s = screen.getByRole("button", { name: /^s · .*deltagare/i }).closest("li")!;
     expect(within(xs).getByText("12 ekipage")).toBeInTheDocument();
     expect(within(s).getByText("1 ekipage")).toBeInTheDocument();
     expect(screen.getAllByText("0 ekipage")).toHaveLength(3);
@@ -507,13 +507,31 @@ describe("EditCompetitionPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole("button", { name: /^xs · startlista utkast/i }));
+    await user.click(await screen.findByRole("button", { name: /^xs · .*utkast deltagare/i }));
     expect(screen.queryByText("Publicerad")).not.toBeInTheDocument();
     current = [{ ...classes[0], status: 1 }];
     await user.click(screen.getByRole("button", { name: "stub-publish c1" }));
 
     expect(await screen.findByText("Publicerad")).toBeInTheDocument();
     expect(screen.queryByText("Utkast")).not.toBeInTheDocument();
+  });
+
+  it("calls a size Startlista once its start order is drawn, although it is still a draft", async () => {
+    mockApi();
+    const normal = vi.mocked(apiFetch).getMockImplementation()!;
+    let current = classes;
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) =>
+      path === "/api/competitions/comp-1/classes" && (options.method ?? "GET") === "GET" ? current : normal(path, options),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: /^xs · .*utkast deltagare/i }));
+    current = [{ ...classes[0], isDrawn: true }];
+    // The stub tells the page the same way the start list does after a draw.
+    await user.click(screen.getByRole("button", { name: "stub-publish c1" }));
+
+    expect(await screen.findByRole("button", { name: /^xs · .*utkast startlista/i })).toBeInTheDocument();
   });
 
   describe("deleting", () => {
@@ -639,13 +657,13 @@ describe("EditCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(await screen.findByRole("button", { name: /^S · startlista/i }));
+      await user.click(await screen.findByRole("button", { name: /^S · .*deltagare/i }));
       expect(screen.getByText(/stub-start-list size-1/)).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Ta bort S i Blåbär A" }));
 
       await waitFor(() => expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument());
-      expect(screen.queryByRole("button", { name: /^S · startlista/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^S · .*deltagare/i })).not.toBeInTheDocument();
     });
 
     it("explains that a size with entries cannot be deleted", async () => {

@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import SizeStartLists from "./SizeStartLists";
+import SizeStartLists, { panelLabel } from "./SizeStartLists";
 
 vi.mock("@/components/StartList", () => ({
   __esModule: true,
   // The real start list has buttons and links of its own, so the stub has a button too.
-  default: ({ classId, onStatusMayHaveChanged }: { classId: string; onStatusMayHaveChanged?: () => void }) => (
+  default: ({ classId, onClassMayHaveChanged }: { classId: string; onClassMayHaveChanged?: () => void }) => (
     <div>
       stub-start-list {classId}
       <button type="button">stub-action {classId}</button>
-      <button type="button" onClick={onStatusMayHaveChanged}>
+      <button type="button" onClick={onClassMayHaveChanged}>
         stub-publish {classId}
       </button>
     </div>
@@ -18,9 +18,9 @@ vi.mock("@/components/StartList", () => ({
 }));
 
 const sizes = [
-  { id: "c1", sizeCategory: 0, status: 0, entryCount: 12 },
-  { id: "c2", sizeCategory: 1, status: 1, entryCount: 1 },
-  { id: "c3", sizeCategory: 2, status: 3, entryCount: 0 },
+  { id: "c1", sizeCategory: 0, status: 0, entryCount: 12, isDrawn: false },
+  { id: "c2", sizeCategory: 1, status: 1, entryCount: 1, isDrawn: true },
+  { id: "c3", sizeCategory: 2, status: 3, entryCount: 0, isDrawn: true },
 ];
 
 describe("SizeStartLists", () => {
@@ -29,11 +29,27 @@ describe("SizeStartLists", () => {
 
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((row) => within(row).getByRole("button").textContent)).toEqual([
-      "XS · Startlista Utkast 12 ekipage▼",
-      "S · Startlista Publicerad 1 ekipage▼",
-      "M · Startlista Avslutad 0 ekipage▼",
+      "XS · 12 ekipage Utkast Deltagare▼",
+      "S · 1 ekipage Publicerad Startlista▼",
+      "M · 0 ekipage Avslutad Startlista▼",
     ]);
     expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [0, false, "Deltagare"],
+    [0, true, "Startlista"],
+    [1, true, "Startlista"],
+    [2, true, "Startlista"],
+    [3, true, "Startlista"],
+  ])("calls a size with status %i, drawn %s, %s", (status, isDrawn, label) => {
+    expect(panelLabel({ status, isDrawn })).toBe(label);
+  });
+
+  it("says Startlista, not Deltagare, once the start order is drawn, although the size is still a draft", () => {
+    render(<SizeStartLists sizes={[{ id: "c1", sizeCategory: 0, status: 0, entryCount: 12, isDrawn: true }]} />);
+
+    expect(screen.getByRole("button", { name: /^xs · .*utkast startlista/i })).toBeInTheDocument();
   });
 
   it("says how many are entered in each size, in the row of that size", () => {
@@ -49,28 +65,28 @@ describe("SizeStartLists", () => {
     render(<SizeStartLists sizes={sizes} />);
 
     const rows = screen.getAllByRole("listitem");
-    expect(within(rows[0]).getByRole("button", { name: /^xs · startlista utkast/i })).toBeInTheDocument();
+    expect(within(rows[0]).getByRole("button", { name: /^xs · .*utkast deltagare/i })).toBeInTheDocument();
     expect(within(rows[1]).getByText("Publicerad")).toBeInTheDocument();
     expect(within(rows[2]).getByText("Avslutad")).toBeInTheDocument();
   });
 
   it("tells the page when a start list has been published", async () => {
-    const onStatusMayHaveChanged = vi.fn();
+    const onClassMayHaveChanged = vi.fn();
     const user = userEvent.setup();
-    render(<SizeStartLists sizes={sizes} onStatusMayHaveChanged={onStatusMayHaveChanged} />);
+    render(<SizeStartLists sizes={sizes} onClassMayHaveChanged={onClassMayHaveChanged} />);
 
-    await user.click(screen.getByRole("button", { name: /^xs · startlista/i }));
-    expect(onStatusMayHaveChanged).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /^xs · .*deltagare/i }));
+    expect(onClassMayHaveChanged).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "stub-publish c1" }));
 
-    expect(onStatusMayHaveChanged).toHaveBeenCalledTimes(1);
+    expect(onClassMayHaveChanged).toHaveBeenCalledTimes(1);
   });
 
   it("opens a start list under its own row and closes it again", async () => {
     const user = userEvent.setup();
     render(<SizeStartLists sizes={sizes} />);
 
-    const toggle = screen.getByRole("button", { name: /^s · startlista/i });
+    const toggle = screen.getByRole("button", { name: /^s · .*startlista/i });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await user.click(toggle);
 
@@ -93,13 +109,13 @@ describe("SizeStartLists", () => {
     const user = userEvent.setup();
     render(<SizeStartLists sizes={sizes} />);
 
-    await user.click(screen.getByRole("button", { name: /^xs · startlista/i }));
-    await user.click(screen.getByRole("button", { name: /^m · startlista/i }));
+    await user.click(screen.getByRole("button", { name: /^xs · .*deltagare/i }));
+    await user.click(screen.getByRole("button", { name: /^m · .*startlista/i }));
 
     expect(screen.getByText("stub-start-list c1")).toBeInTheDocument();
     expect(screen.getByText("stub-start-list c3")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /^xs · startlista/i }));
+    await user.click(screen.getByRole("button", { name: /^xs · .*deltagare/i }));
 
     expect(screen.queryByText("stub-start-list c1")).not.toBeInTheDocument();
     expect(screen.getByText("stub-start-list c3")).toBeInTheDocument();
@@ -110,7 +126,7 @@ describe("SizeStartLists", () => {
     render(<SizeStartLists sizes={sizes} />);
 
     await user.tab();
-    expect(screen.getByRole("button", { name: /^xs · startlista/i })).toHaveFocus();
+    expect(screen.getByRole("button", { name: /^xs · .*deltagare/i })).toHaveFocus();
     await user.keyboard("{Enter}");
     // The start list comes right after its own row, before the next size.
     await user.tab();
@@ -118,7 +134,7 @@ describe("SizeStartLists", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "stub-publish c1" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: /^s · startlista/i })).toHaveFocus();
+    expect(screen.getByRole("button", { name: /^s · .*startlista/i })).toHaveFocus();
     await user.keyboard(" ");
 
     expect(screen.getByText("stub-start-list c1")).toBeInTheDocument();

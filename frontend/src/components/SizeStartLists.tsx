@@ -3,22 +3,28 @@
 import { useId, useState, type ReactNode } from "react";
 import ClassStatusBadge from "@/components/ClassStatusBadge";
 import StartList from "@/components/StartList";
-import { SIZE_CATEGORIES } from "@/lib/classEnums";
+import { CLASS_STATUS, SIZE_CATEGORIES } from "@/lib/classEnums";
+
+// What the row of a size says it opens: the participants until the start order is drawn, and the start list
+// from then on. It is the same list, which is where the start order is drawn.
+export function panelLabel({ status, isDrawn }: { status: number; isDrawn: boolean }) {
+  return status === CLASS_STATUS.Draft && !isDrawn ? "Deltagare" : "Startlista";
+}
 
 // The sizes of one class, one below the other. Each start list opens right under its own row, and
 // any number can be open at once, so opening one never moves the rows that are already on screen.
 // renderActions puts extra controls (such as a delete button) at the end of a size's row.
 export default function SizeStartLists<
-  T extends { id: string; sizeCategory: number; status: number; entryCount: number },
+  T extends { id: string; sizeCategory: number; status: number; entryCount: number; isDrawn: boolean },
 >({
   sizes,
   renderActions,
-  onStatusMayHaveChanged,
+  onClassMayHaveChanged,
 }: {
   sizes: T[];
   renderActions?: (size: T) => ReactNode;
-  // Called when publishing a start list may have changed the status shown on its row.
-  onStatusMayHaveChanged?: () => void;
+  // Called when drawing or publishing a start list may have changed what its row shows.
+  onClassMayHaveChanged?: () => void;
 }) {
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
   const panelIdPrefix = useId();
@@ -48,13 +54,15 @@ export default function SizeStartLists<
                 className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 px-3 text-left text-sm text-navy hover:bg-lavender focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple"
               >
                 <span className="flex flex-wrap items-center gap-2">
-                  <span>{sizeLabel} · Startlista</span>
+                  <span>
+                    {sizeLabel} · <span className="text-gray-700">{c.entryCount} ekipage</span>
+                  </span>
                   {/* The space keeps the status a separate word in the name of the button. */}{" "}
                   <ClassStatusBadge status={c.status} />
                 </span>
-                {/* The space keeps the count a separate word from the status in the name of the button. */}{" "}
+                {/* The space keeps what the row opens a separate word from the status in the name of the button. */}{" "}
                 <span className="flex items-center gap-3">
-                  <span className="whitespace-nowrap text-gray-700">{c.entryCount} ekipage</span>
+                  <span className="whitespace-nowrap">{panelLabel(c)}</span>
                   <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
                 </span>
               </button>
@@ -62,7 +70,7 @@ export default function SizeStartLists<
             </div>
             {isOpen && (
               <div id={panelId} className="px-3 pb-3">
-                <StartList classId={c.id} onStatusMayHaveChanged={onStatusMayHaveChanged} />
+                <StartList classId={c.id} onClassMayHaveChanged={onClassMayHaveChanged} />
               </div>
             )}
           </li>
