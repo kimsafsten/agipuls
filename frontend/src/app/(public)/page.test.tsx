@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import Home from "./page";
 import { apiFetch } from "@/lib/api";
@@ -17,59 +17,149 @@ function renderPage() {
   );
 }
 
-const today = { id: "comp-1", name: "Klubbmästerskap", location: "Uppsala", date: "2026-12-15", contactEmail: "" };
+const competition = (id: string, name: string, date: string) => ({
+  id,
+  name,
+  location: "Uppsala",
+  date,
+  contactEmail: "",
+});
+
+const today = competition("comp-1", "Klubbmästerskap", "2026-12-15");
+
+// The page asks for two lists. "/competitions" is today and later, the soonest first, so it
+// includes today's competitions too, just like the real endpoint.
+function mockApi({
+  todays = [] as unknown[],
+  later = [] as unknown[],
+  todayFails = false,
+  laterFails = false,
+}) {
+  vi.mocked(apiFetch).mockImplementation(async (url: string) => {
+    if (url === "/api/public/competitions/today") {
+      if (todayFails) throw new Error("offline");
+      return todays;
+    }
+    if (url === "/api/public/competitions") {
+      if (laterFails) throw new Error("offline");
+      return later;
+    }
+    throw new Error(`unexpected request to ${url}`);
+  });
+}
+
+// The upcoming competitions are the second list on the page, below today's.
+const upcomingNames = () =>
+  within(screen.getAllByRole("list")[1])
+    .queryAllByRole("link")
+    .map((link) => link.textContent);
 
 describe("Home", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
   });
 
-  it("asks for the competitions that run today", async () => {
-    vi.mocked(apiFetch).mockResolvedValue([today]);
+  it("asks for the competitions that run today and for the ones that follow", async () => {
+    mockApi({ todays: [today], later: [today] });
 
     renderPage();
 
     await screen.findByRole("heading", { name: "Klubbmästerskap" });
     expect(apiFetch).toHaveBeenCalledWith("/api/public/competitions/today");
+    expect(apiFetch).toHaveBeenCalledWith("/api/public/competitions");
   });
 
-  it("links each competition of the day to its start lists and its results", async () => {
-    vi.mocked(apiFetch).mockResolvedValue([today]);
+  it("links a competition of the day to its page, with a button to its results", async () => {
+    mockApi({ todays: [today], later: [today] });
 
     renderPage();
 
-    expect(await screen.findByRole("link", { name: /Startlistor/ })).toHaveAttribute("href", "/competitions/comp-1");
+    expect(await screen.findByRole("link", { name: "Klubbmästerskap" })).toHaveAttribute("href", "/competitions/comp-1");
     expect(screen.getByRole("link", { name: /^Resultat/ })).toHaveAttribute("href", "/competitions/comp-1/results");
+    expect(screen.queryByRole("link", { name: /Startlistor/ })).not.toBeInTheDocument();
   });
 
-  it("names the competition in each button, so several of the day can be told apart", async () => {
-    vi.mocked(apiFetch).mockResolvedValue([today, { ...today, id: "comp-2", name: "Kvällsträningen" }]);
+  it("names the competition in each results button, so several of the day can be told apart", async () => {
+    const second = { ...today, id: "comp-2", name: "Kvällsträningen" };
+    mockApi({ todays: [today, second], later: [today, second] });
 
     renderPage();
 
-    expect(await screen.findByRole("link", { name: "Startlistor för Kvällsträningen" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Resultat för Kvällsträningen" })).toHaveAttribute(
       "href",
-      "/competitions/comp-2",
+      "/competitions/comp-2/results",
     );
     expect(screen.getByRole("link", { name: "Resultat för Klubbmästerskap" })).toBeInTheDocument();
   });
 
-  it("says when nothing runs today, and still links to the full lists", async () => {
-    vi.mocked(apiFetch).mockResolvedValue([]);
+  it("says when nothing runs today, and shows the upcoming competitions instead", async () => {
+    mockApi({ later: [competition("comp-2", "Nyårscupen", "2026-12-28")] });
 
     renderPage();
 
     expect(await screen.findByText("Inga tävlingar idag.")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Nyårscupen/ })).toHaveAttribute("href", "/competitions/comp-2");
+    expect(screen.queryByRole("link", { name: /^Resultat/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the upcoming competitions below today's, without listing a competition twice", async () => {
+    mockApi({ todays: [today], later: [today, competition("comp-2", "Nyårscupen", "2026-12-28")] });
+
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Kommande tävlingar" })).toBeInTheDocument();
+    await screen.findByRole("link", { name: /Nyårscupen/ });
+    expect(screen.getAllByRole("link", { name: /Klubbmästerskap/ })).toHaveLength(2); // name + results button
+    expect(upcomingNames()).toEqual([expect.stringContaining("Nyårscupen")]);
+  });
+
+  it("shows only the three next competitions, the soonest first", async () => {
+    mockApi({
+      later: [
+        competition("c1", "Första", "2026-12-20"),
+        competition("c2", "Andra", "2026-12-21"),
+        competition("c3", "Tredje", "2026-12-22"),
+        competition("c4", "Fjärde", "2026-12-23"),
+        competition("c5", "Femte", "2026-12-24"),
+      ],
+    });
+
+    renderPage();
+
+    await screen.findByRole("link", { name: /Första/ });
+    expect(upcomingNames()).toEqual([
+      expect.stringContaining("Första"),
+      expect.stringContaining("Andra"),
+      expect.stringContaining("Tredje"),
+    ]);
+  });
+
+  it("says when there is nothing coming up", async () => {
+    mockApi({ todays: [today], later: [today] });
+
+    renderPage();
+
+    expect(await screen.findByText("Inga kommande tävlingar.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Alla tävlingar" })).toHaveAttribute("href", "/competitions");
     expect(screen.getByRole("link", { name: "Alla resultat" })).toHaveAttribute("href", "/results");
   });
 
-  it("shows an error when loading fails", async () => {
-    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+  it("shows an error when loading today fails, and still shows what is coming up", async () => {
+    mockApi({ todayFails: true, later: [competition("comp-2", "Nyårscupen", "2026-12-28")] });
 
     renderPage();
 
     expect(await screen.findByText("Kunde inte ladda dagens tävlingar.")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Nyårscupen/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Alla tävlingar" })).toBeInTheDocument();
+  });
+
+  it("shows an error when loading the upcoming competitions fails, and still shows today's", async () => {
+    mockApi({ todays: [today], laterFails: true });
+
+    renderPage();
+
+    expect(await screen.findByText("Kunde inte ladda kommande tävlingar.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Klubbmästerskap" })).toBeInTheDocument();
   });
 });
