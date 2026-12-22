@@ -57,6 +57,22 @@ describe("CompetitionResultsPage", () => {
     expect(screen.getByRole("link", { name: "info@klubben.se" })).toHaveAttribute("href", "mailto:info@klubben.se");
   });
 
+  it("marks a finished class with a lock next to its status, and a running one without", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      competitionWith([
+        { id: "class-1", type: 0, level: 0, customLevelName: "", sizeCategory: 2, judgeName: "", status: 2 },
+        { id: "class-2", type: 0, level: 0, customLevelName: "", sizeCategory: 3, judgeName: "", status: 3 },
+      ]),
+    );
+
+    renderPage();
+
+    const running = await screen.findByRole("link", { name: /Pågår/ });
+    const finished = screen.getByRole("link", { name: /Avslutad/ });
+    expect(running.querySelector("svg")).toBeNull();
+    expect(finished.querySelector("svg")).not.toBeNull();
+  });
+
   it("links back to the list of all results", async () => {
     vi.mocked(apiFetch).mockResolvedValue(competitionWith([]));
 

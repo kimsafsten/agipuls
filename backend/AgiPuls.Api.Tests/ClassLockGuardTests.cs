@@ -98,7 +98,8 @@ public class ClassLockGuardTests
             entries.Add(entry);
             if (started)
             {
-                var result = new Result { EntryId = entry.Id };
+                // Finishing needs every dog settled.
+                var result = new Result { EntryId = entry.Id, IsCompleted = change == Change.Finish };
                 db.Results.Add(result);
                 results.Add(result);
             }

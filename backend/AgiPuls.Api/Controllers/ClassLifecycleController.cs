@@ -64,9 +64,10 @@ namespace AgiPuls.Api.Controllers
             return ClassesController.ClassDto.FromModel(classEntity);
         }
 
-        // Finishing only moves Class.Status to Finished. That is what locks the Results for the
-        // secretary: afterwards only the admin can correct them. No Result is touched or deleted,
-        // NotArrived ones included.
+        // Finishing only moves Class.Status to Finished, and only once every start that is not
+        // struck is settled (no dog is left without a result). That is what locks the Results for
+        // the secretary: afterwards only the admin can correct them. No Result is touched or
+        // deleted, NotArrived ones included.
         [HttpPost("classes/{classId}/finish")]
         [Authorize(Roles = "Secretary")]
         public async Task<ActionResult<ClassesController.ClassDto>> Finish(Guid classId)
@@ -85,6 +86,22 @@ namespace AgiPuls.Api.Controllers
             if (classEntity.Status != ClassStatus.Started)
             {
                 return Conflict("The class can only be finished while it is started.");
+            }
+
+            // A dog without a result would be left out of the final result list, so every start has
+            // to be settled first: completed, disqualified or marked as not arrived.
+            var withoutResult = await Db.Entries.CountAsync(e =>
+                e.ClassId == classId
+                && !e.IsStruck
+                && e.Result != null
+                && !e.Result.IsCompleted
+                && !e.Result.IsDisqualified
+                && e.Result.AttendanceStatus != AttendanceStatus.NotArrived);
+            if (withoutResult > 0)
+            {
+                return Conflict(
+                    $"{withoutResult} {(withoutResult == 1 ? "dog has" : "dogs have")} no result. "
+                    + "Register a result, disqualify the dog or mark it as not arrived before finishing the class.");
             }
 
             if (!classEntity.ReferenceTimeConfirmed)

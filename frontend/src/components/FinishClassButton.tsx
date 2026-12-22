@@ -4,6 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { formatSeconds } from "@/lib/parseDecimal";
 
+// A class can only be finished once every dog has a result or is marked as not arrived.
+function withoutResultText(count: number): string {
+  return count === 1
+    ? "1 hund saknar resultat. Ge den ett resultat eller markera den som ej ankommen först."
+    : `${count} hundar saknar resultat. Ge dem ett resultat eller markera dem som ej ankomna först.`;
+}
+
 export default function FinishClassButton({
   classId,
   unscoredCount,
@@ -43,7 +50,9 @@ export default function FinishClassButton({
   }, [confirming]);
 
   // A typed time lives only in the page, so finishing (which locks every result) would lose it.
-  const blocked = hasUnsavedTime || disabled;
+  // A dog without a result would be left out of the final list: the server refuses that as well.
+  const hasUnscored = unscoredCount > 0;
+  const blocked = hasUnsavedTime || hasUnscored || disabled;
 
   async function handleConfirm() {
     setSubmitting(true);
@@ -91,18 +100,15 @@ export default function FinishClassButton({
             den först.
           </p>
         )}
-        {unscoredCount > 0 && (
-          <p className="font-medium">
-            {unscoredCount} {unscoredCount === 1 ? "start saknar" : "starter saknar"} resultat.
-          </p>
-        )}
+        {/* Only seen when a dog lost its result while the confirmation was open. */}
+        {hasUnscored && <p className="text-sm text-red-700">{withoutResultText(unscoredCount)}</p>}
         {notArrivedCount > 0 && <p>Ej ankomna anmälningar ({notArrivedCount}) stryks från resultatlistan.</p>}
         {hasUnsavedTime && <p className="text-sm text-red-700">Spara eller rensa den osparade tiden först.</p>}
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={submitting || hasUnsavedTime}
+            disabled={submitting || hasUnsavedTime || hasUnscored}
             className="min-h-11 rounded bg-purple px-6 py-2 font-medium text-white disabled:opacity-50"
           >
             {submitting ? "Avslutar…" : "Ja, avsluta klassen"}
@@ -135,6 +141,7 @@ export default function FinishClassButton({
         Avsluta klassen
       </button>
       {hasUnsavedTime && <p className="text-sm text-gray-700">Spara eller rensa den osparade tiden först.</p>}
+      {hasUnscored && <p className="text-sm text-gray-700">{withoutResultText(unscoredCount)}</p>}
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}

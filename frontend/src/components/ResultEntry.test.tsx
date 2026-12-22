@@ -577,8 +577,8 @@ describe("ResultEntry", () => {
   });
 
   describe("finishing the class", () => {
-    it("offers to finish a started class", async () => {
-      mockApi(makeData());
+    it("offers to finish a started class once every dog has a result", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.5 }, second: { timeSeconds: 33 } }));
 
       renderResultEntry();
 
@@ -609,14 +609,12 @@ describe("ResultEntry", () => {
       expect(screen.queryByText(/saknar resultat/i)).not.toBeInTheDocument();
     });
 
-    it("warns about entries that have no result yet", async () => {
+    it("keeps the finish button disabled, and says why, while an entry has no result yet", async () => {
       mockApi(makeData({ first: { timeSeconds: 32.5 } }));
-      const user = userEvent.setup();
       renderResultEntry();
 
-      await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
-
-      expect(screen.getByText("1 start saknar resultat.")).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+      expect(screen.getByText(/1 hund saknar resultat\. Ge den ett resultat/)).toBeInTheDocument();
     });
 
     it("offers to finish a started class that has no entries", async () => {
@@ -628,15 +626,13 @@ describe("ResultEntry", () => {
       expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
     });
 
-    it("warns about runs that are not completed when the rule set takes no time", async () => {
+    it("keeps the finish button disabled for runs that are not completed when the rule set takes no time", async () => {
       // Neither dog is marked completed, so both are still to be done.
       mockApi(makeData({ allowNoTimeResults: true }));
-      const user = userEvent.setup();
       renderResultEntry();
 
-      await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
-
-      expect(screen.getByText("2 starter saknar resultat.")).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+      expect(screen.getByText(/2 hundar saknar resultat\. Ge dem ett resultat/)).toBeInTheDocument();
     });
 
     it("does not warn when every run is completed under a rule set that takes no time", async () => {
@@ -651,7 +647,7 @@ describe("ResultEntry", () => {
     });
 
     it("fetches the class again when finishing it is rejected with a conflict", async () => {
-      mockApi(makeData(), new ApiError(409, "Conflict"));
+      mockApi(makeData({ first: { timeSeconds: 32.5 }, second: { timeSeconds: 33 } }), new ApiError(409, "Conflict"));
       const user = userEvent.setup();
       renderResultEntry();
 
@@ -1757,7 +1753,7 @@ describe("ResultEntry reference time", () => {
     ["a confirmed time", { referenceTimeConfirmed: true }, 0],
     ["a rule set without time faults", { referenceTimeConfirmed: false, usesReferenceTime: false }, 0],
   ])("tells the finish dialog whether there is a time to confirm: %s", async (_, changes, mentions) => {
-    const data = makeData();
+    const data = makeData({ first: { timeSeconds: 32.5 }, second: { timeSeconds: 33 } });
     mockApi({ ...data, classInfo: { ...data.classInfo, ...changes } });
     const user = userEvent.setup();
     renderResultEntry();
