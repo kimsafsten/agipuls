@@ -22,12 +22,13 @@ export const levelLabel = (level: number, customLevelName: string) =>
 export const classGroupLabel = (type: number, level: number, customLevelName: string) =>
   `${levelLabel(level, customLevelName)} ${CLASS_TYPES.find((t) => t.value === type)?.label ?? ""}`;
 
+// "label" is the short form used in class names; "name" is what it stands for.
 export const SIZE_CATEGORIES = [
-  { value: 0, label: "XS" },
-  { value: 1, label: "S" },
-  { value: 2, label: "M" },
-  { value: 3, label: "L" },
-  { value: 4, label: "XL" },
+  { value: 0, label: "XS", name: "Extra small" },
+  { value: 1, label: "S", name: "Small" },
+  { value: 2, label: "M", name: "Medium" },
+  { value: 3, label: "L", name: "Large" },
+  { value: 4, label: "XL", name: "Extra large" },
 ];
 
 export const CLASS_STATUSES = [
