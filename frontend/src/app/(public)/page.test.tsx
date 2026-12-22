@@ -38,7 +38,7 @@ describe("Home", () => {
 
     renderPage();
 
-    expect(await screen.findByRole("link", { name: /Startlistor/ })).toHaveAttribute("href", "/competitions/comp-1");
+    expect(await screen.findByRole("link", { name: /Klasser/ })).toHaveAttribute("href", "/competitions/comp-1");
     expect(screen.getByRole("link", { name: /^Resultat/ })).toHaveAttribute("href", "/competitions/comp-1/results");
   });
 
@@ -47,7 +47,7 @@ describe("Home", () => {
 
     renderPage();
 
-    expect(await screen.findByRole("link", { name: "Startlistor för Kvällsträningen" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Klasser för Kvällsträningen" })).toHaveAttribute(
       "href",
       "/competitions/comp-2",
     );

@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { formatSeconds } from "@/lib/parseDecimal";
 
+const UNSAVED_TIME_ID = "finish-class-unsaved-time";
+const WITHOUT_RESULT_ID = "finish-class-without-result";
+
 // A class can only be finished once every dog has a result or is marked as not arrived.
 function withoutResultText(count: number): string {
   return count === 1
-    ? "1 hund saknar resultat. Ge den ett resultat eller markera den som ej ankommen först."
-    : `${count} hundar saknar resultat. Ge dem ett resultat eller markera dem som ej ankomna först.`;
+    ? "1 hund saknar resultat. Ge den ett resultat, diskvalificera den eller markera den som ej ankommen först."
+    : `${count} hundar saknar resultat. Ge dem ett resultat, diskvalificera dem eller markera dem som ej ankomna först.`;
 }
 
 export default function FinishClassButton({
@@ -53,6 +56,8 @@ export default function FinishClassButton({
   // A dog without a result would be left out of the final list: the server refuses that as well.
   const hasUnscored = unscoredCount > 0;
   const blocked = hasUnsavedTime || hasUnscored || disabled;
+  // A disabled button can't be focused, so the reasons are tied to it for screen readers to read out.
+  const describedBy = [hasUnsavedTime && UNSAVED_TIME_ID, hasUnscored && WITHOUT_RESULT_ID].filter(Boolean).join(" ") || undefined;
 
   async function handleConfirm() {
     setSubmitting(true);
@@ -136,12 +141,21 @@ export default function FinishClassButton({
           setConfirming(true);
         }}
         disabled={blocked}
+        aria-describedby={describedBy}
         className="min-h-11 rounded border border-navy px-6 py-2 font-medium text-navy disabled:cursor-not-allowed disabled:opacity-50"
       >
         Avsluta klassen
       </button>
-      {hasUnsavedTime && <p className="text-sm text-gray-700">Spara eller rensa den osparade tiden först.</p>}
-      {hasUnscored && <p className="text-sm text-gray-700">{withoutResultText(unscoredCount)}</p>}
+      {hasUnsavedTime && (
+        <p id={UNSAVED_TIME_ID} className="text-sm text-gray-700">
+          Spara eller rensa den osparade tiden först.
+        </p>
+      )}
+      {hasUnscored && (
+        <p id={WITHOUT_RESULT_ID} className="text-sm text-gray-700">
+          {withoutResultText(unscoredCount)}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}

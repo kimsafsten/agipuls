@@ -109,7 +109,7 @@ describe("FinishClassButton", () => {
 
     expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
     expect(
-      screen.getByText("3 hundar saknar resultat. Ge dem ett resultat eller markera dem som ej ankomna först."),
+      screen.getByText("3 hundar saknar resultat. Ge dem ett resultat, diskvalificera dem eller markera dem som ej ankomna först."),
     ).toBeInTheDocument();
   });
 
@@ -117,7 +117,7 @@ describe("FinishClassButton", () => {
     renderButton({ unscoredCount: 1 });
 
     expect(
-      screen.getByText("1 hund saknar resultat. Ge den ett resultat eller markera den som ej ankommen först."),
+      screen.getByText("1 hund saknar resultat. Ge den ett resultat, diskvalificera den eller markera den som ej ankommen först."),
     ).toBeInTheDocument();
   });
 
@@ -156,6 +156,19 @@ describe("FinishClassButton", () => {
 
     expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
     expect(screen.getByText(/spara eller rensa den osparade tiden först/i)).toBeInTheDocument();
+  });
+
+  it("ties the reasons it is disabled to the button, so a screen reader reads them out", () => {
+    renderButton({ hasUnsavedTime: true, unscoredCount: 2 });
+
+    const button = screen.getByRole("button", { name: "Avsluta klassen" });
+    expect(button).toHaveAccessibleDescription(/osparade tiden.*2 hundar saknar resultat/);
+  });
+
+  it("has no description while nothing blocks it", () => {
+    renderButton();
+
+    expect(screen.getByRole("button", { name: "Avsluta klassen" })).not.toHaveAttribute("aria-describedby");
   });
 
   it("is disabled while another request is in flight", () => {

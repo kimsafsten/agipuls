@@ -89,7 +89,10 @@ namespace AgiPuls.Api.Controllers
             }
 
             // A dog without a result would be left out of the final result list, so every start has
-            // to be settled first: completed, disqualified or marked as not arrived.
+            // to be settled first: completed, disqualified or marked as not arrived. The same rule
+            // as PlacementCalculator (Unscored) and isRunOver in ResultEntry.tsx: change them together.
+            // Every entry gets a Result when the class starts (or when a late entry is added), so
+            // Result != null only leaves out an entry that has nothing to settle.
             var withoutResult = await Db.Entries.CountAsync(e =>
                 e.ClassId == classId
                 && !e.IsStruck

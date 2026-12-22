@@ -29,7 +29,7 @@ export default function Home() {
             </p>
             <div className="mt-3 flex gap-2">
               <Link href={`/competitions/${c.id}`} className={buttonClass}>
-                Startlistor <span className="sr-only">för {c.name}</span>
+                Klasser <span className="sr-only">för {c.name}</span>
               </Link>
               <Link href={`/competitions/${c.id}/results`} className={buttonClass}>
                 Resultat <span className="sr-only">för {c.name}</span>
