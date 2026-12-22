@@ -23,10 +23,15 @@ export type AddEntryValues = {
 
 type ClassGroup = { key: string; type: number; level: number; customLevelName: string };
 
+// The same for every size of a class.
+function groupKey(c: ClassOptionDto) {
+  return `${c.type}-${c.level}-${c.customLevelName}`;
+}
+
 function classGroups(classes: ClassOptionDto[]): ClassGroup[] {
   const map = new Map<string, ClassGroup>();
   for (const c of classes) {
-    const key = `${c.type}-${c.level}-${c.customLevelName}`;
+    const key = groupKey(c);
     if (!map.has(key)) {
       map.set(key, { key, type: c.type, level: c.level, customLevelName: c.customLevelName });
     }
@@ -94,9 +99,31 @@ export default function AddEntryForm({
       return;
     }
 
-    const classIds = groupKeys
-      .map((key) => classes.find((c) => `${c.type}-${c.level}-${c.customLevelName}` === key && c.sizeCategory === sizeCategory)?.id)
-      .filter((id): id is string => id !== undefined);
+    // A picked class can be gone after the list was refetched. Its checkbox is gone too, so the
+    // admin can't uncheck it: drop it from the choice and say so, instead of leaving it out silently.
+    const gone = groupKeys.filter((key) => !groups.some((g) => g.key === key));
+    if (gone.length > 0) {
+      setGroupKeys((prev) => prev.filter((key) => !gone.includes(key)));
+      setError("Inget lades till. En vald klass finns inte längre och har tagits bort från valet. Kontrollera valen och försök igen.");
+      return;
+    }
+
+    // A picked class may lack the chosen size. Nothing is added then, so that the dog isn't
+    // entered in only some of the classes without the admin knowing.
+    const classIds: string[] = [];
+    const missing: string[] = [];
+    for (const group of groups.filter((g) => groupKeys.includes(g.key))) {
+      const match = classes.find((c) => groupKey(c) === group.key && c.sizeCategory === sizeCategory);
+      if (match) classIds.push(match.id);
+      else missing.push(groupLabel(group));
+    }
+
+    if (missing.length > 0) {
+      const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === sizeCategory)?.label;
+      const noun = missing.length > 1 ? "klasserna" : "klassen";
+      setError(`Inget lades till. Storlek ${sizeLabel} saknas i: ${missing.join(", ")}. Byt storlek eller avmarkera ${noun}.`);
+      return;
+    }
 
     setError(null);
     setSubmitting(true);
