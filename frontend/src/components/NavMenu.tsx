@@ -20,7 +20,7 @@ const BY_ROLE: Record<string, Item[]> = {
     { href: "/", label: "Publik vy" },
   ],
   Secretary: [
-    { href: "/secretary", label: "Välj klass" },
+    { href: "/secretary", label: "Välj tävling" },
     { href: "/", label: "Publik vy" },
   ],
 };

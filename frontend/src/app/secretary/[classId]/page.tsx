@@ -46,7 +46,7 @@ export default function SecretaryClassPage() {
   return (
     <div>
       <GuardedLink href="/secretary" className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
-        ← Välj klass
+        ← Välj tävling
       </GuardedLink>
 
       <h1 className="mt-1 font-heading text-2xl font-extrabold text-navy">{classInfo.competitionName}</h1>

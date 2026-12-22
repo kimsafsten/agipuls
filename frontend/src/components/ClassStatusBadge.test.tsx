@@ -14,6 +14,12 @@ describe("ClassStatusBadge", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
+  it("says the whole status when asked, for a place with no word beside it", () => {
+    render(<ClassStatusBadge status={1} full />);
+
+    expect(screen.getByText("Startlista publicerad")).toBeInTheDocument();
+  });
+
   it("shows nothing for a status it does not know", () => {
     const { container } = render(<ClassStatusBadge status={99} />);
 

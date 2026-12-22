@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import Struck from "@/components/Struck";
 import TimeForm from "@/components/TimeForm";
+import { formatSeconds } from "@/lib/parseDecimal";
 import type { ResultEntryDto } from "@/lib/secretary";
 
 const NOT_ARRIVED = 1;
@@ -118,6 +119,9 @@ export default function ResultControls({
   // Separate from the reason above, which is about the result controls only.
   const attendanceReason =
     editable && attendanceBlocked ? "Hunden har ett resultat och kan inte markeras som ej ankommen." : null;
+  // The backend scores a run that is still going too, with the faults so far. Not for a dog that is
+  // disqualified or didn't come, where the number says nothing, nor for a struck entry, which has no score.
+  const totalFaults = entry.score && !notArrived && !result.isDisqualified ? entry.score.totalFaults : null;
   const attendanceLabel = notArrived ? "Markera ankommen" : "Markera ej ankommen";
   const actionButtonClass =
     "min-h-14 rounded border px-5 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-40";
@@ -198,6 +202,12 @@ export default function ResultControls({
             disabled={scoreDisabled}
             onChange={(delta) => onAction({ type: "courseFaults", delta })}
           />
+          {/* Always there, so that the controls below don't move when it appears or goes, and so that screen
+              readers announce it when it is filled. It follows the counters with the server's answer, so it can
+              trail a tap by a moment. */}
+          <output className="block min-h-6 font-medium text-navy">
+            {totalFaults !== null && `Totalt: ${formatSeconds(totalFaults)} fel`}
+          </output>
         </div>
 
         <div className="space-y-6">

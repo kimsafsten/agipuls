@@ -72,7 +72,7 @@ describe("SecretaryClassPage", () => {
     vi.mocked(apiFetch).mockResolvedValue(resultsWithStatus(1));
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderPage();
-    const link = await screen.findByRole("link", { name: /välj klass/i });
+    const link = await screen.findByRole("link", { name: /välj tävling/i });
     setUnsavedChanges(true);
 
     await userEvent.setup().click(link);
@@ -132,14 +132,14 @@ describe("SecretaryClassPage", () => {
     expect(screen.queryByText(/klassen laddas om/i)).not.toBeInTheDocument();
   });
 
-  it("shows the competition, class and judge with a link back to the class picker", async () => {
+  it("shows the competition, class and judge with a link back to the competition picker", async () => {
     vi.mocked(apiFetch).mockResolvedValue(resultsWithStatus(0));
 
     renderPage();
 
     expect(await screen.findByRole("heading", { name: /club championship/i })).toBeInTheDocument();
     expect(screen.getByText(/blåbär a m/i)).toHaveTextContent(/domare: kim säfsten/i);
-    expect(screen.getByRole("link", { name: /välj klass/i })).toHaveAttribute("href", "/secretary");
+    expect(screen.getByRole("link", { name: /välj tävling/i })).toHaveAttribute("href", "/secretary");
     expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/results");
   });
 

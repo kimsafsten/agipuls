@@ -57,13 +57,13 @@ describe("NavMenu", () => {
     expect(screen.getByRole("button", { name: "Logga ut" })).toBeInTheDocument();
   });
 
-  it("offers choosing a class, the public view and log out to a Secretary", () => {
+  it("offers choosing a competition, the public view and log out to a Secretary", () => {
     setSession("abc123", "Secretary");
 
     render(<NavMenu />);
 
     expect(links()).toEqual([
-      ["Välj klass", "/secretary"],
+      ["Välj tävling", "/secretary"],
       ["Publik vy", "/"],
     ]);
     expect(screen.getByRole("button", { name: "Logga ut" })).toBeInTheDocument();
@@ -86,8 +86,8 @@ describe("NavMenu", () => {
     ["Admin", "/admin/settings", "Sekreterarkonton", "page"],
     ["Admin", "/competitions/c1/results", "Publik vy", "true"],
     ["Admin", "/results", "Publik vy", "true"],
-    ["Secretary", "/secretary", "Välj klass", "page"],
-    ["Secretary", "/secretary/class-1", "Välj klass", "true"],
+    ["Secretary", "/secretary", "Välj tävling", "page"],
+    ["Secretary", "/secretary/class-1", "Välj tävling", "true"],
   ])("marks one link for %s on %s", (role, path, label, current) => {
     if (role) setSession("abc123", role);
     pathname = path;
