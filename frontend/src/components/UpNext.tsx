@@ -11,7 +11,7 @@ export default function UpNext({ upNext }: { upNext: PublicUpNextEntryDto[] }) {
       </h2>
       <ol className="mt-2" aria-labelledby="up-next-heading">
         {upNext.map((entry) => (
-          <li key={entry.entryId} className="flex items-baseline gap-3 border-b py-2">
+          <li key={entry.entryId} className="mb-1 flex items-baseline gap-3 rounded bg-purple/15 px-3 py-2">
             <span className="w-8 font-heading text-lg font-extrabold">
               <span className="sr-only">Startnummer </span>
               {entry.startNumber ?? "–"}

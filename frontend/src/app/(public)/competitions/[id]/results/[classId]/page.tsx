@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
-import LatestResult from "@/components/LatestResult";
+import ClassSwitcher from "@/components/ClassSwitcher";
 import ResultTable from "@/components/ResultTable";
 import UpNext from "@/components/UpNext";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -12,21 +12,31 @@ import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds } from "@/lib/parseDecimal";
 import { publicSwrOptions, RESULTS_POLL_INTERVAL_MS, type PublicClassResultsDto } from "@/lib/publicResults";
 
+// The class the results were fetched for is kept with them, so that the page can tell them from the ones it keeps
+// showing (see keepPreviousData) while the results of another class are on their way.
+type ShownResults = PublicClassResultsDto & { forClassId: string };
+
 export default function ClassResultsPage() {
   const { classId } = useParams<{ classId: string }>();
-  const { data, error } = useSWR<PublicClassResultsDto>(
+  const { data, error } = useSWR<ShownResults>(
     `/api/public/classes/${classId}/results`,
-    apiFetch,
+    (path: string) => apiFetch<PublicClassResultsDto>(path).then((results) => ({ ...results, forClassId: classId })),
     {
       ...publicSwrOptions,
+      // After switching class the page stays up, dimmed, until the new class has arrived, instead of going blank.
+      keepPreviousData: true,
       // Only a running class changes, so polling stops once it is finished (or abandoned on an old competition,
       // which the server reports). Hidden tabs are not polled (SWR default).
       refreshInterval: (latest) => (latest?.classInfo.resultsMayChange ? RESULTS_POLL_INTERVAL_MS : 0),
     },
   );
 
-  // The error is checked first, so that it stays up while SWR retries.
-  if (!data && error) {
+  // Results of the class that was shown before this one, kept while the new ones load.
+  const stale = data !== undefined && data.forClassId !== classId;
+
+  // The error is checked first, so that it stays up while SWR retries. It also replaces the previous class,
+  // which would otherwise be shown under the new class's error.
+  if ((!data || stale) && error) {
     return (
       <p className="text-red-700">
         {error instanceof ApiError && error.status === 404
@@ -39,10 +49,14 @@ export default function ClassResultsPage() {
 
   const { classInfo, entries, upNext, latestEntryId } = data;
   const label = classLabel({ id: classId, ...classInfo });
-  const latest = entries.find((entry) => entry.entryId === latestEntryId);
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className={`mx-auto max-w-2xl ${stale ? "opacity-50" : ""}`} aria-busy={stale}>
+      {stale && (
+        <p role="status" className="sr-only">
+          Laddar klassen…
+        </p>
+      )}
       <Link href={`/competitions/${classInfo.competitionId}/results`} className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Alla klasser
       </Link>
@@ -74,18 +88,26 @@ export default function ClassResultsPage() {
         </p>
       )}
 
+      {/* Above the list of who is up next, so that another class is a tap away. */}
+      <div className="mt-4">
+        <ClassSwitcher key={classId} competitionId={classInfo.competitionId} currentClassId={classId} />
+      </div>
+
       <UpNext upNext={upNext} />
-      {latest && <LatestResult latest={latest} timeTaken={classInfo.timeTaken} />}
 
       {entries.length === 0 ? (
         <p className="mt-6 text-gray-700">Inga resultat att visa.</p>
       ) : (
         <>
-          {/* The table is the second thing on the page once there is something above it. */}
-          {(upNext.length > 0 || latest) && (
-            <h2 className="mt-6 font-heading text-xl font-extrabold text-navy">Resultat</h2>
-          )}
-          <ResultTable caption={`Resultat för ${label}`} entries={entries} timeTaken={classInfo.timeTaken} />
+          {/* Only needed to tell the table from the list above it. */}
+          {upNext.length > 0 && <h2 className="mt-6 font-heading text-xl font-extrabold text-navy">Resultat</h2>}
+          <ResultTable
+            caption={`Resultat för ${label}`}
+            entries={entries}
+            timeTaken={classInfo.timeTaken}
+            latestEntryId={latestEntryId}
+            running={classInfo.status === CLASS_STATUS.Started}
+          />
         </>
       )}
     </div>
