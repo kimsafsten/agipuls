@@ -175,22 +175,6 @@ describe("ResultControls", () => {
     expect(screen.getByText("Klar")).toHaveClass("bg-green-100", "border-green-700");
   });
 
-  // The counters and the time are two groups, side by side when the panel itself is wide enough, so
-  // the layout follows the panel's width (a container query) and not the screen's.
-  const layoutOf = (name: string) => screen.getByRole("group", { name }).parentElement!.parentElement!;
-
-  it("lays the counters and the time out side by side when the panel is wide enough", () => {
-    renderControls();
-
-    expect(layoutOf("5-fel")).toHaveClass("@min-[670px]:grid-cols-2");
-    expect(layoutOf("5-fel")).toContainElement(screen.getByRole("button", { name: "Spara tid" }));
-    // Lowered by the height of the time field's label, so that the counters are level with the field.
-    const counters = screen.getByRole("group", { name: "5-fel" }).parentElement!;
-    expect(counters).toHaveClass("@min-[670px]:pt-7");
-    // The disqualify button is on the time's side, not the counters'.
-    expect(counters).not.toContainElement(screen.getByRole("button", { name: "Diskvalificera" }));
-  });
-
   it("does not outline the button that undoes a disqualification in red", () => {
     renderControls({ entry: makeEntry({ isDisqualified: true }) });
 

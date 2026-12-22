@@ -104,6 +104,8 @@ export default function TimeForm({
             </span>
           )}
         </div>
+        {/* mt-7 = the label (24px) + the input's mt-1 (4px), so the button lines up with the field. Keep it in
+            step with the pt-7 on the counters in ResultControls. */}
         <button type="submit" disabled={disabled} className={`${buttonClass} mt-7 min-h-16 bg-purple text-white`}>
           Spara tid
         </button>
