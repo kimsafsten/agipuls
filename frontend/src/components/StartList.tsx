@@ -7,6 +7,7 @@ import ClassAwards from "@/components/ClassAwards";
 import SortableList from "@/components/SortableList";
 import Struck from "@/components/Struck";
 import { ApiError, apiFetch } from "@/lib/api";
+import { COMPACT_BUTTON_CLASS } from "@/lib/buttonStyles";
 import { CLASS_STATUS, levelLabel } from "@/lib/classEnums";
 import { choiceFrom, hasSpreadableChange, spreadQuestion, UNSET_AWARD, type AwardsDto } from "@/lib/awards";
 import type { StartListDto } from "@/lib/startList";
@@ -135,7 +136,7 @@ export default function StartList({
           onClick={handleGenerate}
           disabled={!canGenerate}
           title={!canEdit ? "Startlistan är redan publicerad" : isDrawn ? "Startordningen är redan lottad" : undefined}
-          className="rounded bg-purple px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className={`${COMPACT_BUTTON_CLASS} bg-purple text-white`}
         >
           Lotta startordning
         </button>
@@ -153,7 +154,7 @@ export default function StartList({
                   ? "Fyll i ett antal mellan 0 och 1000 för pris och rosett, eller avböj"
                   : undefined
           }
-          className="rounded bg-navy px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+          className={`${COMPACT_BUTTON_CLASS} bg-navy text-white`}
         >
           Publicera startlista
         </button>

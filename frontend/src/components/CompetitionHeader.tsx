@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import CompetitionForm, { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
 import FormattedDate from "@/components/FormattedDate";
+import { SECONDARY_BUTTON_CLASS } from "@/lib/buttonStyles";
 
 // The competition's name and details, with the edit form folded away until it is asked for,
 // so that the classes below get the room.
@@ -44,7 +45,7 @@ export default function CompetitionHeader({
           }}
           aria-expanded={editing}
           aria-controls={editing ? formId : undefined}
-          className="rounded bg-purple px-4 py-2 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
+          className={SECONDARY_BUTTON_CLASS}
         >
           Redigera tävling
         </button>

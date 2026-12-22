@@ -30,7 +30,7 @@ export default function SizeStartLists<T extends { id: string; sizeCategory: num
   }
 
   return (
-    <ul className="mt-2 divide-y rounded border bg-white">
+    <ul className="mt-2 divide-y border-y">
       {sizes.map((c) => {
         const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
         const isOpen = openIds.has(c.id);
