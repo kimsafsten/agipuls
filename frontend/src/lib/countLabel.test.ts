@@ -10,3 +10,12 @@ describe("countLabel", () => {
     expect(countLabel(count, "anmäld", "anmälda")).toBe(expected);
   });
 });
+
+describe("countLabel with other words", () => {
+  it.each([
+    [1, "1 klass"],
+    [2, "2 klasser"],
+  ])("writes %i as %s", (count, expected) => {
+    expect(countLabel(count, "klass", "klasser")).toBe(expected);
+  });
+});

@@ -44,6 +44,10 @@ describe("page titles", () => {
     for (const title of titles) expect(title).toMatch(/.+ · AgiPuls$/);
   });
 
+  it("titles the competition page Startlistor, like the button that leads to it", () => {
+    expect(competitionLayout.title).toBe("Startlistor · AgiPuls");
+  });
+
   it("shows the page as it is inside the layouts that only name it", () => {
     for (const [Layout] of layouts) expect(Layout({ children: "page" })).toBe("page");
   });
