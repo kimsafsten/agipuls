@@ -233,7 +233,9 @@ export default function EntriesPage() {
       {/* There is an error alongside entries when the list on screen is from an earlier fetch. */}
       {error && (
         <p role="alert" className="mb-6 max-w-2xl rounded border border-red-700 bg-red-50 px-4 py-2 text-red-700">
-          Listan kunde inte uppdateras och kan vara inaktuell. Sena ändringar kan saknas.
+          {error instanceof ApiError && error.status === 404
+            ? "Tävlingen finns inte längre, någon kan ha tagit bort den. Listan visar hur den såg ut senast."
+            : "Listan kunde inte uppdateras och kan vara inaktuell. Sena ändringar kan saknas."}
         </p>
       )}
 

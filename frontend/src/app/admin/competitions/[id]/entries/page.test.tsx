@@ -134,6 +134,22 @@ describe("EntriesPage", () => {
     expect(screen.queryByText(/kunde inte ladda anmälningarna/i)).not.toBeInTheDocument();
   });
 
+  it("says that the competition is gone when a refetch gets a 404", async () => {
+    const cache = new Map();
+    mockApi();
+    const firstVisit = renderPage(cache);
+    await screen.findByText("Rex");
+    firstVisit.unmount();
+
+    vi.mocked(apiFetch).mockRejectedValue(new ApiError(404, "not found"));
+    renderPage(cache);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/finns inte längre/i);
+    expect(screen.getByText("Rex")).toBeInTheDocument();
+  });
+
+  // The form is a stub, so this shows that the form isn't unmounted (which is what lost the typed
+  // text), not that the text survives.
   it("keeps an open form when a refetch on focus fails", async () => {
     mockApi();
     const user = userEvent.setup();
