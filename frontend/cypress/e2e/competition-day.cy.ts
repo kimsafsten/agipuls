@@ -49,7 +49,8 @@ function dogRow(dog: string) {
   return cy.contains("li button", `${dog} ·`);
 }
 
-// Picks the dog explicitly, rather than relying on the screen moving on by itself.
+// Picks the dog explicitly: the class opens on the first dog left to score, and the screen stays on a
+// dog after it is saved.
 function selectDog(dog: string) {
   dogRow(dog).click();
   cy.contains("h2", dog).should("be.visible");
