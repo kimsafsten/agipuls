@@ -54,14 +54,38 @@ describe("ClassSwitcher", () => {
     expect(select).toHaveValue("class-2");
   });
 
-  it("goes to the chosen class without adding a page to the history", async () => {
+  it("goes to the chosen class when Visa is pressed, without adding a page to the history", async () => {
     vi.mocked(apiFetch).mockResolvedValue(competitionWith([aClass("class-1", 1), aClass("class-2", 2)]));
     const user = userEvent.setup();
 
     renderSwitcher();
     await user.selectOptions(await screen.findByRole("combobox", { name: "Byt klass" }), "class-1");
+    await user.click(screen.getByRole("button", { name: "Visa" }));
 
     expect(replace).toHaveBeenCalledWith("/competitions/comp-1/results/class-1");
+  });
+
+  it("does not go anywhere just by choosing a class, so that arrowing through the options is safe", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([aClass("class-1", 1), aClass("class-2", 2), aClass("class-3", 3)]));
+    const user = userEvent.setup();
+
+    renderSwitcher();
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Byt klass" }), "class-1");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Byt klass" }), "class-3");
+
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("has Visa off while the class being shown is the one chosen", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([aClass("class-1", 1), aClass("class-2", 2)]));
+    const user = userEvent.setup();
+
+    renderSwitcher();
+    await screen.findByRole("combobox", { name: "Byt klass" });
+    expect(screen.getByRole("button", { name: "Visa" })).toBeDisabled();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Byt klass" }), "class-1");
+    expect(screen.getByRole("button", { name: "Visa" })).toBeEnabled();
   });
 
   it("is left out when the competition has only the one class", async () => {

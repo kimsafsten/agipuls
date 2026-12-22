@@ -37,11 +37,22 @@ function ResultCells({ entry, timeTaken }: { entry: PublicResultEntryDto; timeTa
 
 // A run that is over is light green while the class is running, and the latest one stays white. A disqualified run
 // is red whether the class is running or not. None of it stands alone: the labels "Diskvalificerad" and "Senaste"
-// say the same.
-function rowTone(entry: PublicResultEntryDto, isLatest: boolean, running: boolean): string {
-  if (entry.state === SCORE_STATE.Disqualified) return "bg-red-100";
-  if (isLatest) return "bg-white";
-  return running ? "bg-green-100" : "";
+// say the same. Green needs no label of its own, since while the class is running every row is a finished run;
+// it only sets them apart from the dogs that are up next.
+// The tone is also put on the row as data-tone, so that the tests check which tone a row has, not which colour.
+type RowTone = "disqualified" | "latest" | "finished" | "plain";
+
+const TONE_CLASS: Record<RowTone, string> = {
+  disqualified: "bg-red-100",
+  latest: "bg-white",
+  finished: "bg-green-100",
+  plain: "",
+};
+
+function rowTone(entry: PublicResultEntryDto, isLatest: boolean, running: boolean): RowTone {
+  if (entry.state === SCORE_STATE.Disqualified) return "disqualified";
+  if (isLatest) return "latest";
+  return running ? "finished" : "plain";
 }
 
 export default function ResultTable({
@@ -83,8 +94,9 @@ export default function ResultTable({
       <tbody>
         {entries.map((entry) => {
           const isLatest = entry.entryId === latestEntryId;
+          const tone = rowTone(entry, isLatest, running);
           return (
-            <tr key={entry.entryId} className={`border-b align-top ${rowTone(entry, isLatest, running)}`}>
+            <tr key={entry.entryId} data-tone={tone} className={`border-b align-top ${TONE_CLASS[tone]}`}>
               <td className="py-2 pr-3 pl-1 font-heading text-lg font-extrabold">{entry.placement ?? "–"}</td>
               <th scope="row" className="py-2 pr-3 font-normal">
                 {isLatest && (

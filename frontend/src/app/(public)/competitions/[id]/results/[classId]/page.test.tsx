@@ -5,8 +5,10 @@ import ClassResultsPage from "./page";
 import { ApiError, apiFetch } from "@/lib/api";
 import { RESULTS_POLL_INTERVAL_MS, type PublicUpNextEntryDto } from "@/lib/publicResults";
 
+const params = vi.hoisted(() => ({ classId: "class-1" }));
+
 vi.mock("next/navigation", () => ({
-  useParams: () => ({ id: "wrong-competition", classId: "class-1" }),
+  useParams: () => ({ id: "wrong-competition", classId: params.classId }),
 }));
 
 // The switcher fetches the competition's classes itself, and has its own tests. Here it only has to be in place.
@@ -81,6 +83,7 @@ function results({
 describe("ClassResultsPage", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
+    params.classId = "class-1";
   });
 
   it("shows placement, time and faults for a ranked run", async () => {
@@ -199,6 +202,7 @@ describe("ClassResultsPage", () => {
 
       expect(await screen.findByText("Molly")).toBeInTheDocument();
       expect(screen.getByText("Inga resultat att visa.")).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Resultat" })).not.toBeInTheDocument();
     });
 
     it("shows a dash for a dog without a start number", async () => {
@@ -211,45 +215,95 @@ describe("ClassResultsPage", () => {
     });
   });
 
-  describe("colours", () => {
-    it("colours the runs that are over green while the class is running, and colours a disqualified run red", async () => {
+  describe("row tones", () => {
+    it("marks the runs that are over while the class is running, and a disqualified run", async () => {
       vi.mocked(apiFetch).mockResolvedValue(results({ status: 2 }));
 
       renderPage();
 
-      expect(await screen.findByRole("row", { name: /Rex/ })).toHaveClass("bg-green-100");
-      expect(screen.getByRole("row", { name: /Buster/ })).toHaveClass("bg-red-100");
+      expect(await screen.findByRole("row", { name: /Rex/ })).toHaveAttribute("data-tone", "finished");
+      expect(screen.getByRole("row", { name: /Buster/ })).toHaveAttribute("data-tone", "disqualified");
     });
 
-    it("keeps the latest run white among the green ones, with a filled purple label", async () => {
+    it("keeps the latest run apart from the finished ones, with a label", async () => {
       vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, latestEntryId: "e1" }));
 
       renderPage();
 
       const row = await screen.findByRole("row", { name: /Rex/ });
-      expect(row).toHaveClass("bg-white");
-      expect(row).not.toHaveClass("bg-green-100");
-      expect(within(row).getByText("Senaste")).toHaveClass("bg-purple", "text-white");
+      expect(row).toHaveAttribute("data-tone", "latest");
+      expect(within(row).getByText("Senaste")).toBeInTheDocument();
     });
 
-    it("leaves a finished class white apart from the disqualified run", async () => {
+    it("leaves a finished class plain apart from the disqualified run", async () => {
       vi.mocked(apiFetch).mockResolvedValue(results({ status: 3 }));
 
       renderPage();
 
-      const rex = await screen.findByRole("row", { name: /Rex/ });
-      expect(rex).not.toHaveClass("bg-green-100");
-      expect(screen.getByRole("row", { name: /Buster/ })).toHaveClass("bg-red-100");
+      expect(await screen.findByRole("row", { name: /Rex/ })).toHaveAttribute("data-tone", "plain");
+      expect(screen.getByRole("row", { name: /Buster/ })).toHaveAttribute("data-tone", "disqualified");
+    });
+  });
+
+  describe("switching class", () => {
+    function otherClass() {
+      const other = results({ status: 3 });
+      return { ...other, classInfo: { ...other.classInfo, judgeName: "Sven Svensson" }, entries: [other.entries[0]] };
+    }
+
+    // The second class never arrives, so what the page shows while waiting can be looked at.
+    async function switchToClassThatIsLoading() {
+      vi.mocked(apiFetch).mockResolvedValueOnce(results({ status: 3 })).mockReturnValue(new Promise(() => {}));
+      const view = renderPage();
+      await screen.findByRole("table");
+      params.classId = "class-2";
+      view.rerender(
+        <SWRConfig value={{ provider: () => new Map() }}>
+          <ClassResultsPage />
+        </SWRConfig>,
+      );
+      return view;
+    }
+
+    it("keeps showing the previous class, dimmed and marked busy, until the new one has arrived", async () => {
+      await switchToClassThatIsLoading();
+
+      expect(screen.getByText("Rex")).toBeInTheDocument();
+      expect(screen.queryByText("Laddar…")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Laddar klassen…");
+      expect(screen.getByTestId("class-switcher").closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
     });
 
-    it("gives the dogs that are up next a purple background", async () => {
-      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, upNext: nextUp }));
+    it("shows the new class, no longer busy, once it has arrived", async () => {
+      vi.mocked(apiFetch).mockResolvedValueOnce(results({ status: 3 })).mockResolvedValue(otherClass());
+      const view = renderPage();
+      await screen.findByText("Kim Säfsten", { exact: false });
+      params.classId = "class-2";
+      view.rerender(
+        <SWRConfig value={{ provider: () => new Map() }}>
+          <ClassResultsPage />
+        </SWRConfig>,
+      );
 
-      renderPage();
+      expect(await screen.findByText("Sven Svensson", { exact: false })).toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByTestId("class-switcher")).toHaveTextContent("comp-1/class-2");
+      expect(screen.queryByText("Buster")).not.toBeInTheDocument();
+    });
 
-      for (const item of within(await screen.findByRole("list", { name: "Näst på tur" })).getAllByRole("listitem")) {
-        expect(item).toHaveClass("bg-purple/15");
-      }
+    it("shows the error, not the previous class, when the new class cannot be fetched", async () => {
+      vi.mocked(apiFetch).mockResolvedValueOnce(results({ status: 3 })).mockRejectedValue(new ApiError(404, "not found"));
+      const view = renderPage();
+      await screen.findByRole("table");
+      params.classId = "class-2";
+      view.rerender(
+        <SWRConfig value={{ provider: () => new Map() }}>
+          <ClassResultsPage />
+        </SWRConfig>,
+      );
+
+      expect(await screen.findByText("Det finns inga resultat för den här klassen än.")).toBeInTheDocument();
+      expect(screen.queryByText("Rex")).not.toBeInTheDocument();
     });
   });
 
@@ -368,7 +422,7 @@ describe("ClassResultsPage", () => {
   it("says so when shown results could not be updated", async () => {
     vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
 
-    renderPage({ fallback: { "/api/public/classes/class-1/results": results() } });
+    renderPage({ fallback: { "/api/public/classes/class-1/results": { ...results(), forClassId: "class-1" } } });
 
     expect(await screen.findByRole("status")).toHaveTextContent("Resultaten kan vara inaktuella");
     expect(screen.getByRole("table")).toBeInTheDocument();
