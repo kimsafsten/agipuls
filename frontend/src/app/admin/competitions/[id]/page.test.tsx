@@ -68,10 +68,10 @@ vi.mock("@/components/ClassGroupEditForm", () => ({
 
 vi.mock("@/components/StartList", () => ({
   __esModule: true,
-  default: ({ classId, onPublished }: { classId: string; onPublished?: () => void }) => (
+  default: ({ classId, onStatusMayHaveChanged }: { classId: string; onStatusMayHaveChanged?: () => void }) => (
     <div>
       stub-start-list {classId}
-      <button onClick={onPublished}>stub-publish {classId}</button>
+      <button onClick={onStatusMayHaveChanged}>stub-publish {classId}</button>
     </div>
   ),
 }));
@@ -394,11 +394,11 @@ describe("EditCompetitionPage", () => {
     renderPage();
 
     await user.click(await screen.findByRole("button", { name: /^xs · startlista utkast/i }));
-    expect(screen.queryByText("Startlista publicerad")).not.toBeInTheDocument();
+    expect(screen.queryByText("Publicerad")).not.toBeInTheDocument();
     current = [{ ...classes[0], status: 1 }];
     await user.click(screen.getByRole("button", { name: "stub-publish c1" }));
 
-    expect(await screen.findByText("Startlista publicerad")).toBeInTheDocument();
+    expect(await screen.findByText("Publicerad")).toBeInTheDocument();
     expect(screen.queryByText("Utkast")).not.toBeInTheDocument();
   });
 

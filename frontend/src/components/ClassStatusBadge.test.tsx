@@ -5,7 +5,7 @@ import ClassStatusBadge from "./ClassStatusBadge";
 describe("ClassStatusBadge", () => {
   it.each([
     [0, "Utkast"],
-    [1, "Startlista publicerad"],
+    [1, "Publicerad"],
     [2, "Pågår"],
     [3, "Avslutad"],
   ])("says the status in words for status %i", (status, label) => {

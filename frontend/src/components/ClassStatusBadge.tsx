@@ -8,8 +8,13 @@ const STATUS_COLORS: Record<number, string> = {
   [CLASS_STATUS.Finished]: "border-green-300 bg-green-100 text-green-900",
 };
 
+// The badge sits next to the word "Startlista", so the full label would say it twice.
+const SHORT_LABELS: Partial<Record<number, string>> = {
+  [CLASS_STATUS.StartListPublished]: "Publicerad",
+};
+
 export default function ClassStatusBadge({ status }: { status: number }) {
-  const label = CLASS_STATUSES.find((s) => s.value === status)?.label;
+  const label = SHORT_LABELS[status] ?? CLASS_STATUSES.find((s) => s.value === status)?.label;
   if (!label) return null;
 
   return (

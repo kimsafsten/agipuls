@@ -11,12 +11,12 @@ import { SIZE_CATEGORIES } from "@/lib/classEnums";
 export default function SizeStartLists<T extends { id: string; sizeCategory: number; status: number }>({
   sizes,
   renderActions,
-  onStartListPublished,
+  onStatusMayHaveChanged,
 }: {
   sizes: T[];
   renderActions?: (size: T) => ReactNode;
-  // Called when one of the start lists has been published, since that changes the status shown on its row.
-  onStartListPublished?: () => void;
+  // Called when publishing a start list may have changed the status shown on its row.
+  onStatusMayHaveChanged?: () => void;
 }) {
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
   const panelIdPrefix = useId();
@@ -56,7 +56,7 @@ export default function SizeStartLists<T extends { id: string; sizeCategory: num
             </div>
             {isOpen && (
               <div id={panelId} className="px-3 pb-3">
-                <StartList classId={c.id} onPublished={onStartListPublished} />
+                <StartList classId={c.id} onStatusMayHaveChanged={onStatusMayHaveChanged} />
               </div>
             )}
           </li>

@@ -6,11 +6,11 @@ import SizeStartLists from "./SizeStartLists";
 vi.mock("@/components/StartList", () => ({
   __esModule: true,
   // The real start list has buttons and links of its own, so the stub has a button too.
-  default: ({ classId, onPublished }: { classId: string; onPublished?: () => void }) => (
+  default: ({ classId, onStatusMayHaveChanged }: { classId: string; onStatusMayHaveChanged?: () => void }) => (
     <div>
       stub-start-list {classId}
       <button type="button">stub-action {classId}</button>
-      <button type="button" onClick={onPublished}>
+      <button type="button" onClick={onStatusMayHaveChanged}>
         stub-publish {classId}
       </button>
     </div>
@@ -30,7 +30,7 @@ describe("SizeStartLists", () => {
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((row) => within(row).getByRole("button").textContent)).toEqual([
       "XS · Startlista Utkast▼",
-      "S · Startlista Startlista publicerad▼",
+      "S · Startlista Publicerad▼",
       "M · Startlista Avslutad▼",
     ]);
     expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
@@ -41,20 +41,20 @@ describe("SizeStartLists", () => {
 
     const rows = screen.getAllByRole("listitem");
     expect(within(rows[0]).getByRole("button", { name: /^xs · startlista utkast/i })).toBeInTheDocument();
-    expect(within(rows[1]).getByText("Startlista publicerad")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Publicerad")).toBeInTheDocument();
     expect(within(rows[2]).getByText("Avslutad")).toBeInTheDocument();
   });
 
   it("tells the page when a start list has been published", async () => {
-    const onStartListPublished = vi.fn();
+    const onStatusMayHaveChanged = vi.fn();
     const user = userEvent.setup();
-    render(<SizeStartLists sizes={sizes} onStartListPublished={onStartListPublished} />);
+    render(<SizeStartLists sizes={sizes} onStatusMayHaveChanged={onStatusMayHaveChanged} />);
 
     await user.click(screen.getByRole("button", { name: /^xs · startlista/i }));
-    expect(onStartListPublished).not.toHaveBeenCalled();
+    expect(onStatusMayHaveChanged).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "stub-publish c1" }));
 
-    expect(onStartListPublished).toHaveBeenCalledTimes(1);
+    expect(onStatusMayHaveChanged).toHaveBeenCalledTimes(1);
   });
 
   it("opens a start list under its own row and closes it again", async () => {
