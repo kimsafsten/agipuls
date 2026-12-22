@@ -6,6 +6,29 @@ import { apiFetch } from "@/lib/api";
 import FormattedDate from "@/components/FormattedDate";
 import type { PublicCompetitionDto } from "@/lib/publicResults";
 
+// One competition as a link to /competitions/{id}{pathSuffix}, shared with the start page.
+export function CompetitionListItem({
+  competition,
+  pathSuffix = "",
+}: {
+  competition: PublicCompetitionDto;
+  pathSuffix?: string;
+}) {
+  return (
+    <li>
+      <Link
+        href={`/competitions/${competition.id}${pathSuffix}`}
+        className="block min-h-11 rounded border bg-white px-4 py-2 hover:border-purple"
+      >
+        <span className="block font-medium text-navy">{competition.name}</span>
+        <span className="block text-sm text-gray-700">
+          {competition.location} · <FormattedDate iso={competition.date} />
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 // A list of competitions that each link to /competitions/{id}{pathSuffix}. The suffix is a string
 // rather than a function because the pages that use this are server components, and a function
 // can't be passed from a server component to a client one.
@@ -30,14 +53,7 @@ export default function CompetitionList({
 
       <ul className="mt-6 space-y-2">
         {data?.map((c) => (
-          <li key={c.id}>
-            <Link href={`/competitions/${c.id}${pathSuffix}`} className="block min-h-11 rounded border bg-white px-4 py-2 hover:border-purple">
-              <span className="block font-medium text-navy">{c.name}</span>
-              <span className="block text-sm text-gray-700">
-                {c.location} · <FormattedDate iso={c.date} />
-              </span>
-            </Link>
-          </li>
+          <CompetitionListItem key={c.id} competition={c} pathSuffix={pathSuffix} />
         ))}
       </ul>
     </>
