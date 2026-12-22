@@ -3,17 +3,19 @@ using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using AgiPuls.Api.Ordering;
 using AgiPuls.Api.Scoring;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
 {
-    // Read-only and open to anyone, so it has no [Authorize] and doesn't derive from the
+    // Read-only and open to anyone, so it is [AllowAnonymous] and doesn't derive from the
     // organizer-scoped bases. Only the fields in the records below ever leave the API.
     //
     // Answers may be reused for a few seconds, by the browser and by the server's response cache
     // (requests that carry an Authorization header are never cached). The results page polls
     // every 15 seconds, so this costs a spectator nothing and spares the database.
+    [AllowAnonymous]
     [ApiController]
     [Route("api/public")]
     [ResponseCache(Duration = PublicController.CacheSeconds, Location = ResponseCacheLocation.Any)]

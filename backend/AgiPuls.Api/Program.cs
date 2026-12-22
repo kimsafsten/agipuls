@@ -72,7 +72,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddSignInByDefault();
 builder.Services.AddAuthRateLimiting();
 builder.Services.AddSingleton<LoginAttemptTracker>();
 
@@ -91,14 +91,21 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AgiPulsDbContext>();
-    db.Database.Migrate();
+    // The migrations are written for PostgreSQL. The HTTP tests run on another provider and create
+    // their own database, so they skip this.
+    if (db.Database.IsNpgsql())
+    {
+        db.Database.Migrate();
+    }
+
     DbSeeder.EnsureSeeded(db, app.Configuration);
 }
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    // Open like the Swagger page that reads it: nothing is signed in when the page loads.
+    app.MapOpenApi().AllowAnonymous();
     // Swashbuckle is used only for its SwaggerUI page here, pointed at the document
     // MapOpenApi() above already produces — there's no separate app.UseSwagger() call.
     app.UseSwaggerUI(options =>
@@ -133,3 +140,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// Lets the HTTP tests start the API (WebApplicationFactory needs a public type to find it by).
+public partial class Program;

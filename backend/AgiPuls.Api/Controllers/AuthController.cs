@@ -4,6 +4,7 @@ using System.Text;
 using AgiPuls.Api.Auth;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -12,6 +13,8 @@ using Npgsql;
 
 namespace AgiPuls.Api.Controllers
 {
+    // Signing in and registering happen before there is a token to show.
+    [AllowAnonymous]
     [ApiController]
     [Route("api/auth")]
     public class AuthController(
