@@ -5,6 +5,7 @@ using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -70,7 +71,8 @@ public class SecretariesControllerTests
 
         var controller = new AuthController(
             db, tokenService, new ConfigurationBuilder().Build(),
-            new LoginAttemptTracker(TimeProvider.System), NullLogger<AuthController>.Instance);
+            new LoginAttemptTracker(TimeProvider.System),
+            new PasswordHasher<Organizer>(), new PasswordHasher<Secretary>(), NullLogger<AuthController>.Instance);
         var result = await controller.Login(new(username, password));
 
         return result.Value?.Role == "Secretary";

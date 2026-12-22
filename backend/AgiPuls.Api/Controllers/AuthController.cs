@@ -20,12 +20,23 @@ namespace AgiPuls.Api.Controllers
         JwtTokenService tokenService,
         IConfiguration configuration,
         LoginAttemptTracker attempts,
+        IPasswordHasher<Organizer> organizerHasher,
+        IPasswordHasher<Secretary> secretaryHasher,
         ILogger<AuthController> logger)
         : ControllerBase
     {
         private const int MaxNameLength = 100;
         private const int MaxEmailLength = 254;
         private const string EmailTakenMessage = "The email address is already in use.";
+
+        // What an unknown name is checked against, so that it costs as much time as a real account.
+        // Made by the same hasher and settings as a real hash, once per process. The password is
+        // random and never kept, and the result of the check is thrown away. The cost of a check is read
+        // from the hash itself, so this hash must be made with the same settings as the hashes that are
+        // stored (Register and the secretaries): if those get other PasswordHasherOptions, change this too.
+        private static readonly Organizer DummyUser = new() { Name = "", Email = "", PasswordHash = "" };
+        private static readonly string DummyHash =
+            new PasswordHasher<Organizer>().HashPassword(DummyUser, Guid.NewGuid().ToString());
 
         public record LoginRequest(string Identifier, string Password);
         public record LoginResponse(string Token, string Role);
@@ -59,17 +70,24 @@ namespace AgiPuls.Api.Controllers
             }
 
             var organizer = await db.Organizers.SingleOrDefaultAsync(o => o.Email.ToLower() == identifier);
-            if (organizer is not null && VerifyPassword(organizer, organizer.PasswordHash, request.Password))
+            if (organizer is not null && VerifyPassword(organizerHasher, organizer, organizer.PasswordHash, request.Password))
             {
                 attempts.Clear(identifier);
                 return new LoginResponse(tokenService.CreateToken(organizer), "Admin");
             }
 
             var secretary = await db.Secretaries.SingleOrDefaultAsync(s => s.Username.ToLower() == identifier);
-            if (secretary is not null && VerifyPassword(secretary, secretary.PasswordHash, request.Password))
+            if (secretary is not null && VerifyPassword(secretaryHasher, secretary, secretary.PasswordHash, request.Password))
             {
                 attempts.Clear(identifier);
                 return new LoginResponse(tokenService.CreateToken(secretary), "Secretary");
+            }
+
+            if (organizer is null && secretary is null)
+            {
+                // Without this an unknown name is answered in a few milliseconds and a known one in
+                // tens of them, which tells a caller which accounts exist.
+                organizerHasher.VerifyHashedPassword(DummyUser, DummyHash, request.Password);
             }
 
             if (isLastAttempt)
@@ -163,7 +181,8 @@ namespace AgiPuls.Api.Controllers
             return error is null;
         }
 
-        private static bool VerifyPassword<T>(T user, string passwordHash, string password) where T : class =>
-            new PasswordHasher<T>().VerifyHashedPassword(user, passwordHash, password) != PasswordVerificationResult.Failed;
+        private static bool VerifyPassword<T>(IPasswordHasher<T> hasher, T user, string passwordHash, string password)
+            where T : class =>
+            hasher.VerifyHashedPassword(user, passwordHash, password) != PasswordVerificationResult.Failed;
     }
 }

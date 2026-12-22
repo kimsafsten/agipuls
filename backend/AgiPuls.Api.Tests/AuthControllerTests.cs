@@ -28,12 +28,18 @@ public class AuthControllerTests
     private const string InviteCode = "club-invite-2026";
 
     private static AuthController CreateController(
-        AgiPulsDbContext db, string? inviteCode = InviteCode, LoginAttemptTracker? attempts = null) =>
+        AgiPulsDbContext db,
+        string? inviteCode = InviteCode,
+        LoginAttemptTracker? attempts = null,
+        IPasswordHasher<Organizer>? organizerHasher = null,
+        IPasswordHasher<Secretary>? secretaryHasher = null) =>
         new(db, CreateTokenService(), new ConfigurationBuilder()
             .AddInMemoryCollection(inviteCode is null
                 ? []
                 : [new KeyValuePair<string, string?>("Registration:InviteCode", inviteCode)])
-            .Build(), attempts ?? new LoginAttemptTracker(TimeProvider.System), NullLogger<AuthController>.Instance);
+            .Build(), attempts ?? new LoginAttemptTracker(TimeProvider.System),
+            organizerHasher ?? new PasswordHasher<Organizer>(), secretaryHasher ?? new PasswordHasher<Secretary>(),
+            NullLogger<AuthController>.Instance);
 
     private static async Task<int?> FailToLogIn(AuthController controller, string identifier, int times)
     {
@@ -94,6 +100,62 @@ public class AuthControllerTests
         var status = await FailToLogIn(controller, new string('a', 255), LoginAttemptTracker.MaxAttempts + 1);
 
         Assert.Equal(StatusCodes.Status401Unauthorized, status);
+    }
+
+    // The real hasher, but it counts how often a password is checked. Time would do as a measure, but
+    // a test that compares milliseconds fails on a busy machine.
+    private sealed class CountingHasher<T> : IPasswordHasher<T> where T : class
+    {
+        private readonly PasswordHasher<T> inner = new();
+
+        public int Verifications { get; private set; }
+
+        public string HashPassword(T user, string password) => inner.HashPassword(user, password);
+
+        public PasswordVerificationResult VerifyHashedPassword(T user, string hashedPassword, string providedPassword)
+        {
+            Verifications++;
+            return inner.VerifyHashedPassword(user, hashedPassword, providedPassword);
+        }
+    }
+
+    // Says yes to every password, to show that the check of an unknown name cannot let anyone in.
+    private sealed class AlwaysYesHasher<T> : IPasswordHasher<T> where T : class
+    {
+        public string HashPassword(T user, string password) => password;
+
+        public PasswordVerificationResult VerifyHashedPassword(T user, string hashedPassword, string providedPassword) =>
+            PasswordVerificationResult.Success;
+    }
+
+    [Theory]
+    [InlineData("nobody@example.com", "WrongPassword")]
+    [InlineData("admin@example.com", "WrongPassword")]
+    [InlineData("sekreterare", "WrongPassword")]
+    public async Task Login_WithAWrongPassword_ChecksExactlyOnePasswordHash_WhetherOrNotTheNameExists(
+        string identifier, string password)
+    {
+        using var db = await SeedAsync();
+        var organizerHasher = new CountingHasher<Organizer>();
+        var secretaryHasher = new CountingHasher<Secretary>();
+        var controller = CreateController(db, organizerHasher: organizerHasher, secretaryHasher: secretaryHasher);
+
+        var result = await controller.Login(new AuthController.LoginRequest(identifier, password));
+
+        Assert.IsType<UnauthorizedResult>(result.Result);
+        Assert.Equal(1, organizerHasher.Verifications + secretaryHasher.Verifications);
+    }
+
+    [Fact]
+    public async Task Login_WithAnUnknownName_IsRefusedEvenIfEveryPasswordCheckSaysYes()
+    {
+        using var db = await SeedAsync();
+        var controller = CreateController(
+            db, organizerHasher: new AlwaysYesHasher<Organizer>(), secretaryHasher: new AlwaysYesHasher<Secretary>());
+
+        var result = await controller.Login(new AuthController.LoginRequest("nobody@example.com", "anything"));
+
+        Assert.IsType<UnauthorizedResult>(result.Result);
     }
 
     private static AuthController.RegisterRequest ValidRegistration(
