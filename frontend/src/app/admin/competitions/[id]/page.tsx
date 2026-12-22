@@ -12,6 +12,7 @@ import SizeStartLists from "@/components/SizeStartLists";
 import TrashIcon from "@/components/TrashIcon";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL, CLASS_STATUS } from "@/lib/classEnums";
+import { countLabel } from "@/lib/countLabel";
 
 // Grey until hovered, so a page full of delete icons does not read as a page full of warnings.
 const DELETE_ICON_BUTTON_CLASS =
@@ -25,10 +26,6 @@ const SIZE_EXISTS_MESSAGE = "Klassen har redan den storleken. Listan har uppdate
 // conflictMessage says what a 409 means for the request that failed.
 function describeActionError(err: unknown, conflictMessage: string) {
   return err instanceof ApiError && err.status === 409 ? conflictMessage : "Något gick fel. Försök igen.";
-}
-
-function countLabel(count: number, singular: string, plural: string) {
-  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 type ClassDto = {
