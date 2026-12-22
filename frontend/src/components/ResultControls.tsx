@@ -67,6 +67,8 @@ export default function ResultControls({
   timeText,
   onTimeTextChange,
   onAction,
+  nextDisabled,
+  onNext,
 }: {
   entry: ResultEntryDto;
   showRefusals: boolean;
@@ -79,6 +81,8 @@ export default function ResultControls({
   timeText: string;
   onTimeTextChange: (text: string) => void;
   onAction: (action: ResultAction) => void;
+  nextDisabled: boolean; // the run isn't over, or there is no dog left to go to
+  onNext: () => void; // goes to the next dog left to score
 }) {
   const alertRef = useRef<HTMLParagraphElement>(null);
   const result = entry.result;
@@ -200,7 +204,9 @@ export default function ResultControls({
         </button>
       )}
 
-      <div>
+      {/* "Nästa" is last, next to the button that ends a run, so that it is close to hand once a run
+          is saved. It only navigates, so it stays usable on a locked class. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           // A dog that isn't there can't be disqualified, but an earlier disqualification can be removed.
@@ -215,6 +221,9 @@ export default function ResultControls({
           className={`${actionButtonClass} ${result.isDisqualified ? "" : "border-red-700 text-red-700"}`}
         >
           {result.isDisqualified ? "Ta bort diskvalificering" : "Diskvalificera"}
+        </button>
+        <button type="button" disabled={nextDisabled} onClick={onNext} className={`${actionButtonClass} ml-auto`}>
+          Nästa
         </button>
       </div>
 

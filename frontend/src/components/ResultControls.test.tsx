@@ -41,6 +41,8 @@ function renderControls(
       maxRefusalsBeforeDQ={3}
       locked={false}
       busy={false}
+      nextDisabled={false}
+      onNext={vi.fn()}
       error={null}
       timeText=""
       onTimeTextChange={vi.fn()}
@@ -52,6 +54,36 @@ function renderControls(
 }
 
 describe("ResultControls", () => {
+  describe("the Nästa button", () => {
+    it("sits next to the button that disqualifies", () => {
+      renderControls();
+
+      const next = screen.getByRole("button", { name: "Nästa" });
+      expect(next.parentElement).toBe(screen.getByRole("button", { name: "Diskvalificera" }).parentElement);
+    });
+
+    it("calls onNext when pressed", async () => {
+      const onNext = vi.fn();
+      renderControls({ onNext });
+
+      await userEvent.setup().click(screen.getByRole("button", { name: "Nästa" }));
+
+      expect(onNext).toHaveBeenCalledTimes(1);
+    });
+
+    it("can't be pressed when it is disabled", () => {
+      renderControls({ nextDisabled: true });
+
+      expect(screen.getByRole("button", { name: "Nästa" })).toBeDisabled();
+    });
+
+    it("stays usable when the class is locked, since it only moves between dogs", () => {
+      renderControls({ locked: true });
+
+      expect(screen.getByRole("button", { name: "Nästa" })).toBeEnabled();
+    });
+  });
+
   it("shows the start number, dog and handler", () => {
     renderControls();
 
@@ -370,6 +402,8 @@ describe("ResultControls", () => {
         maxRefusalsBeforeDQ={3}
         locked={false}
         busy={false}
+        nextDisabled={false}
+        onNext={vi.fn()}
         error={null}
         timeText="abc"
         onTimeTextChange={vi.fn()}
@@ -388,6 +422,8 @@ describe("ResultControls", () => {
         maxRefusalsBeforeDQ={3}
         locked={false}
         busy={false}
+        nextDisabled={false}
+        onNext={vi.fn()}
         error={null}
         timeText="32,45"
         onTimeTextChange={vi.fn()}
@@ -464,6 +500,8 @@ describe("ResultControls", () => {
           maxRefusalsBeforeDQ={3}
           locked={false}
           busy={false}
+          nextDisabled={false}
+          onNext={vi.fn()}
           error={null}
           timeText={timeText}
           onTimeTextChange={setTimeText}

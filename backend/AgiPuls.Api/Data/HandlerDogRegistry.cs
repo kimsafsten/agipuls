@@ -19,7 +19,8 @@ public readonly record struct DogIdentity(string Email, string HandlerName, stri
 }
 
 // What an import row or a manual add says about a handler and their dog. OnlyBirthYear marks
-// a date of birth given as a year, where day and month are filled in.
+// a date of birth given as a year, where day and month are filled in. Email is never empty:
+// both callers refuse that, so a registration can't match an anonymized handler.
 public record DogRegistration(
     string HandlerName, string Email, string DogName, string Breed, DateOnly DateOfBirth, bool OnlyBirthYear = false);
 
@@ -70,21 +71,16 @@ public class HandlerDogRegistry
         return FindDog(cleaned) ?? AddDog(cleaned);
     }
 
-    // Without an email there is nothing safe to match on. A blank breed matches any, and a row
-    // with a known breed is then preferred.
+    // A blank breed matches any, and a row with a known breed is then preferred.
     private Dog? FindDog(DogRegistration registration) =>
-        registration.Email.Length == 0
-            ? null
-            : _dogs.GetValueOrDefault(DogIdentity.From(registration.Email, registration.HandlerName, registration.DogName))?
-                .Where(d => SaysTheSame(d, registration))
-                .OrderBy(d => d.Breed.Length == 0)
-                .FirstOrDefault();
+        _dogs.GetValueOrDefault(DogIdentity.From(registration.Email, registration.HandlerName, registration.DogName))?
+            .Where(d => SaysTheSame(d, registration))
+            .OrderBy(d => d.Breed.Length == 0)
+            .FirstOrDefault();
 
     private Handler? FindHandler(DogRegistration registration) =>
-        registration.Email.Length == 0
-            ? null
-            : _handlers.GetValueOrDefault(HandlerKey(registration.Email, registration.HandlerName))?
-                .FirstOrDefault(h => IsSameSpelling(h.Name, registration.HandlerName));
+        _handlers.GetValueOrDefault(HandlerKey(registration.Email, registration.HandlerName))?
+            .FirstOrDefault(h => IsSameSpelling(h.Name, registration.HandlerName));
 
     private Dog AddDog(DogRegistration registration)
     {

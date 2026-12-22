@@ -558,6 +558,18 @@ describe("translateSkipReason", () => {
     expect(translateSkipReason("Missing dog name.")).toBe("Hundens namn saknas.");
   });
 
+  it("translates a missing handler name", () => {
+    expect(translateSkipReason("Missing handler name.")).toBe("Förarens namn saknas.");
+  });
+
+  it("translates a missing email", () => {
+    expect(translateSkipReason("Missing email.")).toBe("E-postadress saknas.");
+  });
+
+  it("translates a missing class", () => {
+    expect(translateSkipReason("Missing class.")).toBe("Klass saknas.");
+  });
+
   it("translates an unknown size", () => {
     expect(translateSkipReason("Unknown size: 'XXL'")).toBe('Okänd storlek: "XXL"');
   });
