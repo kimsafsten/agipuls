@@ -1,3 +1,6 @@
+// The full form takes its weekday and month names from Intl, whose Swedish data is present in
+// every browser and in the Node that runs the tests. The short form hard-codes its names, since
+// Intl has no "Tors" or "-26" style to ask for.
 const fullFormatter = new Intl.DateTimeFormat("sv-SE", { dateStyle: "full", timeZone: "UTC" });
 
 const WEEKDAYS_SHORT = ["Sön", "Mån", "Tis", "Ons", "Tors", "Fre", "Lör"];

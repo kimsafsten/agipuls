@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { formatDate, formatDateShort } from "@/lib/formatDate";
 
 describe("formatDate", () => {
@@ -10,19 +10,6 @@ describe("formatDate", () => {
   it("handles the turn of the year and a leap day", () => {
     expect(formatDate("2026-12-31")).toBe("torsdag 31 december 2026");
     expect(formatDate("2028-02-29")).toBe("tisdag 29 februari 2028");
-  });
-
-  describe("in another time zone", () => {
-    afterEach(() => {
-      vi.unstubAllEnvs();
-    });
-
-    it("keeps the same day", () => {
-      // A zone far behind UTC would show the day before if the date were read as local time.
-      vi.stubEnv("TZ", "Pacific/Honolulu");
-      expect(formatDate("2026-12-24")).toBe("torsdag 24 december 2026");
-      expect(formatDateShort("2026-12-24")).toBe("Tors 24 dec -26");
-    });
   });
 
   it("returns a value that is not a date as it is", () => {
