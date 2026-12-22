@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import CompetitionPage from "./page";
 import { apiFetch } from "@/lib/api";
@@ -48,19 +48,23 @@ function classWith(overrides: object) {
   };
 }
 
+// The status numbers the server sends.
+const DRAFT = 0;
+const START_LIST_PUBLISHED = 1;
+const STARTED = 2;
+const FINISHED = 3;
+
 describe("CompetitionPage", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
   });
 
-  it("links each class to its entries and shows the count and contact address", async () => {
+  it("shows the count and the contact address", async () => {
     vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({})]));
 
     renderPage();
 
-    const link = await screen.findByRole("link", { name: /Blåbär A M/ });
-    expect(link).toHaveAttribute("href", "/competitions/comp-1/classes/class-1");
-    expect(link).toHaveTextContent("3 anmälda");
+    expect(await screen.findByText("3 anmälda")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "info@klubben.se" })).toHaveAttribute("href", "mailto:info@klubben.se");
   });
 
@@ -69,9 +73,8 @@ describe("CompetitionPage", () => {
 
     renderPage();
 
-    const link = await screen.findByRole("link", { name: /Blåbär A M/ });
-    expect(link).toHaveTextContent("1 anmäld ·");
-    expect(link).not.toHaveTextContent("1 anmälda");
+    expect(await screen.findByText("1 anmäld")).toBeInTheDocument();
+    expect(screen.queryByText(/1 anmälda/)).not.toBeInTheDocument();
   });
 
   it("is headed Startlistor, like the button that leads here", async () => {
@@ -90,20 +93,99 @@ describe("CompetitionPage", () => {
     expect(await screen.findByRole("link", { name: "← Alla tävlingar" })).toHaveAttribute("href", "/competitions");
   });
 
-  it("tells a visitor that a draft class has no start order yet, without calling it a draft", async () => {
-    vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status: 0 })]));
+  it("has one block per size, in size order, whatever order the classes come in", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      competitionWith([
+        classWith({ id: "c-l", sizeCategory: 3 }),
+        classWith({ id: "c-xs", sizeCategory: 0 }),
+        classWith({ id: "c-m", sizeCategory: 2 }),
+        classWith({ id: "c-m2", sizeCategory: 2, type: 1 }),
+      ]),
+    );
 
     renderPage();
 
-    expect(await screen.findByText(/Startordning ej publicerad/)).toBeInTheDocument();
-    expect(screen.queryByText(/Utkast/)).not.toBeInTheDocument();
+    const headings = await screen.findAllByRole("heading", { level: 3 });
+    expect(headings.map((h) => h.textContent)).toEqual(["XS", "M", "L"]);
   });
 
-  it("links to the results only for a class that has started", async () => {
+  it("lists the classes of a size under its heading, written level then type", async () => {
     vi.mocked(apiFetch).mockResolvedValue(
       competitionWith([
-        classWith({ id: "class-1", status: 1 }),
-        classWith({ id: "class-2", sizeCategory: 3, status: 2 }),
+        classWith({ id: "a-m", sizeCategory: 2 }),
+        classWith({ id: "b-m", sizeCategory: 2, type: 1, level: 1 }),
+        classWith({ id: "a-l", sizeCategory: 3 }),
+      ]),
+    );
+
+    renderPage();
+
+    const medium = within(await screen.findByRole("region", { name: "M" }));
+    expect(medium.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Blåbär A"),
+      expect.stringContaining("Hoppklass B"),
+    ]);
+    expect(within(screen.getByRole("region", { name: "L" })).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("names an Annat class by the name the admin gave it", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      competitionWith([classWith({ level: 4, customLevelName: "Veteran" })]),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("Veteran A")).toBeInTheDocument();
+  });
+
+  it("has only an Anmälda button for a class whose start order is not published", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status: DRAFT })]));
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Anmälda för Blåbär A M" });
+    expect(link).toHaveAttribute("href", "/competitions/comp-1/classes/class-1");
+    expect(screen.getAllByRole("link", { name: /för Blåbär A M/ })).toHaveLength(1);
+    expect(screen.queryByText(/Utkast/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Startordning ej publicerad/)).not.toBeInTheDocument();
+  });
+
+  it("has a Startlista button, and no status, once the start list is published", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status: START_LIST_PUBLISHED })]));
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "Startlista för Blåbär A M" });
+    expect(link).toHaveAttribute("href", "/competitions/comp-1/classes/class-1");
+    expect(screen.queryByRole("link", { name: /^Anmälda/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Resultat/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/publicerad/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [STARTED, "Pågår"],
+    [FINISHED, "Avslutad"],
+  ])("has a Startlista and a Resultat button, and says the status, for status %i", async (status, text) => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status })]));
+
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: "Startlista för Blåbär A M" })).toHaveAttribute(
+      "href",
+      "/competitions/comp-1/classes/class-1",
+    );
+    expect(screen.getByRole("link", { name: "Resultat för Blåbär A M" })).toHaveAttribute(
+      "href",
+      "/competitions/comp-1/results/class-1",
+    );
+    expect(screen.getByText(`3 anmälda · ${text}`)).toBeInTheDocument();
+  });
+
+  it("gives only the classes that have started a Resultat button", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      competitionWith([
+        classWith({ id: "class-1", status: START_LIST_PUBLISHED }),
+        classWith({ id: "class-2", sizeCategory: 3, status: STARTED }),
       ]),
     );
 
@@ -112,6 +194,38 @@ describe("CompetitionPage", () => {
     const results = await screen.findAllByRole("link", { name: /^Resultat/ });
     expect(results).toHaveLength(1);
     expect(results[0]).toHaveAttribute("href", "/competitions/comp-1/results/class-2");
+  });
+
+  it("writes S and R as the visible short forms where a row has both buttons, and the full words elsewhere", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      competitionWith([
+        classWith({ id: "class-1", status: STARTED }),
+        classWith({ id: "class-2", sizeCategory: 3, status: START_LIST_PUBLISHED }),
+      ]),
+    );
+
+    renderPage();
+
+    const both = await screen.findByRole("link", { name: "Resultat för Blåbär A M" });
+    const bothRow = within(both.closest("li")!);
+    expect(bothRow.getByText("S")).toBeInTheDocument();
+    expect(bothRow.getByText("R")).toBeInTheDocument();
+
+    const single = within(screen.getByRole("link", { name: "Startlista för Blåbär A L" }).closest("li")!);
+    expect(single.queryByText("S")).not.toBeInTheDocument();
+    expect(single.getByText("Startlista")).toBeInTheDocument();
+  });
+
+  it("explains S and R only when some class has results", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status: START_LIST_PUBLISHED })]));
+    const { unmount } = renderPage();
+    await screen.findByRole("link", { name: /^Startlista/ });
+    expect(screen.queryByText("S = startlista · R = resultat")).not.toBeInTheDocument();
+    unmount();
+
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status: FINISHED })]));
+    renderPage();
+    expect(await screen.findByText("S = startlista · R = resultat")).toBeInTheDocument();
   });
 
   it("says when there are no classes", async () => {
