@@ -13,8 +13,6 @@ using Npgsql;
 
 namespace AgiPuls.Api.Controllers
 {
-    // Signing in and registering happen before there is a token to show.
-    [AllowAnonymous]
     [ApiController]
     [Route("api/auth")]
     public class AuthController(
@@ -33,6 +31,10 @@ namespace AgiPuls.Api.Controllers
         public record LoginResponse(string Token, string Role);
         public record RegisterRequest(string Name, string Email, string Password, string InviteCode);
 
+        // On the methods, not the class: [AllowAnonymous] beats [Authorize], so a class-level one would
+        // open any endpoint added here later, even one marked [Authorize]. Signing in and registering
+        // happen before there is a token to show.
+        [AllowAnonymous]
         [HttpPost("login")]
         [EnableRateLimiting(RateLimitPolicies.Login)]
         public async Task<ActionResult<LoginResponse>> Login(LoginRequest request)
@@ -83,6 +85,7 @@ namespace AgiPuls.Api.Controllers
 
         // Creates a new organizer (admin) account and signs it in. The site is public, so the
         // invite code is what keeps strangers from creating accounts.
+        [AllowAnonymous]
         [HttpPost("register")]
         [EnableRateLimiting(RateLimitPolicies.Register)]
         public async Task<ActionResult<LoginResponse>> Register(RegisterRequest request)

@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Json;
+using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -20,6 +23,25 @@ public class ApiFactory : WebApplicationFactory<Program>
     public const string Password = "a-long-test-password-1";
 
     private readonly string databaseName = Guid.NewGuid().ToString();
+    private readonly ConcurrentDictionary<string, string> tokens = new();
+
+    // Signs in once per account and reuses the token. Every client of this factory shares one
+    // login rate-limit bucket (the test server has no client address), so repeated logins would
+    // eventually be answered with 429.
+    public async Task<string> TokenForAsync(string identifier)
+    {
+        if (tokens.TryGetValue(identifier, out var token))
+        {
+            return token;
+        }
+
+        var response = await CreateClient().PostAsJsonAsync(
+            "/api/auth/login", new AuthController.LoginRequest(identifier, Password));
+        response.EnsureSuccessStatusCode();
+
+        var login = await response.Content.ReadFromJsonAsync<AuthController.LoginResponse>();
+        return tokens.GetOrAdd(identifier, login!.Token);
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

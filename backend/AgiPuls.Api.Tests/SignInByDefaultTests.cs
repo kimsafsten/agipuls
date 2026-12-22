@@ -11,12 +11,8 @@ public class SignInByDefaultTests(ApiFactory factory) : IClassFixture<ApiFactory
     private async Task<HttpClient> SignedInClientAsync(string identifier)
     {
         var client = factory.CreateClient();
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/login", new AuthController.LoginRequest(identifier, ApiFactory.Password));
-        response.EnsureSuccessStatusCode();
-
-        var login = await response.Content.ReadFromJsonAsync<AuthController.LoginResponse>();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", await factory.TokenForAsync(identifier));
         return client;
     }
 
