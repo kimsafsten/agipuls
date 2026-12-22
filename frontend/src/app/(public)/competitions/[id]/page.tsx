@@ -101,12 +101,16 @@ function ClassRow({ competitionId, c }: { competitionId: string; c: PublicEntryC
   );
 }
 
+const UNKNOWN_SIZE = { value: -1, label: "?", name: "Okänd storlek" };
+
 // One block per size, in size order. The classes of a size keep the order the server gave them.
+// A class with a size this page does not know still shows, in a last block, rather than vanishing.
 function groupBySize(classes: PublicEntryClassDto[]) {
-  return SIZE_CATEGORIES.map((size) => ({
-    size,
-    classes: classes.filter((c) => c.sizeCategory === size.value),
-  })).filter((group) => group.classes.length > 0);
+  const known = new Set(SIZE_CATEGORIES.map((s) => s.value));
+  return [
+    ...SIZE_CATEGORIES.map((size) => ({ size, classes: classes.filter((c) => c.sizeCategory === size.value) })),
+    { size: UNKNOWN_SIZE, classes: classes.filter((c) => !known.has(c.sizeCategory)) },
+  ].filter((group) => group.classes.length > 0);
 }
 
 export default function CompetitionPage() {
@@ -152,7 +156,7 @@ export default function CompetitionPage() {
         {groupBySize(classes).map(({ size, classes: inSize }) => (
           <section key={size.value} aria-labelledby={`size-${size.value}`} className="overflow-hidden rounded border bg-white">
             <h3 id={`size-${size.value}`} className="bg-lavender px-3 py-2 font-heading font-extrabold text-navy">
-              {size.label}
+              {size.value === UNKNOWN_SIZE.value ? size.name : `${size.label} · ${size.name}`}
             </h3>
             <ul className="divide-y">
               {inSize.map((c) => (

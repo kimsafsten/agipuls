@@ -106,7 +106,7 @@ describe("CompetitionPage", () => {
     renderPage();
 
     const headings = await screen.findAllByRole("heading", { level: 3 });
-    expect(headings.map((h) => h.textContent)).toEqual(["XS", "M", "L"]);
+    expect(headings.map((h) => h.textContent)).toEqual(["XS · Extra small", "M · Medium", "L · Large"]);
   });
 
   it("lists the classes of a size under its heading, written level then type", async () => {
@@ -120,12 +120,24 @@ describe("CompetitionPage", () => {
 
     renderPage();
 
-    const medium = within(await screen.findByRole("region", { name: "M" }));
+    const medium = within(await screen.findByRole("region", { name: "M · Medium" }));
     expect(medium.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       expect.stringContaining("Blåbär A"),
       expect.stringContaining("Hoppklass B"),
     ]);
-    expect(within(screen.getByRole("region", { name: "L" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "L · Large" })).getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("still shows a class whose size it does not know, in a last block", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      competitionWith([classWith({ id: "c-new", sizeCategory: 9 }), classWith({ id: "c-xs", sizeCategory: 0 })]),
+    );
+
+    renderPage();
+
+    const headings = await screen.findAllByRole("heading", { level: 3 });
+    expect(headings.map((h) => h.textContent)).toEqual(["XS · Extra small", "Okänd storlek"]);
+    expect(within(screen.getByRole("region", { name: "Okänd storlek" })).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("names an Annat class by the name the admin gave it", async () => {
