@@ -392,8 +392,6 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         onAction={(action) => perform(selected, action)}
         nextDisabled={busy || !isRunOver(selected) || !next}
         onNext={() => next && select(next.entryId)}
-        // In the list, the panel is as wide as the list; beside it, it is narrower.
-        twoColumns={!isWide}
       />
       {!isWide && referenceTimeBox}
     </>
@@ -422,8 +420,10 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         </p>
       )}
 
-      {/* The one column on narrow screens needs a zero minimum too, or a long dog name widens the page. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      {/* The one column on narrow screens needs a zero minimum too, or a long dog name widens the page.
+          On a very wide screen the panel keeps one width (45rem, room for two columns of controls)
+          instead of being pulled out with the screen. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] min-[75rem]:grid-cols-[minmax(0,1fr)_45rem]">
         <SortableList
           items={entries}
           getId={(entry) => entry.entryId}

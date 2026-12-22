@@ -32,7 +32,7 @@ function Counter({
   return (
     // As tall as the time field, so that the counters line up with it and with the buttons below it.
     <div role="group" aria-label={label} className="flex min-h-16 items-center gap-3">
-      <span className="w-24 font-medium">{label}</span>
+      <span className="w-20 font-medium">{label}</span>
       <button
         type="button"
         aria-label={`Minska ${label}`}
@@ -70,7 +70,6 @@ export default function ResultControls({
   onAction,
   nextDisabled,
   onNext,
-  twoColumns = false,
 }: {
   entry: ResultEntryDto;
   showRefusals: boolean;
@@ -85,7 +84,6 @@ export default function ResultControls({
   onAction: (action: ResultAction) => void;
   nextDisabled: boolean; // the run isn't over, or there is no dog left to go to
   onNext: () => void; // goes to the next dog left to score
-  twoColumns?: boolean; // the panel is as wide as the list, so the counters and the time go side by side
 }) {
   const alertRef = useRef<HTMLParagraphElement>(null);
   const result = entry.result;
@@ -125,7 +123,9 @@ export default function ResultControls({
     "min-h-14 rounded border px-5 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
-    <div className="space-y-6">
+    // A container, so that the layout follows the width of the panel and not of the screen: the panel is
+    // beside the list on a wide screen and in it on a narrow one.
+    <div className="@container space-y-6">
       <div>
         {/* Attendance is about the dog rather than the run, so it sits apart from the result controls. */}
         <div className="flex items-start justify-between gap-3">
@@ -176,12 +176,12 @@ export default function ResultControls({
         )}
       </div>
 
-      {/* Side by side when the panel is wide enough for it, as on a tablet held upright: the counters on
-          the left, and what ends the run on the right, within reach of the time. */}
-      <div className={twoColumns ? "space-y-6 sm:grid sm:grid-cols-2 sm:items-start sm:gap-x-8 sm:space-y-0" : "space-y-6"}>
+      {/* Side by side when the panel is wide enough for it, on a tablet or a phone on its side: the counters
+          on the left, and what ends the run on the right, within reach of the time. */}
+      <div className="space-y-6 @min-[670px]:grid @min-[670px]:grid-cols-2 @min-[670px]:items-start @min-[670px]:gap-x-6 @min-[670px]:space-y-0">
         {/* Lowered by the height of the time field's label, so that the first counter is level with the
             field itself and the second with the buttons below it. */}
-        <div className={twoColumns ? "space-y-6 sm:pt-7" : "space-y-6"}>
+        <div className="space-y-6 @min-[670px]:pt-7">
           {showRefusals && (
             <Counter
               label="Vägringar"

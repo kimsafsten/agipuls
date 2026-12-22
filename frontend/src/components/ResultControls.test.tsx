@@ -175,25 +175,19 @@ describe("ResultControls", () => {
     expect(screen.getByText("Klar")).toHaveClass("bg-green-100", "border-green-700");
   });
 
-  // The counters and the time are two groups, side by side when the panel is as wide as the list.
+  // The counters and the time are two groups, side by side when the panel itself is wide enough, so
+  // the layout follows the panel's width (a container query) and not the screen's.
   const layoutOf = (name: string) => screen.getByRole("group", { name }).parentElement!.parentElement!;
 
-  it("stacks the counters and the time by default", () => {
+  it("lays the counters and the time out side by side when the panel is wide enough", () => {
     renderControls();
 
-    expect(layoutOf("5-fel")).not.toHaveClass("sm:grid-cols-2");
-    expect(screen.getByRole("group", { name: "5-fel" }).parentElement).not.toHaveClass("sm:pt-7");
-  });
-
-  it("puts the counters and the time side by side when asked to", () => {
-    renderControls({ twoColumns: true });
-
-    expect(layoutOf("5-fel")).toHaveClass("sm:grid-cols-2");
-    // Lowered by the height of the time field's label, so that the counters are level with the field.
-    expect(screen.getByRole("group", { name: "5-fel" }).parentElement).toHaveClass("sm:pt-7");
+    expect(layoutOf("5-fel")).toHaveClass("@min-[670px]:grid-cols-2");
     expect(layoutOf("5-fel")).toContainElement(screen.getByRole("button", { name: "Spara tid" }));
-    // The disqualify button is on the time's side, not the counters'.
+    // Lowered by the height of the time field's label, so that the counters are level with the field.
     const counters = screen.getByRole("group", { name: "5-fel" }).parentElement!;
+    expect(counters).toHaveClass("@min-[670px]:pt-7");
+    // The disqualify button is on the time's side, not the counters'.
     expect(counters).not.toContainElement(screen.getByRole("button", { name: "Diskvalificera" }));
   });
 

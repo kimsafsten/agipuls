@@ -1503,21 +1503,6 @@ describe("ResultEntry layout", () => {
     expect(matchMedia).toHaveBeenCalledWith("(min-width: 64rem)");
   });
 
-  it("puts the counters and the time side by side in the list, and stacks them beside it", async () => {
-    mockNarrowScreen();
-    mockApi(makeData());
-    const { unmount } = renderResultEntry();
-    const panelLayout = async () =>
-      (await screen.findByRole("group", { name: "5-fel" })).parentElement!.parentElement!;
-    expect(await panelLayout()).toHaveClass("sm:grid-cols-2");
-    unmount();
-    vi.restoreAllMocks();
-
-    mockApi(makeData());
-    renderResultEntry();
-    expect(await panelLayout()).not.toHaveClass("sm:grid-cols-2");
-  });
-
   it("scrolls to the selected row when another dog is selected on a wide screen", async () => {
     const { scrollIntoView, lastScrolled } = watchScrolling();
     mockApi(makeData());

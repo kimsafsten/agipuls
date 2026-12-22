@@ -87,7 +87,7 @@ export default function TimeForm({
             <input
               ref={inputRef}
               inputMode="decimal"
-              className="mt-1 min-h-16 w-44 rounded border bg-white px-3 py-2 text-3xl font-bold tabular-nums"
+              className="mt-1 min-h-16 w-40 rounded border bg-white px-3 py-2 text-3xl font-bold tabular-nums"
               value={timeText}
               onChange={(e) => {
                 setAsked(null);
