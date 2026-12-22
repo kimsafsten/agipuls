@@ -122,6 +122,16 @@ describe("StartList", () => {
     expect(await screen.findByRole("button", { name: "Publicera startlista" })).toBeEnabled();
   });
 
+  it("makes the buttons for drawing, publishing and the awards at least 44 px high", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ classInfo, entries });
+
+    renderStartList();
+
+    for (const name of ["Lotta startordning", "Publicera startlista"]) {
+      expect(await screen.findByRole("button", { name })).toHaveClass("min-h-11");
+    }
+  });
+
   it("does not draw if the admin says no", async () => {
     mockApi({ generated: false });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);

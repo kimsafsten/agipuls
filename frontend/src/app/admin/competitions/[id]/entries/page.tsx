@@ -301,7 +301,7 @@ export default function EntriesPage() {
         {entries?.map((entry) => {
           const canChange = entry.classStatus !== CLASS_STATUS.Finished;
           return (
-            <li key={entry.id} className="py-3">
+            <li key={entry.id} className="py-1">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <span className="font-medium text-navy">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import AwardSettingsFields, { awardsFrom, type AwardChoices } from "@/components/AwardSettingsFields";
 import { ApiError, apiFetch } from "@/lib/api";
+import { COMPACT_BUTTON_CLASS, TEXT_BUTTON_CLASS } from "@/lib/buttonStyles";
 import { choiceFrom, describeAward, hasSpreadableChange, sameAward, spreadQuestion, type AwardsDto } from "@/lib/awards";
 import { CLASS_STATUS } from "@/lib/classEnums";
 
@@ -89,11 +90,11 @@ export default function ClassAwards({
             <button
               onClick={handleSave}
               disabled={!edited || saving}
-              className="rounded bg-navy px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className={`${COMPACT_BUTTON_CLASS} bg-navy text-white`}
             >
               Spara
             </button>
-            <button onClick={() => setChoices(null)} disabled={saving} className="rounded border px-3 py-1.5">
+            <button onClick={() => setChoices(null)} disabled={saving} className={`${COMPACT_BUTTON_CLASS} border`}>
               Avbryt
             </button>
           </div>
@@ -105,7 +106,7 @@ export default function ClassAwards({
           <button
             ref={editButtonRef}
             onClick={() => setChoices({ prize: choiceFrom(awards.prize), rosette: choiceFrom(awards.rosette) })}
-            className="text-purple hover:underline"
+            className={`${TEXT_BUTTON_CLASS} -ml-2`}
           >
             {nothingSet ? "Ange priser och rosetter" : "Ändra priser och rosetter"}
           </button>

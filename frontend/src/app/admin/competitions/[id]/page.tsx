@@ -197,7 +197,6 @@ export default function EditCompetitionPage() {
               setActionError(null);
               setShowAddClassForm((v) => !v);
             }}
-            aria-expanded={showAddClassForm}
             className={SECONDARY_BUTTON_CLASS}
           >
             {showAddClassForm ? "Stäng" : "+ Ny klass"}
@@ -269,7 +268,7 @@ export default function EditCompetitionPage() {
                       setActionError(null);
                       setEditingKey(editingKey === key ? null : key);
                     }}
-                    aria-expanded={editingKey === key}
+                    aria-label={editingKey === key ? `Stäng redigeringen av ${classLabel}` : `Redigera klassen ${classLabel}`}
                     className={TEXT_BUTTON_CLASS}
                   >
                     {editingKey === key ? "Stäng" : "Redigera klass"}
@@ -296,7 +295,7 @@ export default function EditCompetitionPage() {
                         <Link
                           href={`/admin/competitions/${id}/results/${c.id}`}
                           aria-label={`Rätta resultat för ${sizeLabel} i ${classLabel}`}
-                          className="inline-flex min-h-11 items-center text-sm text-purple hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
+                          className={TEXT_BUTTON_CLASS}
                         >
                           Rätta resultat
                         </Link>
@@ -322,7 +321,8 @@ export default function EditCompetitionPage() {
                       setAddSizeKey(addSizeKey === key ? null : key);
                     }}
                     aria-expanded={addSizeKey === key}
-                    className={TEXT_BUTTON_CLASS}
+                    aria-label={`+ Lägg till storlek i ${classLabel}`}
+                    className={`${TEXT_BUTTON_CLASS} -ml-2`}
                   >
                     + Lägg till storlek
                   </button>

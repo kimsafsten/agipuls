@@ -337,20 +337,26 @@ describe("EditCompetitionPage", () => {
 
     renderPage();
 
-    expect(await screen.findAllByRole("heading", { level: 3 })).toHaveLength(2);
-    expect(screen.getAllByRole("listitem").filter((li) => li.classList.contains("rounded"))).toHaveLength(2);
+    const headings = await screen.findAllByRole("heading", { level: 3 });
+    expect(headings).toHaveLength(2);
+    for (const heading of headings) expect(heading.closest("li")).not.toBeNull();
   });
 
-  it("tells assistive technology whether the form for a new class is open", async () => {
-    mockApi();
+  it("names the class in the buttons that are repeated in every card", async () => {
+    mockApi(allSizes.map((c) => (c.id === "size-1" ? { ...c, level: 1 } : c)));
     const user = userEvent.setup();
 
     renderPage();
 
-    const button = await screen.findByRole("button", { name: "+ Ny klass" });
-    expect(button).toHaveAttribute("aria-expanded", "false");
-    await user.click(button);
-    expect(screen.getByRole("button", { name: "Stäng" })).toHaveAttribute("aria-expanded", "true");
+    const edit = await screen.findAllByRole("button", { name: /^redigera klassen /i });
+    const addSize = screen.getAllByRole("button", { name: /^\+ lägg till storlek i /i });
+    expect(edit).toHaveLength(2);
+    expect(new Set(edit.map((b) => b.getAttribute("aria-label"))).size).toBe(2);
+    expect(new Set(addSize.map((b) => b.getAttribute("aria-label"))).size).toBe(2);
+
+    // The name says what the button does now, so the state is not also given by aria-expanded.
+    await user.click(edit[0]);
+    expect(screen.getByRole("button", { name: /^stäng redigeringen av /i })).not.toHaveAttribute("aria-expanded");
   });
 
   it("saves the competition, stays on the page and shows the new details", async () => {
@@ -401,7 +407,7 @@ describe("EditCompetitionPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole("button", { name: "Redigera klass" }));
+    await user.click(await screen.findByRole("button", { name: /^redigera klassen /i }));
     expect(screen.getByText("stub-save-class")).toBeInTheDocument();
 
     await user.click(screen.getByText("stub-save-class"));
@@ -424,7 +430,7 @@ describe("EditCompetitionPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole("button", { name: "Redigera klass" }));
+    await user.click(await screen.findByRole("button", { name: /^redigera klassen /i }));
 
     expect(screen.queryByText("stub-rule-set-locked") !== null).toBe(locked);
   });
@@ -433,7 +439,7 @@ describe("EditCompetitionPage", () => {
     mockApi();
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "Redigera klass" }));
+    await user.click(await screen.findByRole("button", { name: /^redigera klassen /i }));
 
     mockApi([{ ...classes[0], status: 2 }]);
     failWith(409, (path, method) => method === "PUT" && path === "/api/competitions/comp-1/classes/group");
@@ -447,7 +453,7 @@ describe("EditCompetitionPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole("button", { name: "Redigera klass" }));
+    await user.click(await screen.findByRole("button", { name: /^redigera klassen /i }));
     await user.click(screen.getByText("stub-cancel"));
 
     expect(screen.queryByText("stub-save-class")).not.toBeInTheDocument();
@@ -654,7 +660,7 @@ describe("EditCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      const toggle = await screen.findByRole("button", { name: "+ Lägg till storlek" });
+      const toggle = await screen.findByRole("button", { name: /^\+ lägg till storlek i /i });
       expect(toggle).toHaveAttribute("aria-expanded", "false");
       await user.click(toggle);
 
@@ -679,7 +685,7 @@ describe("EditCompetitionPage", () => {
 
       await screen.findByRole("button", { name: "Ta bort klassen Blåbär A" });
 
-      expect(screen.queryByRole("button", { name: "+ Lägg till storlek" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^\+ lägg till storlek i /i })).not.toBeInTheDocument();
     });
 
     it("shows an error when the size could not be added", async () => {
@@ -688,7 +694,7 @@ describe("EditCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(await screen.findByRole("button", { name: "+ Lägg till storlek" }));
+      await user.click(await screen.findByRole("button", { name: /^\+ lägg till storlek i /i }));
       await user.click(screen.getByRole("button", { name: "Lägg till M i Blåbär A" }));
 
       const alert = await screen.findByRole("alert");
@@ -706,11 +712,11 @@ describe("EditCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(await screen.findByRole("button", { name: "+ Lägg till storlek" }));
+      await user.click(await screen.findByRole("button", { name: /^\+ lägg till storlek i /i }));
       await user.click(screen.getByRole("button", { name: "Lägg till M i Blåbär A" }));
       await screen.findByRole("alert");
 
-      await user.click(screen.getByRole("button", { name: "Redigera klass" }));
+      await user.click(screen.getByRole("button", { name: /^redigera klassen /i }));
 
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
