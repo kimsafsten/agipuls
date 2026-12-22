@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUS, CLASS_STATUSES } from "@/lib/classEnums";
+import FormattedDate from "@/components/FormattedDate";
 import { publicSwrOptions, type PublicCompetitionEntryClassesDto } from "@/lib/publicResults";
 
 // "Utkast" is the organizer's word; a visitor is told what they can expect to see.
@@ -36,7 +37,7 @@ export default function CompetitionPage() {
 
       <h1 className="mt-1 font-heading text-3xl font-extrabold text-navy">{competition.name}</h1>
       <p className="mt-1 text-gray-700">
-        {competition.location} · {competition.date}
+        {competition.location} · <FormattedDate iso={competition.date} />
       </p>
       <p className="mt-1 text-gray-700">
         Kontakt:{" "}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { apiFetch } from "@/lib/api";
+import FormattedDate from "@/components/FormattedDate";
 import type { PublicCompetitionDto } from "@/lib/publicResults";
 
 const buttonClass =
@@ -24,7 +25,7 @@ export default function Home() {
           <li key={c.id} className="rounded border bg-white p-4">
             <h2 className="font-heading text-xl font-extrabold text-navy">{c.name}</h2>
             <p className="text-sm text-gray-700">
-              {c.location} · {c.date}
+              {c.location} · <FormattedDate iso={c.date} />
             </p>
             <div className="mt-3 flex gap-2">
               <Link href={`/competitions/${c.id}`} className={buttonClass}>

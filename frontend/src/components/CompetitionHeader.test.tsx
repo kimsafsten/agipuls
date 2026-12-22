@@ -16,7 +16,8 @@ describe("CompetitionHeader", () => {
     render(<CompetitionHeader competition={competition} onSave={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Club Championship" })).toBeInTheDocument();
-    expect(screen.getByText(/2027-05-01 · malmö · admin@example.com/i)).toBeInTheDocument();
+    expect(screen.getByText("lördag 1 maj 2027")).toBeInTheDocument();
+    expect(screen.getByText(/· malmö · admin@example.com/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Redigera tävling" })).toHaveAttribute("aria-expanded", "false");
   });

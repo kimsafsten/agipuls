@@ -3,6 +3,7 @@
 import useSWR from "swr";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import FormattedDate from "@/components/FormattedDate";
 import { CompetitionDto } from "@/components/CompetitionForm";
 
 export default function AdminHome() {
@@ -28,7 +29,7 @@ export default function AdminHome() {
               {c.name}
             </Link>
             <span className="ml-2 text-sm text-gray-600">
-              {c.location} · {c.date}
+              {c.location} · <FormattedDate iso={c.date} />
             </span>
           </li>
         ))}
