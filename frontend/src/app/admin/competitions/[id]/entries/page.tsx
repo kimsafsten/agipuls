@@ -23,6 +23,18 @@ export function translateSkipReason(reason: string): string {
     return "Hundens namn saknas.";
   }
 
+  if (reason === "Missing handler name.") {
+    return "Förarens namn saknas.";
+  }
+
+  if (reason === "Missing email.") {
+    return "E-postadress saknas.";
+  }
+
+  if (reason === "Missing class.") {
+    return "Klass saknas.";
+  }
+
   if (reason === "A cell is too long.") {
     return "En cell på raden har för lång text (högst 500 tecken).";
   }

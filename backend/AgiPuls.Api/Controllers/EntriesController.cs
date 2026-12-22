@@ -379,45 +379,22 @@ namespace AgiPuls.Api.Controllers
 
                 foreach (var row in worksheet.RowsUsed().Skip(1))
                 {
-                    if (RequiredColumns.Any(c => row.Cell(columns[c]).GetString().Length > SpreadsheetLimits.MaxCellLength))
+                    var (values, skipReason) = ReadRow(row, columns);
+                    if (values is null)
                     {
-                        skippedRows.Add(new SkippedRow(row.RowNumber(), "A cell is too long."));
+                        skippedRows.Add(new SkippedRow(row.RowNumber(), skipReason!));
                         continue;
                     }
 
-                    var dogName = row.Cell(columns["Hundens tilltalsnamn"]).GetString().Trim();
-                    if (dogName.Length == 0)
-                    {
-                        skippedRows.Add(new SkippedRow(row.RowNumber(), "Missing dog name."));
-                        continue;
-                    }
-
-                    var sizeText = row.Cell(columns["Hundens storlek"]).GetString().Trim();
-                    if (!TryParseSize(sizeText, out var size))
-                    {
-                        skippedRows.Add(new SkippedRow(row.RowNumber(), $"Unknown size: '{sizeText}'"));
-                        continue;
-                    }
-
-                    var dateOfBirthCell = row.Cell(columns["Född"]);
-                    if (!TryParseDateOfBirth(dateOfBirthCell, out var dateOfBirth, out var onlyBirthYear))
-                    {
-                        skippedRows.Add(new SkippedRow(row.RowNumber(), $"Unparseable date of birth: '{dateOfBirthCell.GetString().Trim()}'"));
-                        continue;
-                    }
-
-                    var classTokens = row.Cell(columns["Klasser"]).GetString()
-                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-                    var handlerName = $"{row.Cell(columns["Förarens förnamn"]).GetString().Trim()} {row.Cell(columns["Förarens efternamn"]).GetString().Trim()}".Trim();
-                    var email = row.Cell(columns["Epost"]).GetString().Trim();
-                    var identity = DogIdentity.From(email, handlerName, dogName);
+                    var registration = values.Registration;
+                    var dogName = registration.DogName;
+                    var identity = DogIdentity.From(registration.Email, registration.HandlerName, dogName);
 
                     var matchedClasses = new List<Class>();
 
-                    foreach (var token in classTokens)
+                    foreach (var token in values.ClassTokens)
                     {
-                        if (!TryResolveClass(classes, token, size, out var classEntity))
+                        if (!TryResolveClass(classes, token, values.Size, out var classEntity))
                         {
                             skippedRows.Add(new SkippedRow(row.RowNumber(), $"Unknown class: '{token}'"));
                             continue;
@@ -448,9 +425,7 @@ namespace AgiPuls.Api.Controllers
                         continue;
                     }
 
-                    var breed = row.Cell(columns["Hundens ras (valfri)"]).GetString().Trim();
-                    var dog = registry.FindOrAdd(
-                        new DogRegistration(handlerName, email, dogName, breed, dateOfBirth, onlyBirthYear));
+                    var dog = registry.FindOrAdd(registration);
                     newEntries.AddRange(matchedClasses.Select(c => CreateEntry(dog.Id, c, lastNumbers)));
                 }
 
@@ -462,6 +437,62 @@ namespace AgiPuls.Api.Controllers
 
                 return new ImportResultDto(newEntries.Count, skippedRows);
             }
+        }
+
+        private sealed record ImportRow(DogRegistration Registration, SizeCategory Size, string[] ClassTokens);
+
+        // Reads one spreadsheet row. When nothing in it can be imported, Values is null and
+        // SkipReason says why.
+        private static (ImportRow? Values, string? SkipReason) ReadRow(IXLRow row, Dictionary<string, int> columns)
+        {
+            if (RequiredColumns.Any(c => row.Cell(columns[c]).GetString().Length > SpreadsheetLimits.MaxCellLength))
+            {
+                return (null, "A cell is too long.");
+            }
+
+            string Text(string column) => row.Cell(columns[column]).GetString().Trim();
+
+            var dogName = Text("Hundens tilltalsnamn");
+            if (dogName.Length == 0)
+            {
+                return (null, "Missing dog name.");
+            }
+
+            var handlerName = $"{Text("Förarens förnamn")} {Text("Förarens efternamn")}".Trim();
+            if (handlerName.Length == 0)
+            {
+                return (null, "Missing handler name.");
+            }
+
+            var email = Text("Epost");
+            if (email.Length == 0)
+            {
+                return (null, "Missing email.");
+            }
+
+            var sizeText = Text("Hundens storlek");
+            if (!TryParseSize(sizeText, out var size))
+            {
+                return (null, $"Unknown size: '{sizeText}'");
+            }
+
+            var dateOfBirthCell = row.Cell(columns["Född"]);
+            if (!TryParseDateOfBirth(dateOfBirthCell, out var dateOfBirth, out var onlyBirthYear))
+            {
+                return (null, $"Unparseable date of birth: '{dateOfBirthCell.GetString().Trim()}'");
+            }
+
+            var classTokens = Text("Klasser")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (classTokens.Length == 0)
+            {
+                return (null, "Missing class.");
+            }
+
+            var registration = new DogRegistration(
+                handlerName, email, dogName, Text("Hundens ras (valfri)"), dateOfBirth, onlyBirthYear);
+
+            return (new ImportRow(registration, size, classTokens), null);
         }
 
         private static bool TryMapColumns(IXLRow headerRow, out Dictionary<string, int> columns, out string? error)
