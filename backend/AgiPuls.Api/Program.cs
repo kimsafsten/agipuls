@@ -4,6 +4,7 @@ using AgiPuls.Api.Data;
 using AgiPuls.Api.Privacy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -75,6 +76,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddSignInByDefault();
 builder.Services.AddAuthRateLimiting();
 builder.Services.AddSingleton<LoginAttemptTracker>();
+builder.Services.AddSingleton(typeof(IPasswordHasher<>), typeof(PasswordHasher<>));
 
 // The API runs behind a reverse proxy (Render), so without this every request would appear to come
 // from the proxy's address and share one rate-limit bucket. Only X-Forwarded-For is read. The proxy

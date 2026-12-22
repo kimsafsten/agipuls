@@ -118,6 +118,27 @@ What remains:
   Several such imports at the same time can make the API run out of memory, but the memory limit keeps that within
   its own container.
 
+#### S4: which accounts exist
+
+Measured locally at the time of the analysis: the median answer time of a sign-in was about 53 ms for an existing
+organizer or secretary and about 5 ms for an unknown name, because no password hash was computed when no account was
+found. The fix:
+
+- When neither an organizer nor a secretary has the name, `AuthController.Login` checks the password against a dummy
+  hash. It is made once per process by the same hasher and settings as a real hash, from a random password that is
+  not kept, so it costs the same. The result is thrown away, so an unknown name never gets a token.
+- A test counts the password checks and requires exactly one for an unknown name, an organizer and a secretary with
+  a wrong password. Counting was chosen over timing, which is unreliable on a busy machine. The times were not
+  measured again after the fix.
+
+What remains:
+
+- Creating or renaming a secretary answers that the name is taken when it belongs to another organizer, and
+  registering answers that the email is in use. This is deliberate: sign-in has a single name field and no way to
+  choose an organizer, so every name must be unique across organizers. Learning that a name exists this way needs an
+  organizer account, or the invite code for registration, and registration is rate limited.
+- Other small differences in time, such as the database lookups, are not hidden. They are much smaller than a hash.
+
 #### H1: security headers
 
 Confirmed on `https://agipuls.se` before the fix: none of the headers were sent, and the pages sent
@@ -156,7 +177,7 @@ What remains:
 
 | Finding | Where | Issue |
 |---|---|---|
-| S4 | Withheld | #193 |
+| S4. Fixed. Signing in with a name that does not exist was answered in about 5 ms, and with an existing account in about 53 ms, since only an existing account had a password hash to check. A caller could tell which accounts exist, which made S1 easier. Now an unknown name is checked against a dummy hash, so it costs the same. See below | `AuthController.cs` | #193 |
 | S5 | Withheld | #194 |
 | S6 | Withheld | #195 |
 | H4. `main` has no branch protection, and a push to it deploys to production | GitHub settings | #198 |
