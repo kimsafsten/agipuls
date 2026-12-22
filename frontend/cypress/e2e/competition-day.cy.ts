@@ -190,6 +190,7 @@ describe("a competition day", () => {
     cy.contains("a", competitionName).click();
     cy.contains("a", "Blåbär A L").click();
 
+    cy.contains("Klassen är avslutad. Resultaten är slutgiltiga.").should("be.visible");
     cy.get("tbody tr").should("have.length", 3);
     const expected = [
       ["1", "Rex", "35,50 s", "0,00"],

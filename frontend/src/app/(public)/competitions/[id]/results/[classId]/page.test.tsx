@@ -97,6 +97,24 @@ describe("ClassResultsPage", () => {
     expect(row).toHaveTextContent("Banfel 5,00 · Tidsfel 1,25");
   });
 
+  it("says that the results of a finished class are final", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(results({ status: 3 }));
+
+    renderPage();
+
+    expect(await screen.findByText("Klassen är avslutad. Resultaten är slutgiltiga.")).toBeInTheDocument();
+    expect(screen.queryByText(/Klassen pågår/)).not.toBeInTheDocument();
+  });
+
+  it("does not call the results final while the class is running", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(results({ status: 2 }));
+
+    renderPage();
+
+    await screen.findByText(/Klassen pågår/);
+    expect(screen.queryByText(/slutgiltiga/)).not.toBeInTheDocument();
+  });
+
   it("labels disqualified runs", async () => {
     vi.mocked(apiFetch).mockResolvedValue(results());
 

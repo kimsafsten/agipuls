@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import ClassSwitcher from "@/components/ClassSwitcher";
+import LockIcon from "@/components/LockIcon";
 import ResultTable from "@/components/ResultTable";
 import UpNext from "@/components/UpNext";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -85,6 +86,13 @@ export default function ClassResultsPage() {
       {classInfo.status === CLASS_STATUS.Started && (
         <p className="mt-4 rounded border border-gray-400 bg-white px-4 py-2 font-medium">
           Klassen pågår. Placeringarna kan ändras.
+        </p>
+      )}
+
+      {classInfo.status === CLASS_STATUS.Finished && (
+        <p className="mt-4 flex items-center gap-2 rounded border border-green-700 bg-green-50 px-4 py-2 font-medium text-green-900">
+          <LockIcon />
+          Klassen är avslutad. Resultaten är slutgiltiga.
         </p>
       )}
 

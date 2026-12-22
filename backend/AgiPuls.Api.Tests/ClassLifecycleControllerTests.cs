@@ -292,7 +292,7 @@ public class ClassLifecycleControllerTests
         var classId = await SeedClassAsync(db, competitionId, ClassStatus.Started);
         var rexId = await SeedEntryAsync(db, classId, "Rex", startNumber: 1);
         var busterId = await SeedEntryAsync(db, classId, "Buster", startNumber: 2);
-        db.Results.Add(new Result { EntryId = rexId, AttendanceStatus = AttendanceStatus.Present, CourseFaults = 2, TimeSeconds = 31.25m });
+        db.Results.Add(new Result { EntryId = rexId, AttendanceStatus = AttendanceStatus.Present, CourseFaults = 2, TimeSeconds = 31.25m, IsCompleted = true });
         db.Results.Add(new Result { EntryId = busterId, AttendanceStatus = AttendanceStatus.NotArrived });
         await db.SaveChangesAsync();
 
@@ -309,6 +309,68 @@ public class ClassLifecycleControllerTests
 
         var buster = Assert.Single(results, r => r.EntryId == busterId);
         Assert.Equal(AttendanceStatus.NotArrived, buster.AttendanceStatus);
+    }
+
+    [Fact]
+    public async Task Finish_WhenADogHasNoResult_ReturnsConflictAndLeavesTheClassStarted()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Started);
+        var rexId = await SeedEntryAsync(db, classId, "Rex", startNumber: 1);
+        var busterId = await SeedEntryAsync(db, classId, "Buster", startNumber: 2);
+        var maxId = await SeedEntryAsync(db, classId, "Max", startNumber: 3);
+        db.Results.Add(new Result { EntryId = rexId, IsCompleted = true });
+        db.Results.Add(new Result { EntryId = busterId });
+        db.Results.Add(new Result { EntryId = maxId, CourseFaults = 1 });
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId).Finish(classId);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.StartsWith("2 dogs have no result.", (string)conflict.Value!);
+        Assert.Equal(ClassStatus.Started, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    [Fact]
+    public async Task Finish_WhenOneDogHasNoResult_SaysSoInTheSingular()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Started);
+        var rexId = await SeedEntryAsync(db, classId, "Rex");
+        db.Results.Add(new Result { EntryId = rexId });
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId).Finish(classId);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.StartsWith("1 dog has no result.", (string)conflict.Value!);
+    }
+
+    [Fact]
+    public async Task Finish_WhenEveryDogIsCompletedDisqualifiedNotArrivedOrStruck_Works()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Started);
+        var completedId = await SeedEntryAsync(db, classId, "Completed", startNumber: 1);
+        var disqualifiedId = await SeedEntryAsync(db, classId, "Disqualified", startNumber: 2);
+        var notArrivedId = await SeedEntryAsync(db, classId, "NotArrived", startNumber: 3);
+        var struckId = await SeedEntryAsync(db, classId, "Struck", startNumber: 4);
+        db.Results.Add(new Result { EntryId = completedId, IsCompleted = true });
+        db.Results.Add(new Result { EntryId = disqualifiedId, IsDisqualified = true });
+        db.Results.Add(new Result { EntryId = notArrivedId, AttendanceStatus = AttendanceStatus.NotArrived });
+        db.Results.Add(new Result { EntryId = struckId });
+        (await db.Entries.SingleAsync(e => e.Id == struckId)).IsStruck = true;
+        await db.SaveChangesAsync();
+
+        var result = await CreateController(db, organizerId).Finish(classId);
+
+        Assert.Equal(ClassStatus.Finished, Assert.IsType<ClassesController.ClassDto>(result.Value).Status);
     }
 
     [Theory]

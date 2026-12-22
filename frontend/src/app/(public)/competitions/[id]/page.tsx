@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import LockIcon from "@/components/LockIcon";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUS, CLASS_STATUSES, SIZE_CATEGORIES, classGroupLabel } from "@/lib/classEnums";
 import FormattedDate from "@/components/FormattedDate";
@@ -15,7 +16,10 @@ import {
 } from "@/lib/publicResults";
 
 const buttonClass =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded border bg-white px-3 text-sm text-purple hover:border-purple";
+  "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded border px-3 text-sm";
+const openButtonClass = `${buttonClass} bg-white text-purple hover:border-purple`;
+// A finished class: the lock and the colour only back up the status text next to the class name.
+const finishedButtonClass = `${buttonClass} border-green-700 bg-green-50 font-medium text-green-900 hover:border-green-900`;
 
 function hasResults(c: PublicEntryClassDto): boolean {
   return c.status === CLASS_STATUS.Started || c.status === CLASS_STATUS.Finished;
@@ -35,15 +39,18 @@ function ClassButton({
   short,
   context,
   abbreviate,
+  finished = false,
 }: {
   href: string;
   word: string;
   short: string;
   context: string;
   abbreviate: boolean;
+  finished?: boolean;
 }) {
   return (
-    <Link href={href} className={buttonClass}>
+    <Link href={href} className={finished ? finishedButtonClass : openButtonClass}>
+      {finished && <LockIcon />}
       <span className="sr-only">
         {word} för {context}
       </span>
@@ -94,6 +101,7 @@ function ClassRow({ competitionId, c }: { competitionId: string; c: PublicEntryC
             short="R"
             context={label}
             abbreviate
+            finished={c.status === CLASS_STATUS.Finished}
           />
         )}
       </div>
@@ -144,7 +152,7 @@ export default function CompetitionPage() {
         </a>
       </p>
 
-      <h2 className="mt-8 font-heading text-2xl font-extrabold text-navy">Startlistor</h2>
+      <h2 className="mt-8 font-heading text-2xl font-extrabold text-navy">Klasser</h2>
 
       {classes.some(hasResults) && (
         <p className="mt-1 text-sm text-gray-700 sm:hidden">S = startlista · R = resultat</p>

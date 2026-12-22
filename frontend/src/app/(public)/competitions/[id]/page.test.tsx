@@ -77,12 +77,12 @@ describe("CompetitionPage", () => {
     expect(screen.queryByText(/1 anmälda/)).not.toBeInTheDocument();
   });
 
-  it("is headed Startlistor, like the button that leads here", async () => {
+  it("is headed Klasser, since each class has both a start list and results", async () => {
     vi.mocked(apiFetch).mockResolvedValue(competitionWith([]));
 
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "Startlistor" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Klasser" })).toBeInTheDocument();
   });
 
   it("links back to the list of all competitions", async () => {
@@ -238,6 +238,24 @@ describe("CompetitionPage", () => {
     vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status: FINISHED })]));
     renderPage();
     expect(await screen.findByText("S = startlista · R = resultat")).toBeInTheDocument();
+  });
+
+  it("marks the results button of a finished class with a lock, and no other", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      competitionWith([
+        classWith({ id: "class-1", status: STARTED }),
+        classWith({ id: "class-2", sizeCategory: 3, status: FINISHED }),
+      ]),
+    );
+
+    renderPage();
+
+    const running = await screen.findByRole("link", { name: "Resultat för Blåbär A M" });
+    const finished = screen.getByRole("link", { name: "Resultat för Blåbär A L" });
+    expect(running.querySelector("svg")).toBeNull();
+    expect(finished.querySelector("svg")).not.toBeNull();
+    // The status text says it as well: the lock and the colour only back it up.
+    expect(within(finished.closest("li")!).getByText(/Avslutad/)).toBeInTheDocument();
   });
 
   it("says when there are no classes", async () => {

@@ -104,22 +104,32 @@ describe("FinishClassButton", () => {
     expect(onFinished).not.toHaveBeenCalled();
   });
 
-  it("warns about entries without a result", async () => {
-    const user = userEvent.setup();
+  it("is disabled, and says why, while entries have no result", () => {
     renderButton({ unscoredCount: 3 });
 
-    await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
-
-    expect(screen.getByText("3 starter saknar resultat.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+    expect(
+      screen.getByText("3 hundar saknar resultat. Ge dem ett resultat, diskvalificera dem eller markera dem som ej ankomna först."),
+    ).toBeInTheDocument();
   });
 
-  it("uses the singular for one entry without a result", async () => {
-    const user = userEvent.setup();
+  it("uses the singular for one entry without a result", () => {
     renderButton({ unscoredCount: 1 });
 
+    expect(
+      screen.getByText("1 hund saknar resultat. Ge den ett resultat, diskvalificera den eller markera den som ej ankommen först."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not let a class be finished once a dog loses its result while the confirmation is open", async () => {
+    const user = userEvent.setup();
+    const { update } = renderButton();
     await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
 
-    expect(screen.getByText("1 start saknar resultat.")).toBeInTheDocument();
+    update({ unscoredCount: 1 });
+
+    expect(screen.getByRole("button", { name: "Ja, avsluta klassen" })).toBeDisabled();
+    expect(screen.getByText(/1 hund saknar resultat/)).toBeInTheDocument();
   });
 
   it("says that entries that did not show up are struck from the results", async () => {
@@ -146,6 +156,19 @@ describe("FinishClassButton", () => {
 
     expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
     expect(screen.getByText(/spara eller rensa den osparade tiden först/i)).toBeInTheDocument();
+  });
+
+  it("ties the reasons it is disabled to the button, so a screen reader reads them out", () => {
+    renderButton({ hasUnsavedTime: true, unscoredCount: 2 });
+
+    const button = screen.getByRole("button", { name: "Avsluta klassen" });
+    expect(button).toHaveAccessibleDescription(/osparade tiden.*2 hundar saknar resultat/);
+  });
+
+  it("has no description while nothing blocks it", () => {
+    renderButton();
+
+    expect(screen.getByRole("button", { name: "Avsluta klassen" })).not.toHaveAttribute("aria-describedby");
   });
 
   it("is disabled while another request is in flight", () => {

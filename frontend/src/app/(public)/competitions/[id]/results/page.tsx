@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import LockIcon from "@/components/LockIcon";
 import { apiFetch } from "@/lib/api";
-import { CLASS_STATUSES } from "@/lib/classEnums";
+import { CLASS_STATUS, CLASS_STATUSES } from "@/lib/classEnums";
 import FormattedDate from "@/components/FormattedDate";
 import { publicSwrOptions, RESULTS_POLL_INTERVAL_MS, type PublicCompetitionDetailsDto } from "@/lib/publicResults";
 
@@ -52,19 +53,26 @@ export default function CompetitionResultsPage() {
       )}
 
       <ul className="mt-4 space-y-2">
-        {classes.map((c) => (
-          <li key={c.id}>
-            <Link
-              href={`/competitions/${competition.id}/results/${c.id}`}
-              className="flex min-h-11 items-center justify-between gap-3 rounded border bg-white px-4 py-2 hover:border-purple"
-            >
-              <span className="font-medium text-navy">{classLabel(c)}</span>
-              <span className="text-sm text-gray-700">
-                {CLASS_STATUSES.find((s) => s.value === c.status)?.label}
-              </span>
-            </Link>
-          </li>
-        ))}
+        {classes.map((c) => {
+          const finished = c.status === CLASS_STATUS.Finished;
+          return (
+            <li key={c.id}>
+              <Link
+                href={`/competitions/${competition.id}/results/${c.id}`}
+                className={`flex min-h-11 items-center justify-between gap-3 rounded border px-4 py-2 ${
+                  finished ? "border-green-700 bg-green-50 hover:border-green-900" : "bg-white hover:border-purple"
+                }`}
+              >
+                <span className="font-medium text-navy">{classLabel(c)}</span>
+                {/* The text says it too: the lock and the colour only back it up. */}
+                <span className={`flex items-center gap-1.5 text-sm ${finished ? "font-medium text-green-900" : "text-gray-700"}`}>
+                  {finished && <LockIcon />}
+                  {CLASS_STATUSES.find((s) => s.value === c.status)?.label}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
