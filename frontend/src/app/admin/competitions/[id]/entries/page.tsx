@@ -109,7 +109,7 @@ const IMPORT_TIMEOUT_MS = 120_000;
 
 export default function EntriesPage() {
   const { id } = useParams<{ id: string }>();
-  const { data: entries, error, isLoading, mutate } = useSWR<EntryDto[]>(`/api/competitions/${id}/entries`, apiFetch);
+  const { data: entries, error, mutate } = useSWR<EntryDto[]>(`/api/competitions/${id}/entries`, apiFetch);
   const {
     data: classes,
     error: classesError,
@@ -217,8 +217,10 @@ export default function EntriesPage() {
     }
   }
 
-  if (isLoading) return <p>Laddar…</p>;
-  if (error) return <p className="text-red-700">Kunde inte ladda anmälningarna.</p>;
+  // A list already on screen stays, even if a later refetch fails.
+  if (!entries) {
+    return error ? <p className="text-red-700">Kunde inte ladda anmälningarna.</p> : <p>Laddar…</p>;
+  }
 
   return (
     <div>
@@ -227,6 +229,13 @@ export default function EntriesPage() {
       </Link>
 
       <h1 className="font-heading text-3xl font-extrabold text-navy mt-1 mb-6">Anmälningar</h1>
+
+      {/* There is an error alongside entries when the list on screen is from an earlier fetch. */}
+      {error && (
+        <p role="alert" className="mb-6 max-w-2xl rounded border border-red-700 bg-red-50 px-4 py-2 text-red-700">
+          Listan kunde inte uppdateras och kan vara inaktuell. Sena ändringar kan saknas.
+        </p>
+      )}
 
       <div className="mb-6 flex flex-wrap items-center gap-4">
         <button

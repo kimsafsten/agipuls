@@ -46,7 +46,7 @@ export default function EditCompetitionPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const { data, error, isLoading, mutate: mutateCompetition } = useSWR<CompetitionDto>(`/api/competitions/${id}`, apiFetch);
+  const { data, error, mutate: mutateCompetition } = useSWR<CompetitionDto>(`/api/competitions/${id}`, apiFetch);
   const { data: classes, mutate: mutateClasses } = useSWR<ClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
   const { data: ruleSets } = useSWR<RuleSetDto[]>("/api/rulesets", apiFetch);
 
@@ -157,8 +157,10 @@ export default function EditCompetitionPage() {
     await mutateClasses();
   }
 
-  if (isLoading) return <p>Laddar…</p>;
-  if (error || !data) return <p className="text-red-700">Kunde inte ladda tävlingen.</p>;
+  // A page already on screen stays, even if a later refetch fails.
+  if (!data) {
+    return error ? <p className="text-red-700">Kunde inte ladda tävlingen.</p> : <p>Laddar…</p>;
+  }
 
   const ruleSetName = (ruleSetId: string) => ruleSets?.find((r) => r.id === ruleSetId)?.name ?? ruleSetId;
 
@@ -170,6 +172,13 @@ export default function EditCompetitionPage() {
 
   return (
     <div>
+      {/* There is an error alongside data when the page on screen is from an earlier fetch. */}
+      {error && (
+        <p role="alert" className="mb-4 max-w-2xl rounded border border-red-700 bg-red-50 px-4 py-2 text-red-700">
+          Sidan kunde inte uppdateras och kan vara inaktuell. Sena ändringar kan saknas.
+        </p>
+      )}
+
       <CompetitionHeader competition={data} onSave={handleSubmit} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

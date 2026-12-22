@@ -5,9 +5,11 @@ import { SWRConfig } from "swr";
 import EntriesPage, { translateSkipReason } from "./page";
 import { apiFetch, ApiError, NetworkError, REQUEST_TIMEOUT_MS, type ApiOptions } from "@/lib/api";
 
-function renderPage() {
+// Pass the same cache twice to visit the page again. Deduping and the focus throttle are off so that
+// a refetch starts at once.
+function renderPage(cache = new Map()) {
   return render(
-    <SWRConfig value={{ provider: () => new Map() }}>
+    <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, focusThrottleInterval: 0 }}>
       <EntriesPage />
     </SWRConfig>,
   );
@@ -114,6 +116,38 @@ describe("EntriesPage", () => {
     renderPage();
 
     expect(await screen.findByText(/kunde inte ladda anmälningarna/i)).toBeInTheDocument();
+  });
+
+  it("keeps the list but warns that it may be outdated when it can't be refreshed", async () => {
+    const cache = new Map();
+    mockApi();
+    const firstVisit = renderPage(cache);
+    await screen.findByText("Rex");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    firstVisit.unmount();
+
+    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+    renderPage(cache);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kan vara inaktuell/i);
+    expect(screen.getByText("Rex")).toBeInTheDocument();
+    expect(screen.queryByText(/kunde inte ladda anmälningarna/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps an open form when a refetch on focus fails", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Rex");
+    await user.click(screen.getByRole("button", { name: "+ Lägg till anmälan" }));
+    expect(await screen.findByRole("button", { name: "stub-add-entry" })).toBeInTheDocument();
+
+    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+    fireEvent.focus(window);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kan vara inaktuell/i);
+    expect(screen.getByRole("button", { name: "stub-add-entry" })).toBeInTheDocument();
+    expect(screen.getByText("Rex")).toBeInTheDocument();
   });
 
   it("renders the entries with a Stryk button, and never a delete button", async () => {

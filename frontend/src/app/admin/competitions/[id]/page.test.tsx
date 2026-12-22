@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import EditCompetitionPage from "./page";
 import { ApiError, apiFetch } from "@/lib/api";
 
 // Each test gets its own SWR cache so a never-resolving fetch from one test
-// can't be deduped into (and hang) a later test that reuses the same key.
-function renderPage() {
+// can't be deduped into (and hang) a later test that reuses the same key. Pass the same cache twice
+// to visit the page again. Deduping and the focus throttle are off so that a refetch starts at once.
+function renderPage(cache = new Map()) {
   return render(
-    <SWRConfig value={{ provider: () => new Map() }}>
+    <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, focusThrottleInterval: 0 }}>
       <EditCompetitionPage />
     </SWRConfig>,
   );
@@ -132,6 +133,37 @@ describe("EditCompetitionPage", () => {
     renderPage();
 
     expect(await screen.findByText(/kunde inte ladda tävlingen/i)).toBeInTheDocument();
+  });
+
+  it("keeps the page but warns that it may be outdated when it can't be refreshed", async () => {
+    const cache = new Map();
+    mockApi();
+    const firstVisit = renderPage(cache);
+    await screen.findByRole("heading", { name: "Club Championship" });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    firstVisit.unmount();
+
+    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+    renderPage(cache);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kan vara inaktuell/i);
+    expect(screen.getByRole("heading", { name: "Club Championship" })).toBeInTheDocument();
+    expect(screen.queryByText(/kunde inte ladda tävlingen/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps an open form when a refetch on focus fails", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: "Club Championship" });
+    await user.click(screen.getByRole("button", { name: "+ Ny klass" }));
+    expect(screen.getByRole("button", { name: "stub-create-class" })).toBeInTheDocument();
+
+    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+    fireEvent.focus(window);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kan vara inaktuell/i);
+    expect(screen.getByRole("button", { name: "stub-create-class" })).toBeInTheDocument();
   });
 
   it("shows the competition and the grouped class list, with the form folded away", async () => {
