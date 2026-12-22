@@ -20,7 +20,8 @@ function numberInOrder(list: StartListDto): StartListDto {
   return { ...list, entries: list.entries.map((entry, index) => ({ ...entry, startNumber: index + 1 })) };
 }
 
-export default function StartList({ classId }: { classId: string }) {
+// onPublished tells the page around the list that the class has a new status, so it can update what it shows.
+export default function StartList({ classId, onPublished }: { classId: string; onPublished?: () => void }) {
   const { data, error, isLoading, mutate } = useSWR<StartListDto>(
     `/api/classes/${classId}/start-list`,
     apiFetch,
@@ -98,6 +99,7 @@ export default function StartList({ classId }: { classId: string }) {
       });
       await mutate(published, { revalidate: false });
       if (applyToSameLevel) refreshOtherClasses();
+      onPublished?.();
     } catch (err) {
       setActionError(
         err instanceof ApiError && err.status === 409

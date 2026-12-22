@@ -68,7 +68,12 @@ vi.mock("@/components/ClassGroupEditForm", () => ({
 
 vi.mock("@/components/StartList", () => ({
   __esModule: true,
-  default: ({ classId }: { classId: string }) => <div>stub-start-list {classId}</div>,
+  default: ({ classId, onPublished }: { classId: string; onPublished?: () => void }) => (
+    <div>
+      stub-start-list {classId}
+      <button onClick={onPublished}>stub-publish {classId}</button>
+    </div>
+  ),
 }));
 
 const competition = {
@@ -365,6 +370,36 @@ describe("EditCompetitionPage", () => {
     await user.click(toggle);
 
     expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
+  });
+
+  it("shows the status of each size in the class list", async () => {
+    mockApi(allSizes.map((c) => ({ ...c, status: c.sizeCategory === 1 ? 2 : 0 })));
+
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: /^xs · startlista utkast/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^s · startlista pågår/i })).toBeInTheDocument();
+    expect(screen.getAllByText("Utkast")).toHaveLength(4);
+  });
+
+  it("changes the status of a size once its start list is published", async () => {
+    mockApi();
+    const normal = vi.mocked(apiFetch).getMockImplementation()!;
+    let current = classes;
+    // The class list is what the server has at the moment, so it can change under the page.
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) =>
+      path === "/api/competitions/comp-1/classes" && (options.method ?? "GET") === "GET" ? current : normal(path, options),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: /^xs · startlista utkast/i }));
+    expect(screen.queryByText("Startlista publicerad")).not.toBeInTheDocument();
+    current = [{ ...classes[0], status: 1 }];
+    await user.click(screen.getByRole("button", { name: "stub-publish c1" }));
+
+    expect(await screen.findByText("Startlista publicerad")).toBeInTheDocument();
+    expect(screen.queryByText("Utkast")).not.toBeInTheDocument();
   });
 
   describe("deleting", () => {

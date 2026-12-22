@@ -5,10 +5,10 @@ import { SWRConfig } from "swr";
 import StartList from "./StartList";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 
-function renderStartList() {
+function renderStartList(onPublished?: () => void) {
   return render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <StartList classId="class-1" />
+      <StartList classId="class-1" onPublished={onPublished} />
     </SWRConfig>,
   );
 }
@@ -201,6 +201,35 @@ describe("StartList", () => {
       }),
     );
     expect(await screen.findByText(/ändra löpordningen/i)).toBeInTheDocument();
+  });
+
+  it("tells the page once the start list is published", async () => {
+    mockApi();
+    const onPublished = vi.fn();
+    const user = userEvent.setup();
+    renderStartList(onPublished);
+
+    await screen.findByText(/buster/i);
+    expect(onPublished).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    await waitFor(() => expect(onPublished).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not tell the page when publishing fails", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      if (options.method === "POST") throw new ApiError(409, "The class changed. Try again.");
+      return { classInfo, entries };
+    });
+    const onPublished = vi.fn();
+    const user = userEvent.setup();
+    renderStartList(onPublished);
+
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    await screen.findByRole("alert");
+    expect(onPublished).not.toHaveBeenCalled();
   });
 
   it("explains why publishing failed when the class changed", async () => {
