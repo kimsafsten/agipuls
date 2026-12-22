@@ -11,7 +11,7 @@ import ClassGroupEditForm, { EditClassGroupValues } from "@/components/ClassGrou
 import SizeStartLists from "@/components/SizeStartLists";
 import TrashIcon from "@/components/TrashIcon";
 import { ApiError, apiFetch } from "@/lib/api";
-import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL, CLASS_STATUS } from "@/lib/classEnums";
+import { classGroupLabel, SIZE_CATEGORIES, ANNAT_LEVEL, CLASS_STATUS } from "@/lib/classEnums";
 import { countLabel } from "@/lib/countLabel";
 
 // Grey until hovered, so a page full of delete icons does not read as a page full of warnings.
@@ -241,9 +241,7 @@ export default function EditCompetitionPage() {
       <ul className="mt-6 max-w-2xl divide-y">
         {[...groups.entries()].map(([key, group]) => {
           const first = group[0];
-          const typeLabel = CLASS_TYPES.find((t) => t.value === first.type)?.label;
-          const levelLabel = first.customLevelName || CLASS_LEVELS.find((l) => l.value === first.level)?.label;
-          const classLabel = `${typeLabel} · ${levelLabel}`;
+          const classLabel = classGroupLabel(first.type, first.level, first.customLevelName);
           const missingSizes = SIZE_CATEGORIES.filter((s) => !group.some((c) => c.sizeCategory === s.value));
           return (
             <li key={key} className="py-3">
