@@ -1,18 +1,22 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
+import ClassStatusBadge from "@/components/ClassStatusBadge";
 import StartList from "@/components/StartList";
 import { SIZE_CATEGORIES } from "@/lib/classEnums";
 
 // The sizes of one class, one below the other. Each start list opens right under its own row, and
 // any number can be open at once, so opening one never moves the rows that are already on screen.
 // renderActions puts extra controls (such as a delete button) at the end of a size's row.
-export default function SizeStartLists<T extends { id: string; sizeCategory: number }>({
+export default function SizeStartLists<T extends { id: string; sizeCategory: number; status: number }>({
   sizes,
   renderActions,
+  onStatusMayHaveChanged,
 }: {
   sizes: T[];
   renderActions?: (size: T) => ReactNode;
+  // Called when publishing a start list may have changed the status shown on its row.
+  onStatusMayHaveChanged?: () => void;
 }) {
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
   const panelIdPrefix = useId();
@@ -41,14 +45,18 @@ export default function SizeStartLists<T extends { id: string; sizeCategory: num
                 aria-controls={isOpen ? panelId : undefined}
                 className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 px-3 text-left text-sm text-navy hover:bg-lavender focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple"
               >
-                <span>{sizeLabel} · Startlista</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{sizeLabel} · Startlista</span>
+                  {/* The space keeps the status a separate word in the name of the button. */}{" "}
+                  <ClassStatusBadge status={c.status} />
+                </span>
                 <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
               </button>
               {renderActions && <div className="shrink-0 px-2">{renderActions(c)}</div>}
             </div>
             {isOpen && (
               <div id={panelId} className="px-3 pb-3">
-                <StartList classId={c.id} />
+                <StartList classId={c.id} onStatusMayHaveChanged={onStatusMayHaveChanged} />
               </div>
             )}
           </li>

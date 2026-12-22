@@ -5,10 +5,10 @@ import { SWRConfig } from "swr";
 import StartList from "./StartList";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 
-function renderStartList() {
+function renderStartList(onStatusMayHaveChanged?: () => void) {
   return render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <StartList classId="class-1" />
+      <StartList classId="class-1" onStatusMayHaveChanged={onStatusMayHaveChanged} />
     </SWRConfig>,
   );
 }
@@ -201,6 +201,51 @@ describe("StartList", () => {
       }),
     );
     expect(await screen.findByText(/ändra löpordningen/i)).toBeInTheDocument();
+  });
+
+  it("tells the page once the start list is published", async () => {
+    mockApi();
+    const onStatusMayHaveChanged = vi.fn();
+    const user = userEvent.setup();
+    renderStartList(onStatusMayHaveChanged);
+
+    await screen.findByText(/buster/i);
+    expect(onStatusMayHaveChanged).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    await waitFor(() => expect(onStatusMayHaveChanged).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not tell the page when publishing fails and the status cannot have changed", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      if (options.method === "POST") throw new ApiError(500, "Broken.");
+      return { classInfo, entries };
+    });
+    const onStatusMayHaveChanged = vi.fn();
+    const user = userEvent.setup();
+    renderStartList(onStatusMayHaveChanged);
+
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    await screen.findByRole("alert");
+    expect(onStatusMayHaveChanged).not.toHaveBeenCalled();
+  });
+
+  it("tells the page when publishing is refused because the class has changed, e.g. it was published elsewhere", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
+      if (options.method === "POST") throw new ApiError(409, "The class changed. Try again.");
+      return { classInfo, entries };
+    });
+    const onStatusMayHaveChanged = vi.fn();
+    const user = userEvent.setup();
+    renderStartList(onStatusMayHaveChanged);
+
+    await screen.findByText(/buster/i);
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    await screen.findByRole("alert");
+    expect(onStatusMayHaveChanged).toHaveBeenCalledTimes(1);
   });
 
   it("explains why publishing failed when the class changed", async () => {

@@ -6,18 +6,21 @@ import SizeStartLists from "./SizeStartLists";
 vi.mock("@/components/StartList", () => ({
   __esModule: true,
   // The real start list has buttons and links of its own, so the stub has a button too.
-  default: ({ classId }: { classId: string }) => (
+  default: ({ classId, onStatusMayHaveChanged }: { classId: string; onStatusMayHaveChanged?: () => void }) => (
     <div>
       stub-start-list {classId}
       <button type="button">stub-action {classId}</button>
+      <button type="button" onClick={onStatusMayHaveChanged}>
+        stub-publish {classId}
+      </button>
     </div>
   ),
 }));
 
 const sizes = [
-  { id: "c1", sizeCategory: 0 },
-  { id: "c2", sizeCategory: 1 },
-  { id: "c3", sizeCategory: 2 },
+  { id: "c1", sizeCategory: 0, status: 0 },
+  { id: "c2", sizeCategory: 1, status: 1 },
+  { id: "c3", sizeCategory: 2, status: 3 },
 ];
 
 describe("SizeStartLists", () => {
@@ -26,11 +29,32 @@ describe("SizeStartLists", () => {
 
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((row) => within(row).getByRole("button").textContent)).toEqual([
-      "XS · Startlista▼",
-      "S · Startlista▼",
-      "M · Startlista▼",
+      "XS · Startlista Utkast▼",
+      "S · Startlista Publicerad▼",
+      "M · Startlista Avslutad▼",
     ]);
     expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
+  });
+
+  it("says the status of each size in words, as part of the name of its button", () => {
+    render(<SizeStartLists sizes={sizes} />);
+
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[0]).getByRole("button", { name: /^xs · startlista utkast/i })).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Publicerad")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("Avslutad")).toBeInTheDocument();
+  });
+
+  it("tells the page when a start list has been published", async () => {
+    const onStatusMayHaveChanged = vi.fn();
+    const user = userEvent.setup();
+    render(<SizeStartLists sizes={sizes} onStatusMayHaveChanged={onStatusMayHaveChanged} />);
+
+    await user.click(screen.getByRole("button", { name: /^xs · startlista/i }));
+    expect(onStatusMayHaveChanged).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "stub-publish c1" }));
+
+    expect(onStatusMayHaveChanged).toHaveBeenCalledTimes(1);
   });
 
   it("opens a start list under its own row and closes it again", async () => {
@@ -82,6 +106,8 @@ describe("SizeStartLists", () => {
     // The start list comes right after its own row, before the next size.
     await user.tab();
     expect(screen.getByRole("button", { name: "stub-action c1" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "stub-publish c1" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: /^s · startlista/i })).toHaveFocus();
     await user.keyboard(" ");

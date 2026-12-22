@@ -284,6 +284,7 @@ export default function EditCompetitionPage() {
 
               <SizeStartLists
                 sizes={group}
+                onStatusMayHaveChanged={() => mutateClasses()}
                 renderActions={(c) => {
                   const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
                   return (
