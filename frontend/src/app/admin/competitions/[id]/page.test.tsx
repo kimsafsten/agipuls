@@ -239,6 +239,23 @@ describe("EditCompetitionPage", () => {
     expect(await screen.findByText(/inga klasser än/i)).toHaveTextContent(/\+ Ny klass/);
   });
 
+  it("does not point at the new-class button while the form it opens is shown", async () => {
+    mockApi([]);
+    const user = userEvent.setup();
+
+    renderPage();
+
+    await screen.findByText(/inga klasser än/i);
+    await user.click(screen.getByRole("button", { name: "+ Ny klass" }));
+
+    expect(screen.getByRole("button", { name: "stub-create-class" })).toBeInTheDocument();
+    expect(screen.queryByText(/inga klasser än/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Stäng" }));
+
+    expect(screen.getByText(/inga klasser än/i)).toBeInTheDocument();
+  });
+
   it("does not say that there are no classes while they are loading or when there are some", async () => {
     mockApi();
 

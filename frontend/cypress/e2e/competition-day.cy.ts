@@ -72,7 +72,8 @@ describe("a competition day", () => {
     field("Kontakt-e-post").type("tavling@example.com");
     cy.contains("button", "Skapa").click();
     // The new competition opens at once, so there is no list to go through.
-    cy.location("pathname").should("match", /^\/admin\/competitions\/[^/]+$/);
+    // Not "new": that is the page the form is on.
+    cy.location("pathname").should("match", /^\/admin\/competitions\/(?!new$)[^/]+$/);
     cy.contains("h1", competitionName).should("be.visible");
     cy.contains("Tävlingen har inga klasser än.").should("be.visible");
 

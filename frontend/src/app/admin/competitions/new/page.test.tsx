@@ -26,8 +26,7 @@ describe("NewCompetitionPage", () => {
     expect(screen.getByRole("link", { name: /tillbaka till tävlingarna/i })).toHaveAttribute("href", "/admin");
   });
 
-  it("creates the competition and opens it on submit", async () => {
-    vi.mocked(apiFetch).mockResolvedValueOnce({ id: "comp-1" });
+  async function fillInAndSubmit() {
     const user = userEvent.setup();
     render(<NewCompetitionPage />);
 
@@ -36,6 +35,22 @@ describe("NewCompetitionPage", () => {
     await user.type(screen.getByLabelText("Datum"), "2099-05-01");
     await user.type(screen.getByLabelText("Kontakt-e-post"), "admin@example.com");
     await user.click(screen.getByRole("button", { name: "Skapa" }));
+  }
+
+  it("stays on the form and says so when the competition could not be created", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new Error("offline"));
+
+    await fillInAndSubmit();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte spara tävlingen/i);
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Namn")).toHaveValue("Club Championship");
+  });
+
+  it("creates the competition and opens it on submit", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ id: "comp-1" });
+
+    await fillInAndSubmit();
 
     expect(apiFetch).toHaveBeenCalledWith("/api/competitions", {
       method: "POST",
