@@ -31,7 +31,9 @@ namespace AgiPuls.Api.Controllers
 
         // What an unknown name is checked against, so that it costs as much time as a real account.
         // Made by the same hasher and settings as a real hash, once per process. The password is
-        // random and never kept, and the result of the check is thrown away.
+        // random and never kept, and the result of the check is thrown away. The cost of a check is read
+        // from the hash itself, so this hash must be made with the same settings as the hashes that are
+        // stored (Register and the secretaries): if those get other PasswordHasherOptions, change this too.
         private static readonly Organizer DummyUser = new() { Name = "", Email = "", PasswordHash = "" };
         private static readonly string DummyHash =
             new PasswordHasher<Organizer>().HashPassword(DummyUser, Guid.NewGuid().ToString());
