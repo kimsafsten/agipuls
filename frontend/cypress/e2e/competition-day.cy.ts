@@ -71,13 +71,10 @@ describe("a competition day", () => {
     field("Datum").type(today);
     field("Kontakt-e-post").type("tavling@example.com");
     cy.contains("button", "Skapa").click();
-    cy.location("pathname").should("eq", "/admin");
-
-    // The list was fetched only a moment ago and can still be the one from before the save, since
-    // Cypress fills in the form faster than a person would.
-    cy.reload();
-    cy.contains("a", competitionName).click();
+    // The new competition opens at once, so there is no list to go through.
+    cy.location("pathname").should("match", /^\/admin\/competitions\/[^/]+$/);
     cy.contains("h1", competitionName).should("be.visible");
+    cy.contains("Tävlingen har inga klasser än.").should("be.visible");
 
     cy.contains("button", "+ Ny klass").click();
     field("Typ").select("A");

@@ -231,6 +231,34 @@ describe("EditCompetitionPage", () => {
     expect(screen.getByText(/xs/i)).toBeInTheDocument();
   });
 
+  it("says what to do first when the competition has no classes", async () => {
+    mockApi([]);
+
+    renderPage();
+
+    expect(await screen.findByText(/inga klasser än/i)).toHaveTextContent(/\+ Ny klass/);
+  });
+
+  it("does not say that there are no classes while they are loading or when there are some", async () => {
+    mockApi();
+
+    renderPage();
+
+    expect(screen.queryByText(/inga klasser än/i)).not.toBeInTheDocument();
+    await screen.findByText(/blåbär a/i);
+    expect(screen.queryByText(/inga klasser än/i)).not.toBeInTheDocument();
+  });
+
+  it("does not say that there are no classes when they could not be loaded", async () => {
+    mockApi();
+    failWith(500, (path) => path === "/api/competitions/comp-1/classes");
+
+    renderPage();
+
+    await screen.findByRole("alert");
+    expect(screen.queryByText(/inga klasser än/i)).not.toBeInTheDocument();
+  });
+
   it("links to printing the lists of the whole competition", async () => {
     mockApi();
 

@@ -238,6 +238,14 @@ export default function EditCompetitionPage() {
         </p>
       )}
 
+      {/* Only once the classes have loaded, so it neither flashes while loading nor hides a load error. */}
+      {classes && groups.size === 0 && (
+        <p className="mt-6 max-w-2xl text-gray-600">
+          Tävlingen har inga klasser än. Börja med att lägga till en klass med &quot;+ Ny klass&quot;. När klasserna
+          finns kan du importera anmälningar och skriva ut listor.
+        </p>
+      )}
+
       <ul className="mt-6 max-w-2xl divide-y">
         {[...groups.entries()].map(([key, group]) => {
           const first = group[0];

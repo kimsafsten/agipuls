@@ -20,8 +20,14 @@ describe("NewCompetitionPage", () => {
     vi.mocked(apiFetch).mockReset();
   });
 
-  it("creates the competition and redirects to /admin on submit", async () => {
-    vi.mocked(apiFetch).mockResolvedValueOnce(undefined);
+  it("links back to the competition list", () => {
+    render(<NewCompetitionPage />);
+
+    expect(screen.getByRole("link", { name: /tillbaka till tävlingarna/i })).toHaveAttribute("href", "/admin");
+  });
+
+  it("creates the competition and opens it on submit", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ id: "comp-1" });
     const user = userEvent.setup();
     render(<NewCompetitionPage />);
 
@@ -40,6 +46,6 @@ describe("NewCompetitionPage", () => {
         contactEmail: "admin@example.com",
       }),
     });
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/competitions/comp-1"));
   });
 });
