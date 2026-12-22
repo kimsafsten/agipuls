@@ -64,6 +64,24 @@ describe("CompetitionPage", () => {
     expect(screen.getByRole("link", { name: "info@klubben.se" })).toHaveAttribute("href", "mailto:info@klubben.se");
   });
 
+  it("writes the count of a single entry in the singular", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ entryCount: 1 })]));
+
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: /Blåbär A M/ });
+    expect(link).toHaveTextContent("1 anmäld ·");
+    expect(link).not.toHaveTextContent("1 anmälda");
+  });
+
+  it("is headed Startlistor, like the button that leads here", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([]));
+
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Startlistor" })).toBeInTheDocument();
+  });
+
   it("links back to the list of all competitions", async () => {
     vi.mocked(apiFetch).mockResolvedValue(competitionWith([]));
 

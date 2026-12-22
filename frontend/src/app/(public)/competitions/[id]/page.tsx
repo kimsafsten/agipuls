@@ -7,6 +7,7 @@ import { classLabel } from "@/components/AddEntryForm";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUS, CLASS_STATUSES } from "@/lib/classEnums";
 import FormattedDate from "@/components/FormattedDate";
+import { countLabel } from "@/lib/countLabel";
 import { publicSwrOptions, type PublicCompetitionEntryClassesDto } from "@/lib/publicResults";
 
 // "Utkast" is the organizer's word; a visitor is told what they can expect to see.
@@ -46,7 +47,7 @@ export default function CompetitionPage() {
         </a>
       </p>
 
-      <h2 className="mt-8 font-heading text-2xl font-extrabold text-navy">Anmälda per klass</h2>
+      <h2 className="mt-8 font-heading text-2xl font-extrabold text-navy">Startlistor</h2>
 
       {classes.length === 0 && <p className="mt-4 text-gray-700">Inga klasser är skapade än.</p>}
 
@@ -60,7 +61,7 @@ export default function CompetitionPage() {
               <span>
                 <span className="block font-medium text-navy">{classLabel(c)}</span>
                 <span className="block text-sm text-gray-700">
-                  {c.entryCount} anmälda · {statusText(c.status)}
+                  {countLabel(c.entryCount, "anmäld", "anmälda")} · {statusText(c.status)}
                 </span>
               </span>
             </Link>

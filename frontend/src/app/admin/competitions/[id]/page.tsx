@@ -12,6 +12,7 @@ import SizeStartLists from "@/components/SizeStartLists";
 import TrashIcon from "@/components/TrashIcon";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL, CLASS_STATUS } from "@/lib/classEnums";
+import { countLabel } from "@/lib/countLabel";
 
 // Grey until hovered, so a page full of delete icons does not read as a page full of warnings.
 const DELETE_ICON_BUTTON_CLASS =
@@ -25,10 +26,6 @@ const SIZE_EXISTS_MESSAGE = "Klassen har redan den storleken. Listan har uppdate
 // conflictMessage says what a 409 means for the request that failed.
 function describeActionError(err: unknown, conflictMessage: string) {
   return err instanceof ApiError && err.status === 409 ? conflictMessage : "Något gick fel. Försök igen.";
-}
-
-function countLabel(count: number, singular: string, plural: string) {
-  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 type ClassDto = {
@@ -46,9 +43,13 @@ export default function EditCompetitionPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const { data, error, isLoading, mutate: mutateCompetition } = useSWR<CompetitionDto>(`/api/competitions/${id}`, apiFetch);
-  const { data: classes, mutate: mutateClasses } = useSWR<ClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
-  const { data: ruleSets } = useSWR<RuleSetDto[]>("/api/rulesets", apiFetch);
+  const { data, error, mutate: mutateCompetition } = useSWR<CompetitionDto>(`/api/competitions/${id}`, apiFetch);
+  const {
+    data: classes,
+    error: classesError,
+    mutate: mutateClasses,
+  } = useSWR<ClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
+  const { data: ruleSets, error: ruleSetsError } = useSWR<RuleSetDto[]>("/api/rulesets", apiFetch);
 
   async function handleSubmit(values: CompetitionFormValues) {
     await apiFetch(`/api/competitions/${id}`, {
@@ -157,8 +158,10 @@ export default function EditCompetitionPage() {
     await mutateClasses();
   }
 
-  if (isLoading) return <p>Laddar…</p>;
-  if (error || !data) return <p className="text-red-700">Kunde inte ladda tävlingen.</p>;
+  // A page already on screen stays, even if a later refetch fails.
+  if (!data) {
+    return error ? <p className="text-red-700">Kunde inte ladda tävlingen.</p> : <p>Laddar…</p>;
+  }
 
   const ruleSetName = (ruleSetId: string) => ruleSets?.find((r) => r.id === ruleSetId)?.name ?? ruleSetId;
 
@@ -170,6 +173,15 @@ export default function EditCompetitionPage() {
 
   return (
     <div>
+      {/* There is an error alongside data when the page on screen is from an earlier fetch. */}
+      {error && (
+        <p role="alert" className="mb-4 max-w-2xl rounded border border-red-700 bg-red-50 px-4 py-2 text-red-700">
+          {error instanceof ApiError && error.status === 404
+            ? "Tävlingen finns inte längre, någon kan ha tagit bort den. Sidan visar hur den såg ut senast."
+            : "Sidan kunde inte uppdateras och kan vara inaktuell. Sena ändringar kan saknas."}
+        </p>
+      )}
+
       <CompetitionHeader competition={data} onSave={handleSubmit} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -198,6 +210,21 @@ export default function EditCompetitionPage() {
           </Link>
         </div>
       </div>
+
+      {/* The classes are fetched apart from the competition, so they can be out of date on their own. */}
+      {classesError && (
+        <p role="alert" className="mb-4 max-w-2xl rounded border border-red-700 bg-red-50 px-4 py-2 text-red-700">
+          {classes
+            ? "Klasserna kunde inte uppdateras och kan vara inaktuella."
+            : "Kunde inte ladda klasserna. Listan nedan kan vara ofullständig."}
+        </p>
+      )}
+
+      {showAddClassForm && !ruleSets && ruleSetsError && (
+        <p role="alert" className="mb-4 text-red-700">
+          Kunde inte ladda regelverken, så klassen kan inte läggas till just nu.
+        </p>
+      )}
 
       {showAddClassForm && ruleSets && (
         <div className="mb-6">

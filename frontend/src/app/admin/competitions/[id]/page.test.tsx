@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import EditCompetitionPage from "./page";
 import { ApiError, apiFetch } from "@/lib/api";
 
 // Each test gets its own SWR cache so a never-resolving fetch from one test
-// can't be deduped into (and hang) a later test that reuses the same key.
-function renderPage() {
+// can't be deduped into (and hang) a later test that reuses the same key. Pass the same cache twice
+// to visit the page again. Deduping and the focus throttle are off so that a refetch starts at once.
+function renderPage(cache = new Map()) {
   return render(
-    <SWRConfig value={{ provider: () => new Map() }}>
+    <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, focusThrottleInterval: 0 }}>
       <EditCompetitionPage />
     </SWRConfig>,
   );
@@ -132,6 +133,89 @@ describe("EditCompetitionPage", () => {
     renderPage();
 
     expect(await screen.findByText(/kunde inte ladda tävlingen/i)).toBeInTheDocument();
+  });
+
+  it("keeps the page but warns that it may be outdated when it can't be refreshed", async () => {
+    const cache = new Map();
+    mockApi();
+    const firstVisit = renderPage(cache);
+    await screen.findByRole("heading", { name: "Club Championship" });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    firstVisit.unmount();
+
+    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+    renderPage(cache);
+
+    // The classes are fetched again too, and fail too.
+    expect(await screen.findByText(/sidan kunde inte uppdateras och kan vara inaktuell/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Club Championship" })).toBeInTheDocument();
+    expect(screen.queryByText(/kunde inte ladda tävlingen/i)).not.toBeInTheDocument();
+  });
+
+  // The form is a stub, so this shows that the form isn't unmounted (which is what lost the typed
+  // text), not that the text survives.
+  it("keeps an open form when a refetch on focus fails", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: "Club Championship" });
+    await user.click(screen.getByRole("button", { name: "+ Ny klass" }));
+    expect(screen.getByRole("button", { name: "stub-create-class" })).toBeInTheDocument();
+
+    vi.mocked(apiFetch).mockRejectedValue(new Error("offline"));
+    fireEvent.focus(window);
+
+    // The classes are fetched again too, and fail too.
+    expect(await screen.findByText(/sidan kunde inte uppdateras och kan vara inaktuell/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "stub-create-class" })).toBeInTheDocument();
+  });
+
+  it("says that the competition is gone when a refetch gets a 404", async () => {
+    const cache = new Map();
+    mockApi();
+    renderPage(cache).unmount();
+    failWith(404, (path) => path === "/api/competitions/comp-1");
+
+    renderPage(cache);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/finns inte längre/i);
+    expect(screen.getByRole("heading", { name: "Club Championship" })).toBeInTheDocument();
+  });
+
+  it("warns that the classes may be outdated when only they can't be refreshed", async () => {
+    mockApi();
+    renderPage();
+    await screen.findByText(/Domare: Kim/);
+
+    failWith(500, (path) => path === "/api/competitions/comp-1/classes");
+    fireEvent.focus(window);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/klasserna kunde inte uppdateras/i);
+    expect(screen.getByText(/Domare: Kim/)).toBeInTheDocument();
+    expect(screen.queryByText(/sidan kunde inte uppdateras/i)).not.toBeInTheDocument();
+  });
+
+  it("says that the classes could not be loaded when there are none to show", async () => {
+    mockApi();
+    failWith(500, (path) => path === "/api/competitions/comp-1/classes");
+
+    renderPage();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte ladda klasserna/i);
+    expect(screen.getByRole("heading", { name: "Club Championship" })).toBeInTheDocument();
+  });
+
+  it("says why a class can't be added when the rule sets could not be loaded", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    failWith(500, (path) => path === "/api/rulesets");
+    renderPage();
+    await screen.findByRole("heading", { name: "Club Championship" });
+
+    await user.click(screen.getByRole("button", { name: "+ Ny klass" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/kunde inte ladda regelverken/i);
+    expect(screen.queryByRole("button", { name: "stub-create-class" })).not.toBeInTheDocument();
   });
 
   it("shows the competition and the grouped class list, with the form folded away", async () => {

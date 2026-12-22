@@ -148,6 +148,39 @@ describe("ResultControls", () => {
     expect(onAction).toHaveBeenCalledWith({ type: "disqualified", value: true });
   });
 
+  it("outlines the disqualify button in red", () => {
+    renderControls();
+
+    expect(screen.getByRole("button", { name: "Diskvalificera" })).toHaveClass("border-red-700");
+  });
+
+  it("says only 'Disk' on the disqualify button, but is named in full for a screen reader", () => {
+    renderControls();
+
+    const button = screen.getByRole("button", { name: "Diskvalificera" });
+    expect(button).toHaveTextContent(/^Disk$/);
+  });
+
+  it("says 'Ta bort disk' on the button that undoes it, and its name starts with that", () => {
+    renderControls({ entry: makeEntry({ isDisqualified: true }) });
+
+    const button = screen.getByRole("button", { name: "Ta bort diskvalificering" });
+    expect(button).toHaveTextContent(/^Ta bort disk$/);
+    expect(button.getAttribute("aria-label")).toMatch(/^Ta bort disk/);
+  });
+
+  it("shows a completed run as a green 'Klar' box", () => {
+    renderControls({ entry: makeEntry({ timeSeconds: 32.45, isCompleted: true }) });
+
+    expect(screen.getByText("Klar")).toHaveClass("bg-green-100", "border-green-700");
+  });
+
+  it("does not outline the button that undoes a disqualification in red", () => {
+    renderControls({ entry: makeEntry({ isDisqualified: true }) });
+
+    expect(screen.getByRole("button", { name: "Ta bort diskvalificering" })).not.toHaveClass("border-red-700");
+  });
+
   it("shows 'Diskvalificerad' and offers to undo it for a disqualified entry", async () => {
     const user = userEvent.setup();
     const onAction = renderControls({ entry: makeEntry({ isDisqualified: true }) });
