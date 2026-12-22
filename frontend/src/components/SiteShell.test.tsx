@@ -34,6 +34,54 @@ describe("SiteShell", () => {
     expect(screen.getByRole("banner")).toContainElement(screen.getByRole("navigation", { name: "Huvudmeny" }));
   });
 
+  it("keeps the content in one centred column of limited width", () => {
+    render(
+      <SiteShell title="AgiPuls">
+        <p>Content</p>
+      </SiteShell>,
+    );
+
+    const column = screen.getByRole("main").firstElementChild;
+    expect(column).toHaveClass("mx-auto", "max-w-5xl", "print:max-w-none");
+    expect(column).toContainElement(screen.getByText("Content"));
+  });
+
+  it("puts the header content in the same column as the page content", () => {
+    render(
+      <SiteShell title="AgiPuls">
+        <p>Content</p>
+      </SiteShell>,
+    );
+
+    const headerColumn = screen.getByRole("banner").firstElementChild;
+    expect(headerColumn).toHaveClass("mx-auto", "max-w-5xl");
+    expect(headerColumn).toContainElement(screen.getByText("AgiPuls"));
+  });
+
+  it("uses a narrower column, for both the header and the content, when asked to", () => {
+    render(
+      <SiteShell title="AgiPuls" width="narrow">
+        <p>Content</p>
+      </SiteShell>,
+    );
+
+    expect(screen.getByRole("main").firstElementChild).toHaveClass("max-w-2xl");
+    expect(screen.getByRole("main").firstElementChild).not.toHaveClass("max-w-5xl");
+    expect(screen.getByRole("banner").firstElementChild).toHaveClass("max-w-2xl");
+  });
+
+  it("uses a wider column, for both the header and the content, when asked to", () => {
+    render(
+      <SiteShell title="AgiPuls" width="wide">
+        <p>Content</p>
+      </SiteShell>,
+    );
+
+    expect(screen.getByRole("main").firstElementChild).toHaveClass("max-w-7xl");
+    expect(screen.getByRole("main").firstElementChild).not.toHaveClass("max-w-5xl");
+    expect(screen.getByRole("banner").firstElementChild).toHaveClass("max-w-7xl");
+  });
+
   it("renders the title and the children", () => {
     render(
       <SiteShell title="AgiPuls Admin">

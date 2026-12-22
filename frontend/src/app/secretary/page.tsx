@@ -19,7 +19,8 @@ export default function SecretaryHome() {
   );
 
   return (
-    <div>
+    // The secretary layout is wide for the result screen; the pickers keep the usual page width.
+    <div className="mx-auto max-w-5xl">
       <h1 className="font-heading text-3xl font-extrabold text-navy">Välj tävling</h1>
 
       {competitions.isLoading && <p className="mt-6">Laddar…</p>}

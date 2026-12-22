@@ -136,7 +136,7 @@ export default function CompetitionPage() {
   const { competition, classes } = data;
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <Link href="/competitions" className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Alla tävlingar
       </Link>

@@ -48,7 +48,7 @@ export default function Home() {
       : undefined;
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <h1 className="font-heading text-3xl font-extrabold text-navy">Idag</h1>
 
       {today.isLoading && !today.error && <p className="mt-6">Laddar…</p>}

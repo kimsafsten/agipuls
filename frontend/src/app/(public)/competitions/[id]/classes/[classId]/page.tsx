@@ -32,7 +32,7 @@ export default function ClassStartListPage() {
   const label = classLabel({ id: classId, ...classInfo });
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <Link href={`/competitions/${classInfo.competitionId}`} className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Alla klasser
       </Link>
