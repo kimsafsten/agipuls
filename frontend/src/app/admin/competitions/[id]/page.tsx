@@ -233,12 +233,12 @@ export default function EditCompetitionPage() {
       )}
 
       {actionError && (
-        <p role="alert" className="mt-4 max-w-2xl text-red-700">
+        <p role="alert" className="mt-4 text-red-700">
           {actionError}
         </p>
       )}
 
-      <ul className="mt-6 max-w-2xl divide-y">
+      <ul className="mt-6 divide-y">
         {[...groups.entries()].map(([key, group]) => {
           const first = group[0];
           const classLabel = classGroupLabel(first.type, first.level, first.customLevelName);
@@ -348,7 +348,7 @@ export default function EditCompetitionPage() {
         })}
       </ul>
 
-      <div className="mt-12 max-w-2xl border-t pt-6">
+      <div className="mt-12 border-t pt-6">
         <button
           onClick={() => handleDeleteCompetition(data.name, groups.size)}
           className="rounded border border-red-700 px-4 py-2 font-medium text-red-700 hover:bg-red-700 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"

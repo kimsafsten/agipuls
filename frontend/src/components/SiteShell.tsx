@@ -20,7 +20,10 @@ export default function SiteShell({
           <NavMenu />
         </Suspense>
       </header>
-      <main className="flex-1 px-6 py-8 print:p-0">{children}</main>
+      <main className="flex-1 px-6 py-8 print:p-0">
+        {/* One width for every page, so headings, buttons and lists share the same left and right edge on a wide screen. */}
+        <div className="mx-auto w-full max-w-5xl print:max-w-none">{children}</div>
+      </main>
     </>
   );
 }

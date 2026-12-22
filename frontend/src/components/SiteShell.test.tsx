@@ -34,6 +34,18 @@ describe("SiteShell", () => {
     expect(screen.getByRole("banner")).toContainElement(screen.getByRole("navigation", { name: "Huvudmeny" }));
   });
 
+  it("keeps the content in one centred column of limited width", () => {
+    render(
+      <SiteShell title="AgiPuls">
+        <p>Content</p>
+      </SiteShell>,
+    );
+
+    const column = screen.getByText("Content").parentElement;
+    expect(column).toHaveClass("mx-auto", "max-w-5xl");
+    expect(screen.getByRole("main")).toContainElement(column);
+  });
+
   it("renders the title and the children", () => {
     render(
       <SiteShell title="AgiPuls Admin">
