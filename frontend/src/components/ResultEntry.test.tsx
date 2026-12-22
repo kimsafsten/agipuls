@@ -145,6 +145,91 @@ describe("ResultEntry", () => {
     expect(rows[1]).toHaveTextContent("2Rex · Anna AnderssonDiskvalificerad");
   });
 
+  it("puts the handler on a line of its own, apart from the dog", async () => {
+    mockApi(makeData());
+
+    renderResultEntry();
+
+    const row = await screen.findByRole("button", { name: /Buster ·/ });
+    const handler = within(row).getByText("Erik Eriksson");
+    expect(handler).toHaveClass("block");
+    expect(handler).not.toContainElement(within(row).getByText("Buster"));
+  });
+
+  describe("the progress line", () => {
+    it("says how many dogs are left to run", async () => {
+      mockApi(makeData());
+
+      renderResultEntry();
+
+      expect(await screen.findByText("2 kvar att köra")).toBeInTheDocument();
+    });
+
+    it("does not count a dog that has finished its run", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.45 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByText("1 kvar att köra")).toBeInTheDocument();
+    });
+
+    it("does not count a dog that has not arrived, nor take it for one that has run", async () => {
+      mockApi(makeData({ second: { attendanceStatus: 1 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByText("1 kvar att köra")).toBeInTheDocument();
+      expect(screen.queryByText(/klara/)).not.toBeInTheDocument();
+    });
+
+    it("does not count a disqualified run, which is over", async () => {
+      mockApi(makeData({ second: { isDisqualified: true } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByText("1 kvar att köra")).toBeInTheDocument();
+    });
+
+    it("does not count a struck entry", async () => {
+      mockApi(makeData({ firstStruck: true }));
+
+      renderResultEntry();
+
+      expect(await screen.findByText("1 kvar att köra")).toBeInTheDocument();
+    });
+
+    it("says 0 when every dog is dealt with", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.45 }, second: { attendanceStatus: 1 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByText("0 kvar att köra")).toBeInTheDocument();
+    });
+
+    it("counts down when a run is disqualified", async () => {
+      mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
+      const user = userEvent.setup();
+      renderResultEntry();
+      await screen.findByText("2 kvar att köra");
+
+      await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+
+      expect(await screen.findByText("1 kvar att köra")).toBeInTheDocument();
+    });
+
+    it.each([
+      ["has not started", 1],
+      ["is finished", 3],
+    ])("is left out when the class %s", async (_, status) => {
+      mockApi(makeData({ status }));
+
+      renderResultEntry();
+
+      await screen.findAllByRole("button", { name: /·/ });
+      expect(screen.queryByText(/kvar att köra/)).not.toBeInTheDocument();
+    });
+  });
+
   it("shows a dash for an entry that has not been scored and marks not-arrived ones", async () => {
     mockApi(makeData({ second: { attendanceStatus: 1 } }));
 
@@ -1268,6 +1353,16 @@ describe("ResultEntry layout", () => {
       lastScrolled: () => scrollIntoView.mock.contexts.at(-1) as HTMLElement,
     };
   }
+
+  it("puts the panel beside the list only from the lg breakpoint, as the grid does", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia");
+    mockApi(makeData());
+
+    renderResultEntry();
+
+    await rowOf("buster");
+    expect(matchMedia).toHaveBeenCalledWith("(min-width: 64rem)");
+  });
 
   it("scrolls to the selected row when another dog is selected on a wide screen", async () => {
     const { scrollIntoView, lastScrolled } = watchScrolling();

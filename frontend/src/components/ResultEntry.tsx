@@ -139,7 +139,8 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
   const canReorder = data?.classInfo.status === CLASS_STATUS.Started;
   const { move, moving, error: moveError } = useMoveEntry(`/api/classes/${classId}/running-order/move`, data, mutate);
   // Decides where the result panel goes: beside the list, or in it, above the selected dog.
-  const isWide = useMediaQuery("(min-width: 48rem)"); // Tailwind's md, as used by the grid
+  // lg rather than md: a tablet held upright is too narrow for the names beside the panel.
+  const isWide = useMediaQuery("(min-width: 64rem)"); // Tailwind's lg, as used by the grid
 
   const anyUnsavedTime = data?.entries.some((e) => hasUnsavedTime(e, timeDrafts)) ?? false;
 
@@ -407,6 +408,12 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
       {finishedNotice}
       {referenceTimeLine}
 
+      {classInfo.status === CLASS_STATUS.Started && (
+        // Only dogs still to run: not arrived, disqualified and struck ones are not waiting for a result.
+        <p role="status" className="mb-2 font-medium text-navy">
+          {withoutResult} kvar att köra
+        </p>
+      )}
       {canReorder && (
         <p className="mb-2 text-sm text-gray-600">
           Dra i handtaget eller använd pilarna för att ändra löpordningen. Hundar som redan gått går inte att flytta.
@@ -419,7 +426,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
       )}
 
       {/* The one column on narrow screens needs a zero minimum too, or a long dog name widens the page. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <SortableList
           items={entries}
           getId={(entry) => entry.entryId}
@@ -458,8 +465,13 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
               className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium"
             >
               <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
-              <span className="flex-1">
-                <Struck struck={entry.isStruck}>{entry.dogName}</Struck> · {entry.handlerName}
+              {/* The handler on a line of their own: in a narrow column one line broke in the middle of the
+                  names. The dot between them is kept for screen readers, which read the row as one sentence. */}
+              <span className="min-w-28 flex-1 break-words">
+                <Struck struck={entry.isStruck}>{entry.dogName}</Struck>{" "}
+                <span className="block text-sm font-normal text-gray-700">
+                  <span className="sr-only">·</span> {entry.handlerName}
+                </span>
               </span>
               <span className="text-right text-sm text-gray-700">
                 <span className="block">{statusText(entry, timeDrafts)}</span>
@@ -476,7 +488,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
           // to the list's height, and it scrolls on its own if the screen is too low for it.
           <div
             ref={sideRef}
-            className="min-w-0 md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)] md:self-start md:overflow-y-auto"
+            className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto"
           >
             {panel}
           </div>

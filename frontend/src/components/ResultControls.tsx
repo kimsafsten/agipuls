@@ -211,7 +211,8 @@ export default function ResultControls({
               ? "disabled-reason"
               : undefined
           }
-          className={actionButtonClass}
+          // Red outline for the destructive action; the label says it too, so colour is not the only cue.
+          className={`${actionButtonClass} ${result.isDisqualified ? "" : "border-red-700 text-red-700"}`}
         >
           {result.isDisqualified ? "Ta bort diskvalificering" : "Diskvalificera"}
         </button>

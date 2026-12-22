@@ -34,3 +34,29 @@ describe("the result screen on a phone", () => {
     });
   });
 });
+
+describe("the result screen on a tablet held upright", () => {
+  it("is no wider than the screen and has a large time field", () => {
+    cy.intercept("**/api/**", { statusCode: 404, body: "not stubbed" });
+    cy.intercept("GET", "**/api/classes/class-1/results", (req) => req.reply(classResults(emptyResult, LONG_NAME)));
+
+    cy.viewport(768, 1024);
+    cy.visit("/secretary/class-1", {
+      onBeforeLoad(win) {
+        win.localStorage.setItem("agipuls.token", "test-token");
+        win.localStorage.setItem("agipuls.role", "Secretary");
+      },
+    });
+
+    // The time is typed for every dog, so the field must be easy to hit.
+    cy.contains("label", "Tid (sekunder)")
+      .find("input")
+      .invoke("outerHeight")
+      .should("be.at.least", 64);
+    cy.contains("kvar att köra").should("be.visible");
+
+    cy.document().should((doc) => {
+      expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
+    });
+  });
+});

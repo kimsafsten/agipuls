@@ -82,11 +82,12 @@ export default function TimeForm({
       <form onSubmit={handleSubmit} noValidate className="flex flex-wrap items-start gap-3">
         <div>
           <label className="block">
-            <span className="block text-sm font-medium">Tid (sekunder)</span>
+            <span className="block font-medium">Tid (sekunder)</span>
+            {/* The one field that is typed for every dog, so it is the largest thing in the panel. */}
             <input
               ref={inputRef}
               inputMode="decimal"
-              className="mt-1 min-h-14 w-40 rounded border px-3 py-2 text-xl"
+              className="mt-1 min-h-16 w-44 rounded border bg-white px-3 py-2 text-3xl font-bold tabular-nums"
               value={timeText}
               onChange={(e) => {
                 setAsked(null);
@@ -103,7 +104,7 @@ export default function TimeForm({
             </span>
           )}
         </div>
-        <button type="submit" disabled={disabled} className={`${buttonClass} mt-6 bg-purple text-white`}>
+        <button type="submit" disabled={disabled} className={`${buttonClass} mt-7 min-h-16 bg-purple text-white`}>
           Spara tid
         </button>
       </form>

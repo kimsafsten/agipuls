@@ -116,6 +116,18 @@ describe("ResultControls", () => {
     expect(onAction).toHaveBeenCalledWith({ type: "disqualified", value: true });
   });
 
+  it("outlines the disqualify button in red", () => {
+    renderControls();
+
+    expect(screen.getByRole("button", { name: "Diskvalificera" })).toHaveClass("border-red-700");
+  });
+
+  it("does not outline the button that undoes a disqualification in red", () => {
+    renderControls({ entry: makeEntry({ isDisqualified: true }) });
+
+    expect(screen.getByRole("button", { name: "Ta bort diskvalificering" })).not.toHaveClass("border-red-700");
+  });
+
   it("shows 'Diskvalificerad' and offers to undo it for a disqualified entry", async () => {
     const user = userEvent.setup();
     const onAction = renderControls({ entry: makeEntry({ isDisqualified: true }) });
