@@ -9,11 +9,11 @@ namespace AgiPuls.Api.Tests;
 // Deleting a class group, deleting a single size and adding a size back.
 public partial class ClassesControllerTests
 {
-    private static async Task AddEntryAsync(AgiPulsDbContext db, Guid classId, bool withResult = false)
+    private static async Task AddEntryAsync(AgiPulsDbContext db, Guid classId, bool withResult = false, bool isStruck = false)
     {
         var handler = new Handler { Name = "Hanna", Email = "hanna@example.com" };
         var dog = new Dog { Name = "Rex", Breed = "Border collie", HandlerId = handler.Id, Handler = handler };
-        var entry = new Entry { DogId = dog.Id, ClassId = classId };
+        var entry = new Entry { DogId = dog.Id, ClassId = classId, IsStruck = isStruck };
         if (withResult)
         {
             entry.Result = new Result { EntryId = entry.Id };

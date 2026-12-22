@@ -41,6 +41,7 @@ type ClassDto = {
   ruleSetId: string;
   judgeName: string;
   status: number;
+  entryCount: number;
 };
 
 export default function EditCompetitionPage() {

@@ -162,6 +162,59 @@ public partial class ClassesControllerTests
     }
 
     [Fact]
+    public async Task List_CountsTheEntriesOfEachSize()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = await CreateGroupAsync(controller, competitionId, ruleSetId);
+        var xs = created.Single(c => c.SizeCategory == SizeCategory.XS);
+        await AddEntryAsync(db, xs.Id);
+        await AddEntryAsync(db, xs.Id);
+
+        var result = await controller.List(competitionId);
+
+        var counts = result.Value!.ToDictionary(c => c.SizeCategory, c => c.EntryCount);
+        Assert.Equal(2, counts[SizeCategory.XS]);
+        Assert.All(counts.Where(c => c.Key != SizeCategory.XS), c => Assert.Equal(0, c.Value));
+    }
+
+    [Fact]
+    public async Task List_DoesNotCountStruckEntries()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = await CreateGroupAsync(controller, competitionId, ruleSetId);
+        var xs = created.Single(c => c.SizeCategory == SizeCategory.XS);
+        await AddEntryAsync(db, xs.Id);
+        await AddEntryAsync(db, xs.Id, isStruck: true);
+
+        var result = await controller.List(competitionId);
+
+        Assert.Equal(1, result.Value!.Single(c => c.SizeCategory == SizeCategory.XS).EntryCount);
+    }
+
+    [Fact]
+    public async Task List_DoesNotCountTheEntriesOfAnotherCompetition()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var (otherCompetitionId, _) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        await CreateGroupAsync(controller, competitionId, ruleSetId);
+        var other = await CreateGroupAsync(controller, otherCompetitionId, ruleSetId);
+        await AddEntryAsync(db, other.Single(c => c.SizeCategory == SizeCategory.XS).Id);
+
+        var result = await controller.List(competitionId);
+
+        Assert.All(result.Value!, c => Assert.Equal(0, c.EntryCount));
+    }
+
+    [Fact]
     public async Task List_ForAnotherOrganizersCompetition_ReturnsNotFound()
     {
         using var db = CreateDb();

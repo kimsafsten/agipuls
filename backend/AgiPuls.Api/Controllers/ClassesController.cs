@@ -31,6 +31,27 @@ namespace AgiPuls.Api.Controllers
                 c.RuleSetId, c.JudgeName, c.CourseLength, c.ReferenceTime, c.Status);
         }
 
+        // The class list also says how many are entered in each size. ClassDto is shared with the endpoints
+        // that change a class, which have no use for the count, so the list has a record of its own.
+        public record ClassListItemDto(
+            Guid Id,
+            Guid CompetitionId,
+            ClassType Type,
+            ClassLevel Level,
+            string CustomLevelName,
+            SizeCategory SizeCategory,
+            Guid RuleSetId,
+            string JudgeName,
+            int? CourseLength,
+            decimal? ReferenceTime,
+            ClassStatus Status,
+            int EntryCount)
+        {
+            public static ClassListItemDto FromModel(Class c, int entryCount) => new(
+                c.Id, c.CompetitionId, c.Type, c.Level, c.CustomLevelName, c.SizeCategory,
+                c.RuleSetId, c.JudgeName, c.CourseLength, c.ReferenceTime, c.Status, entryCount);
+        }
+
         public record CreateClassGroupRequest(ClassType Type, ClassLevel Level, string? CustomLevelName, Guid RuleSetId, string? JudgeName);
 
         public record UpdateClassRequest(Guid RuleSetId, string? JudgeName, string? CustomLevelName);
@@ -40,20 +61,21 @@ namespace AgiPuls.Api.Controllers
         public record AddSizeRequest([property: JsonRequired] SizeCategory SizeCategory);
 
         [HttpGet("competitions/{competitionId}/classes")]
-        public async Task<ActionResult<IEnumerable<ClassDto>>> List(Guid competitionId)
+        public async Task<ActionResult<IEnumerable<ClassListItemDto>>> List(Guid competitionId)
         {
             if (!await OwnsCompetition(competitionId))
             {
                 return NotFound();
             }
 
-            var classes = await Db.Classes
+            // Struck entries are not counted, the same rule as the public class list.
+            var rows = await Db.Classes
                 .Where(c => c.CompetitionId == competitionId)
                 .OrderBy(c => c.Type).ThenBy(c => c.Level).ThenBy(c => c.SizeCategory)
-                .Select(c => ClassDto.FromModel(c))
+                .Select(c => new { Class = c, EntryCount = Db.Entries.Count(e => e.ClassId == c.Id && !e.IsStruck) })
                 .ToListAsync();
 
-            return classes;
+            return rows.Select(r => ClassListItemDto.FromModel(r.Class, r.EntryCount)).ToList();
         }
 
         [HttpPost("competitions/{competitionId}/classes")]
