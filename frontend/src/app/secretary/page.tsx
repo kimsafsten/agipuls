@@ -6,7 +6,7 @@ import useSWR from "swr";
 import { apiFetch } from "@/lib/api";
 import { classLabel } from "@/components/AddEntryForm";
 import type { CompetitionDto } from "@/components/CompetitionForm";
-import { CLASS_STATUSES } from "@/lib/classEnums";
+import ClassStatusBadge from "@/components/ClassStatusBadge";
 import FormattedDate from "@/components/FormattedDate";
 import type { ClassDto } from "@/lib/secretary";
 
@@ -63,9 +63,7 @@ export default function SecretaryHome() {
                   className="flex min-h-11 items-center justify-between rounded border px-4 py-2 hover:border-purple"
                 >
                   <span className="font-medium text-navy">{classLabel(c)}</span>
-                  <span className="text-sm text-gray-600">
-                    {CLASS_STATUSES.find((s) => s.value === c.status)?.label}
-                  </span>
+                  <ClassStatusBadge status={c.status} full />
                 </Link>
               </li>
             ))}

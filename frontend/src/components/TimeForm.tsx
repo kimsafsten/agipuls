@@ -106,6 +106,8 @@ export default function TimeForm({
         </div>
         {/* mt-7 = the label (24px) + the input's mt-1 (4px), so the button lines up with the field. Keep it in
             step with the pt-7 on the counters in ResultControls. */}
+        {/* Stays "Spara tid", not "Klar": the app moves on only when the save ends a run, and the admin uses the
+            same button to correct results. */}
         <button type="submit" disabled={disabled} className={`${buttonClass} mt-7 min-h-16 bg-purple text-white`}>
           Spara tid
         </button>

@@ -13,8 +13,9 @@ const SHORT_LABELS: Partial<Record<number, string>> = {
   [CLASS_STATUS.StartListPublished]: "Publicerad",
 };
 
-export default function ClassStatusBadge({ status }: { status: number }) {
-  const label = SHORT_LABELS[status] ?? CLASS_STATUSES.find((s) => s.value === status)?.label;
+// full: for a place with no word like "Startlista" beside it, where the short label would say too little.
+export default function ClassStatusBadge({ status, full = false }: { status: number; full?: boolean }) {
+  const label = (!full && SHORT_LABELS[status]) || CLASS_STATUSES.find((s) => s.value === status)?.label;
   if (!label) return null;
 
   return (

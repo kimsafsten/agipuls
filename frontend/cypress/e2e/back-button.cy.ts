@@ -113,7 +113,7 @@ describe("the back button on the result screen", () => {
     answerQuestions(true);
     openClass();
     timeInput().type("31,5");
-    cy.contains("a", "Välj klass").click();
+    cy.contains("a", "Välj tävling").click();
     cy.location("pathname").should("eq", "/secretary");
 
     // Back lands on the entry the guard left behind, which steps on to the page's own entry.

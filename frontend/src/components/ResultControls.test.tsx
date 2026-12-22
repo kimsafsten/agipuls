@@ -107,6 +107,42 @@ describe("ResultControls", () => {
     expect(within(screen.getByRole("group", { name: "5-fel" })).getByRole("status")).toHaveTextContent("1");
   });
 
+  describe("the total faults", () => {
+    // The backend scores a run that is still going too, with a state of 2 (Unscored) and no placement.
+    const unscored = { courseFaultPoints: 10, timeFaults: 0, totalFaults: 10, placement: null, state: 2 };
+
+    function withScore(result: Partial<ResultDto>, score: ResultEntryDto["score"]): ResultEntryDto {
+      return { ...makeEntry(result), score };
+    }
+
+    it("shows the faults so far while the run is still going", () => {
+      renderControls({ entry: withScore({ courseFaults: 2 }, unscored) });
+
+      expect(screen.getByTestId("total-faults")).toHaveTextContent("Totalt: 10,00 fel");
+    });
+
+    it("writes a decimal with a comma", () => {
+      renderControls({ entry: withScore({ isCompleted: true }, { ...unscored, totalFaults: 9.12, state: 0 }) });
+
+      expect(screen.getByTestId("total-faults")).toHaveTextContent("Totalt: 9,12 fel");
+    });
+
+    it.each([
+      ["disqualified", { isDisqualified: true }],
+      ["not arrived", { attendanceStatus: 1 }],
+    ])("shows nothing for a run that is %s", (_name, result) => {
+      renderControls({ entry: withScore(result, unscored) });
+
+      expect(screen.getByTestId("total-faults")).toBeEmptyDOMElement();
+    });
+
+    it("shows nothing when there is no score, as for a struck entry", () => {
+      renderControls({ entry: makeEntry() });
+
+      expect(screen.getByTestId("total-faults")).toBeEmptyDOMElement();
+    });
+  });
+
   it("hides the refusal counter when the rule set does not count refusals", () => {
     renderControls({ showRefusals: false });
 
