@@ -19,7 +19,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <h1 className="font-heading text-3xl font-extrabold text-navy">Integritet och personuppgifter</h1>
       <p className="mt-2 text-sm text-gray-600">Senast uppdaterad 21 december 2026.</p>
 

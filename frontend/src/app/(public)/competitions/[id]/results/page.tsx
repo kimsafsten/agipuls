@@ -30,7 +30,7 @@ export default function CompetitionResultsPage() {
   const { competition, classes } = data;
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <Link href="/results" className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Alla resultat
       </Link>

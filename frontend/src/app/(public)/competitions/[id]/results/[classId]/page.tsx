@@ -52,7 +52,7 @@ export default function ClassResultsPage() {
   const label = classLabel({ id: classId, ...classInfo });
 
   return (
-    <div className={`mx-auto max-w-2xl ${stale ? "opacity-50" : ""}`} aria-busy={stale}>
+    <div className={stale ? "opacity-50" : undefined} aria-busy={stale}>
       {stale && (
         <p role="status" className="sr-only">
           Laddar klassen…

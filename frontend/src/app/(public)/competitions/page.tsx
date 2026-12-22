@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Alla tävlingar · AgiPuls" };
 
 export default function CompetitionsPage() {
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <Link href="/" className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
         ← Idag
       </Link>

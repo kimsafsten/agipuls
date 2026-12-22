@@ -238,7 +238,7 @@ export default function EditCompetitionPage() {
         </p>
       )}
 
-      <ul className="mt-6 divide-y">
+      <ul className="mt-6 max-w-3xl divide-y">
         {[...groups.entries()].map(([key, group]) => {
           const first = group[0];
           const classLabel = classGroupLabel(first.type, first.level, first.customLevelName);
