@@ -3,6 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { apiFetch } from "@/lib/api";
+import { CompetitionListItem } from "@/components/CompetitionList";
 import FormattedDate from "@/components/FormattedDate";
 import type { PublicCompetitionDto } from "@/lib/publicResults";
 
@@ -11,45 +12,22 @@ const UPCOMING_COUNT = 3;
 const buttonClass =
   "relative z-10 mt-3 flex min-h-11 items-center justify-center rounded border bg-white px-4 py-2 font-medium text-purple hover:border-purple";
 
-function CompetitionMeta({ competition }: { competition: PublicCompetitionDto }) {
-  return (
-    <>
-      {competition.location} · <FormattedDate iso={competition.date} />
-    </>
-  );
-}
-
 // The name is a real link whose ::after covers the whole card, so the card is one big click target
-// and the results button can still sit on top of it (a link inside a link is not valid HTML).
+// and the results button can still sit on top of it (a link inside a link is not valid HTML). The
+// link's own focus outline would only frame the name, so the card shows the outline instead.
 function TodayCard({ competition }: { competition: PublicCompetitionDto }) {
   return (
-    <li className="relative rounded border bg-white p-4 hover:border-purple">
+    <li className="relative rounded border bg-white p-4 hover:border-purple has-[h2_a:focus-visible]:outline-2 has-[h2_a:focus-visible]:outline-offset-2 has-[h2_a:focus-visible]:outline-purple">
       <h2 className="font-heading text-xl font-extrabold text-navy">
-        <Link href={`/competitions/${competition.id}`} className="after:absolute after:inset-0">
+        <Link href={`/competitions/${competition.id}`} className="after:absolute after:inset-0 focus-visible:outline-none">
           {competition.name}
         </Link>
       </h2>
       <p className="text-sm text-gray-700">
-        <CompetitionMeta competition={competition} />
+        {competition.location} · <FormattedDate iso={competition.date} />
       </p>
       <Link href={`/competitions/${competition.id}/results`} className={buttonClass}>
         Resultat <span className="sr-only">för {competition.name}</span>
-      </Link>
-    </li>
-  );
-}
-
-function UpcomingCard({ competition }: { competition: PublicCompetitionDto }) {
-  return (
-    <li>
-      <Link
-        href={`/competitions/${competition.id}`}
-        className="block min-h-11 rounded border bg-white px-4 py-2 hover:border-purple"
-      >
-        <span className="block font-medium text-navy">{competition.name}</span>
-        <span className="block text-sm text-gray-700">
-          <CompetitionMeta competition={competition} />
-        </span>
       </Link>
     </li>
   );
@@ -83,15 +61,17 @@ export default function Home() {
         ))}
       </ul>
 
-      <h2 className="mt-10 font-heading text-2xl font-extrabold text-navy">Kommande tävlingar</h2>
+      <h2 id="upcoming-heading" className="mt-10 font-heading text-2xl font-extrabold text-navy">
+        Kommande tävlingar
+      </h2>
 
       {!upcoming && !later.error && <p className="mt-4">Laddar…</p>}
       {later.error && !later.data && <p className="mt-4 text-red-700">Kunde inte ladda kommande tävlingar.</p>}
       {upcoming?.length === 0 && <p className="mt-4 text-gray-700">Inga kommande tävlingar.</p>}
 
-      <ul className="mt-4 space-y-2">
+      <ul aria-labelledby="upcoming-heading" className="mt-4 space-y-2">
         {upcoming?.map((c) => (
-          <UpcomingCard key={c.id} competition={c} />
+          <CompetitionListItem key={c.id} competition={c} />
         ))}
       </ul>
 

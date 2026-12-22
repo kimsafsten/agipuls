@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import Home from "./page";
 import { apiFetch } from "@/lib/api";
@@ -48,9 +48,8 @@ function mockApi({
   });
 }
 
-// The upcoming competitions are the second list on the page, below today's.
 const upcomingNames = () =>
-  within(screen.getAllByRole("list")[1])
+  within(screen.getByRole("list", { name: "Kommande tävlingar" }))
     .queryAllByRole("link")
     .map((link) => link.textContent);
 
@@ -132,6 +131,30 @@ describe("Home", () => {
       expect.stringContaining("Andra"),
       expect.stringContaining("Tredje"),
     ]);
+  });
+
+  it("does not list a competition of the day as upcoming while today's list is still loading", async () => {
+    let finishToday: (competitions: unknown[]) => void = () => {};
+    const todayRequest = new Promise<unknown[]>((resolve) => {
+      finishToday = resolve;
+    });
+    vi.mocked(apiFetch).mockImplementation(async (url: string) =>
+      url === "/api/public/competitions/today"
+        ? todayRequest
+        : [today, competition("comp-2", "Nyårscupen", "2026-12-28")],
+    );
+
+    renderPage();
+
+    // Let the list of later competitions arrive first.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("link", { name: /Klubbmästerskap/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Nyårscupen/ })).not.toBeInTheDocument();
+
+    await act(async () => finishToday([today]));
+
+    await screen.findByRole("link", { name: /Nyårscupen/ });
+    expect(upcomingNames()).toEqual([expect.stringContaining("Nyårscupen")]);
   });
 
   it("says when there is nothing coming up", async () => {
