@@ -18,9 +18,9 @@ vi.mock("@/components/StartList", () => ({
 }));
 
 const sizes = [
-  { id: "c1", sizeCategory: 0, status: 0 },
-  { id: "c2", sizeCategory: 1, status: 1 },
-  { id: "c3", sizeCategory: 2, status: 3 },
+  { id: "c1", sizeCategory: 0, status: 0, entryCount: 12 },
+  { id: "c2", sizeCategory: 1, status: 1, entryCount: 1 },
+  { id: "c3", sizeCategory: 2, status: 3, entryCount: 0 },
 ];
 
 describe("SizeStartLists", () => {
@@ -29,11 +29,20 @@ describe("SizeStartLists", () => {
 
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((row) => within(row).getByRole("button").textContent)).toEqual([
-      "XS · Startlista Utkast▼",
-      "S · Startlista Publicerad▼",
-      "M · Startlista Avslutad▼",
+      "XS · Startlista Utkast 12 ekipage▼",
+      "S · Startlista Publicerad 1 ekipage▼",
+      "M · Startlista Avslutad 0 ekipage▼",
     ]);
     expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
+  });
+
+  it("says how many are entered in each size, in the row of that size", () => {
+    render(<SizeStartLists sizes={sizes} />);
+
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[0]).getByText("12 ekipage")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("1 ekipage")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("0 ekipage")).toBeInTheDocument();
   });
 
   it("says the status of each size in words, as part of the name of its button", () => {

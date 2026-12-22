@@ -85,7 +85,7 @@ const competition = {
 };
 
 const classes = [
-  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0 },
+  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0, entryCount: 0 },
 ];
 
 const ruleSets = [{ id: "rs-1", name: "Standard 2024" }];
@@ -482,6 +482,18 @@ describe("EditCompetitionPage", () => {
     expect(await screen.findByRole("button", { name: /^xs · startlista utkast/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^s · startlista pågår/i })).toBeInTheDocument();
     expect(screen.getAllByText("Utkast")).toHaveLength(4);
+  });
+
+  it("shows how many are entered in each size of the class list", async () => {
+    mockApi(allSizes.map((c) => ({ ...c, entryCount: c.sizeCategory === 0 ? 12 : c.sizeCategory === 1 ? 1 : 0 })));
+
+    renderPage();
+
+    const xs = (await screen.findByRole("button", { name: /^xs · startlista/i })).closest("li")!;
+    const s = screen.getByRole("button", { name: /^s · startlista/i }).closest("li")!;
+    expect(within(xs).getByText("12 ekipage")).toBeInTheDocument();
+    expect(within(s).getByText("1 ekipage")).toBeInTheDocument();
+    expect(screen.getAllByText("0 ekipage")).toHaveLength(3);
   });
 
   it("changes the status of a size once its start list is published", async () => {

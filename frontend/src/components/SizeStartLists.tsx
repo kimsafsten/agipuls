@@ -8,7 +8,9 @@ import { SIZE_CATEGORIES } from "@/lib/classEnums";
 // The sizes of one class, one below the other. Each start list opens right under its own row, and
 // any number can be open at once, so opening one never moves the rows that are already on screen.
 // renderActions puts extra controls (such as a delete button) at the end of a size's row.
-export default function SizeStartLists<T extends { id: string; sizeCategory: number; status: number }>({
+export default function SizeStartLists<
+  T extends { id: string; sizeCategory: number; status: number; entryCount: number },
+>({
   sizes,
   renderActions,
   onStatusMayHaveChanged,
@@ -50,7 +52,11 @@ export default function SizeStartLists<T extends { id: string; sizeCategory: num
                   {/* The space keeps the status a separate word in the name of the button. */}{" "}
                   <ClassStatusBadge status={c.status} />
                 </span>
-                <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
+                {/* The space keeps the count a separate word from the status in the name of the button. */}{" "}
+                <span className="flex items-center gap-3">
+                  <span className="whitespace-nowrap text-gray-700">{c.entryCount} ekipage</span>
+                  <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
+                </span>
               </button>
               {renderActions && <div className="shrink-0 px-2">{renderActions(c)}</div>}
             </div>
