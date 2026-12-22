@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/api";
 import { classLabel } from "@/components/AddEntryForm";
 import type { CompetitionDto } from "@/components/CompetitionForm";
 import { CLASS_STATUSES } from "@/lib/classEnums";
+import FormattedDate from "@/components/FormattedDate";
 import type { ClassDto } from "@/lib/secretary";
 
 export default function SecretaryHome() {
@@ -36,7 +37,7 @@ export default function SecretaryHome() {
             >
               <span className="font-medium text-navy">{c.name}</span>
               <span className="ml-2 text-sm text-gray-600">
-                {c.location} · {c.date}
+                {c.location} · <FormattedDate iso={c.date} />
               </span>
             </button>
           </li>

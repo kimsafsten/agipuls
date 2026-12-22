@@ -3,6 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { apiFetch } from "@/lib/api";
+import FormattedDate from "@/components/FormattedDate";
 import type { PublicCompetitionDto } from "@/lib/publicResults";
 
 // A list of competitions that each link to /competitions/{id}{pathSuffix}. The suffix is a string
@@ -33,7 +34,7 @@ export default function CompetitionList({
             <Link href={`/competitions/${c.id}${pathSuffix}`} className="block min-h-11 rounded border bg-white px-4 py-2 hover:border-purple">
               <span className="block font-medium text-navy">{c.name}</span>
               <span className="block text-sm text-gray-700">
-                {c.location} · {c.date}
+                {c.location} · <FormattedDate iso={c.date} />
               </span>
             </Link>
           </li>

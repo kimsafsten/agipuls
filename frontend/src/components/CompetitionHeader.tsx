@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import CompetitionForm, { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
+import FormattedDate from "@/components/FormattedDate";
 
 // The competition's name and details, with the edit form folded away until it is asked for,
 // so that the classes below get the room.
@@ -31,7 +32,7 @@ export default function CompetitionHeader({
         <div>
           <h1 className="font-heading text-3xl font-extrabold text-navy">{competition.name}</h1>
           <p className="mt-1 text-sm text-gray-600">
-            {competition.date} · {competition.location} · {competition.contactEmail}
+            <FormattedDate iso={competition.date} /> · {competition.location} · {competition.contactEmail}
           </p>
         </div>
         <button

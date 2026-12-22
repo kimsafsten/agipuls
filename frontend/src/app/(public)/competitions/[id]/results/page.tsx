@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUSES } from "@/lib/classEnums";
+import FormattedDate from "@/components/FormattedDate";
 import { publicSwrOptions, RESULTS_POLL_INTERVAL_MS, type PublicCompetitionDetailsDto } from "@/lib/publicResults";
 
 export default function CompetitionResultsPage() {
@@ -35,7 +36,7 @@ export default function CompetitionResultsPage() {
 
       <h1 className="mt-1 font-heading text-3xl font-extrabold text-navy">{competition.name}</h1>
       <p className="mt-1 text-gray-700">
-        {competition.location} · {competition.date}
+        {competition.location} · <FormattedDate iso={competition.date} />
       </p>
       <p className="mt-1 text-gray-700">
         Kontakt:{" "}
