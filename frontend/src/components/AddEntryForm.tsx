@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ApiError } from "@/lib/api";
-import { CLASS_TYPES, CLASS_LEVELS, SIZE_CATEGORIES, ANNAT_LEVEL } from "@/lib/classEnums";
+import { classGroupLabel, SIZE_CATEGORIES } from "@/lib/classEnums";
 
 export type ClassOptionDto = {
   id: string;
@@ -40,16 +40,12 @@ function classGroups(classes: ClassOptionDto[]): ClassGroup[] {
 }
 
 function groupLabel(g: ClassGroup) {
-  const typeLabel = CLASS_TYPES.find((t) => t.value === g.type)?.label;
-  const levelLabel = g.level === ANNAT_LEVEL ? g.customLevelName : CLASS_LEVELS.find((l) => l.value === g.level)?.label;
-  return `${typeLabel} · ${levelLabel}`;
+  return classGroupLabel(g.type, g.level, g.customLevelName);
 }
 
 export function classLabel(c: ClassOptionDto) {
-  const typeLabel = CLASS_TYPES.find((t) => t.value === c.type)?.label;
-  const levelLabel = c.level === ANNAT_LEVEL ? c.customLevelName : CLASS_LEVELS.find((l) => l.value === c.level)?.label;
   const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
-  return `${levelLabel} ${typeLabel} ${sizeLabel}`;
+  return `${classGroupLabel(c.type, c.level, c.customLevelName)} ${sizeLabel}`;
 }
 
 // The backend answers 409 for four different reasons and says which one in the body.

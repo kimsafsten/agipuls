@@ -39,8 +39,8 @@ describe("AddEntryForm", () => {
     render(<AddEntryForm classes={classes} onSubmit={vi.fn()} />);
 
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
-    expect(screen.getByRole("checkbox", { name: "A · Blåbär" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "B · Hoppklass" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Blåbär A" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Hoppklass B" })).toBeInTheDocument();
   });
 
   it("resolves the checked groups and chosen size to the matching class ids", async () => {
@@ -53,8 +53,8 @@ describe("AddEntryForm", () => {
     await user.type(screen.getByLabelText("Hundens namn"), "Rex");
     await user.type(screen.getByLabelText("Född"), "2022-06-05");
     await user.selectOptions(screen.getByLabelText("Storlek"), "M");
-    await user.click(screen.getByRole("checkbox", { name: "A · Blåbär" }));
-    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("checkbox", { name: "Blåbär A" }));
+    await user.click(screen.getByRole("checkbox", { name: "Hoppklass B" }));
     await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
 
     expect(onSubmit).toHaveBeenCalledWith({
@@ -78,7 +78,7 @@ describe("AddEntryForm", () => {
     await user.type(screen.getByLabelText("Ras (valfritt)"), "Border Collie");
     await user.type(screen.getByLabelText("Född"), "2022-06-05");
     await user.selectOptions(screen.getByLabelText("Storlek"), "L");
-    await user.click(screen.getByRole("checkbox", { name: "A · Blåbär" }));
+    await user.click(screen.getByRole("checkbox", { name: "Blåbär A" }));
     await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
 
     expect(onSubmit).toHaveBeenCalledWith(
@@ -103,17 +103,17 @@ describe("AddEntryForm", () => {
     render(<AddEntryForm classes={classesWithGap} onSubmit={onSubmit} />);
 
     await fillDog(user, "M");
-    await user.click(screen.getByRole("checkbox", { name: "A · Blåbär" }));
-    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("checkbox", { name: "Blåbär A" }));
+    await user.click(screen.getByRole("checkbox", { name: "Hoppklass B" }));
     await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Inget lades till. Storlek M saknas i: B · Hoppklass. Byt storlek eller avmarkera klassen.",
+      "Inget lades till. Storlek M saknas i: Hoppklass B. Byt storlek eller avmarkera klassen.",
     );
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Hundens namn")).toHaveValue("Rex");
 
-    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("checkbox", { name: "Hoppklass B" }));
     await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
 
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ classIds: ["c-1-m"] }));
@@ -126,12 +126,12 @@ describe("AddEntryForm", () => {
     render(<AddEntryForm classes={classesWithTwoGaps} onSubmit={onSubmit} />);
 
     await fillDog(user, "M");
-    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
-    await user.click(screen.getByRole("checkbox", { name: "C · Blåbär" }));
+    await user.click(screen.getByRole("checkbox", { name: "Hoppklass B" }));
+    await user.click(screen.getByRole("checkbox", { name: "Blåbär C" }));
     await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Inget lades till. Storlek M saknas i: B · Hoppklass, C · Blåbär. Byt storlek eller avmarkera klasserna.",
+      "Inget lades till. Storlek M saknas i: Hoppklass B, Blåbär C. Byt storlek eller avmarkera klasserna.",
     );
     expect(onSubmit).not.toHaveBeenCalled();
   });
@@ -142,8 +142,8 @@ describe("AddEntryForm", () => {
     const { rerender } = render(<AddEntryForm classes={classes} onSubmit={onSubmit} />);
 
     await fillDog(user, "M");
-    await user.click(screen.getByRole("checkbox", { name: "A · Blåbär" }));
-    await user.click(screen.getByRole("checkbox", { name: "B · Hoppklass" }));
+    await user.click(screen.getByRole("checkbox", { name: "Blåbär A" }));
+    await user.click(screen.getByRole("checkbox", { name: "Hoppklass B" }));
     // Hoppklass is deleted in every size.
     rerender(<AddEntryForm classes={classes.filter((c) => c.type !== 1)} onSubmit={onSubmit} />);
     await user.click(screen.getByRole("button", { name: "Lägg till anmälan" }));

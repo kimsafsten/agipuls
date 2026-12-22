@@ -84,11 +84,11 @@ describe("a competition day", () => {
     field("Nivå").select("Blåbär");
     field("Domare").type("Dana Domare");
     cy.contains("button", "Skapa klass").click();
-    cy.contains("li", "A · Blåbär").should("be.visible");
+    cy.contains("li", "Blåbär A").should("be.visible");
 
     // Reloaded, so that what is checked next comes from the database.
     cy.reload();
-    cy.contains("li", "A · Blåbär").within(() => {
+    cy.contains("li", "Blåbär A").within(() => {
       cy.contains("Domare: Dana Domare · Officiella regler").should("be.visible");
       // A new class gets all five sizes.
       cy.get('button:contains("Startlista")').should("have.length", 5);

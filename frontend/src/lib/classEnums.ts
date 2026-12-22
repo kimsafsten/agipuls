@@ -18,6 +18,10 @@ export const ANNAT_LEVEL = 4;
 export const levelLabel = (level: number, customLevelName: string) =>
   level === ANNAT_LEVEL ? customLevelName : (CLASS_LEVELS.find((l) => l.value === level)?.label ?? "");
 
+// A class without its size, written level first and then type: "Blåbär A". Add the size after it for "Blåbär A S".
+export const classGroupLabel = (type: number, level: number, customLevelName: string) =>
+  `${levelLabel(level, customLevelName)} ${CLASS_TYPES.find((t) => t.value === type)?.label ?? ""}`;
+
 export const SIZE_CATEGORIES = [
   { value: 0, label: "XS" },
   { value: 1, label: "S" },

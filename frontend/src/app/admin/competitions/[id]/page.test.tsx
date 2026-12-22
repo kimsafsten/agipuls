@@ -225,7 +225,7 @@ describe("EditCompetitionPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Club Championship" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Namn")).not.toBeInTheDocument();
-    expect(screen.getByText(/a · blåbär/i)).toBeInTheDocument();
+    expect(screen.getByText(/blåbär a/i)).toBeInTheDocument();
     expect(screen.getByText(/kim/i)).toBeInTheDocument();
     expect(screen.getByText(/standard 2024/i)).toBeInTheDocument();
     expect(screen.getByText(/xs/i)).toBeInTheDocument();
@@ -247,7 +247,7 @@ describe("EditCompetitionPage", () => {
 
     renderPage();
 
-    const link = await screen.findByRole("link", { name: "Rätta resultat för M i A · Blåbär" });
+    const link = await screen.findByRole("link", { name: "Rätta resultat för M i Blåbär A" });
     expect(link).toHaveAttribute("href", "/admin/competitions/comp-1/results/size-2");
     expect(screen.getAllByRole("link", { name: /rätta resultat/i })).toHaveLength(1);
   });
@@ -438,9 +438,9 @@ describe("EditCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(await screen.findByRole("button", { name: "Ta bort klassen A · Blåbär" }));
+      await user.click(await screen.findByRole("button", { name: "Ta bort klassen Blåbär A" }));
 
-      expect(confirmSpy).toHaveBeenCalledWith("Ta bort klassen A · Blåbär med alla storlekar? Det går inte att ångra.");
+      expect(confirmSpy).toHaveBeenCalledWith("Ta bort klassen Blåbär A med alla storlekar? Det går inte att ångra.");
       expect(apiFetch).toHaveBeenCalledWith(
         "/api/competitions/comp-1/classes/group?ids=size-0&ids=size-1&ids=size-2&ids=size-3&ids=size-4",
         { method: "DELETE" },
@@ -453,7 +453,7 @@ describe("EditCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(await screen.findByRole("button", { name: "Ta bort klassen A · Blåbär" }));
+      await user.click(await screen.findByRole("button", { name: "Ta bort klassen Blåbär A" }));
 
       expect(deleteCalls()).toHaveLength(0);
     });
@@ -464,9 +464,9 @@ describe("EditCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(await screen.findByRole("button", { name: "Ta bort S i A · Blåbär" }));
+      await user.click(await screen.findByRole("button", { name: "Ta bort S i Blåbär A" }));
 
-      expect(confirmSpy).toHaveBeenCalledWith("Ta bort storleken S i klassen A · Blåbär? Det går inte att ångra.");
+      expect(confirmSpy).toHaveBeenCalledWith("Ta bort storleken S i klassen Blåbär A? Det går inte att ångra.");
       expect(apiFetch).toHaveBeenCalledWith("/api/classes/size-1", { method: "DELETE" });
       await waitFor(() =>
         expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path === "/api/competitions/comp-1/classes")).toHaveLength(2),
@@ -493,7 +493,7 @@ describe("EditCompetitionPage", () => {
       await user.click(await screen.findByRole("button", { name: /^S · startlista/i }));
       expect(screen.getByText(/stub-start-list size-1/)).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Ta bort S i A · Blåbär" }));
+      await user.click(screen.getByRole("button", { name: "Ta bort S i Blåbär A" }));
 
       await waitFor(() => expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument());
       expect(screen.queryByRole("button", { name: /^S · startlista/i })).not.toBeInTheDocument();
@@ -506,7 +506,7 @@ describe("EditCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(await screen.findByRole("button", { name: "Ta bort M i A · Blåbär" }));
+      await user.click(await screen.findByRole("button", { name: "Ta bort M i Blåbär A" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent(/har anmälningar/i);
     });
@@ -528,11 +528,11 @@ describe("EditCompetitionPage", () => {
       await user.click(toggle);
 
       expect(toggle).toHaveAttribute("aria-expanded", "true");
-      expect(screen.queryByRole("button", { name: "Lägg till XS i A · Blåbär" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Lägg till L i A · Blåbär" })).not.toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: /^Lägg till .* i A · Blåbär$/ })).toHaveLength(3);
+      expect(screen.queryByRole("button", { name: "Lägg till XS i Blåbär A" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Lägg till L i Blåbär A" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /^Lägg till .* i Blåbär A$/ })).toHaveLength(3);
 
-      await user.click(screen.getByRole("button", { name: "Lägg till M i A · Blåbär" }));
+      await user.click(screen.getByRole("button", { name: "Lägg till M i Blåbär A" }));
 
       await waitFor(() =>
         expect(apiFetch).toHaveBeenCalledWith("/api/classes/size-0/sizes", {
@@ -546,7 +546,7 @@ describe("EditCompetitionPage", () => {
       mockApi(allSizes);
       renderPage();
 
-      await screen.findByRole("button", { name: "Ta bort klassen A · Blåbär" });
+      await screen.findByRole("button", { name: "Ta bort klassen Blåbär A" });
 
       expect(screen.queryByRole("button", { name: "+ Lägg till storlek" })).not.toBeInTheDocument();
     });
@@ -558,7 +558,7 @@ describe("EditCompetitionPage", () => {
       renderPage();
 
       await user.click(await screen.findByRole("button", { name: "+ Lägg till storlek" }));
-      await user.click(screen.getByRole("button", { name: "Lägg till M i A · Blåbär" }));
+      await user.click(screen.getByRole("button", { name: "Lägg till M i Blåbär A" }));
 
       const alert = await screen.findByRole("alert");
       expect(alert).toHaveTextContent(/har redan den storleken/i);
@@ -576,7 +576,7 @@ describe("EditCompetitionPage", () => {
       renderPage();
 
       await user.click(await screen.findByRole("button", { name: "+ Lägg till storlek" }));
-      await user.click(screen.getByRole("button", { name: "Lägg till M i A · Blåbär" }));
+      await user.click(screen.getByRole("button", { name: "Lägg till M i Blåbär A" }));
       await screen.findByRole("alert");
 
       await user.click(screen.getByRole("button", { name: "Redigera klass" }));
