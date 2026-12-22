@@ -9,6 +9,13 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "wrong-competition", classId: "class-1" }),
 }));
 
+// The switcher fetches the competition's classes itself, and has its own tests. Here it only has to be in place.
+vi.mock("@/components/ClassSwitcher", () => ({
+  default: ({ competitionId, currentClassId }: { competitionId: string; currentClassId: string }) => (
+    <div data-testid="class-switcher">{`${competitionId}/${currentClassId}`}</div>
+  ),
+}));
+
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
   return { ...actual, apiFetch: vi.fn() };
@@ -129,41 +136,59 @@ describe("ClassResultsPage", () => {
       expect(screen.getByRole("heading", { name: "Näst på tur" })).toBeInTheDocument();
     });
 
-    it("shows the latest result in its own table above the results", async () => {
+    it("marks the latest result in the results table instead of showing it twice", async () => {
       vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, latestEntryId: "e1" }));
 
       renderPage();
 
-      const latest = await screen.findByRole("table", { name: /^Senaste resultat för/ });
-      expect(latest).toHaveAccessibleName("Senaste resultat för Rex");
-      expect(within(latest).getAllByRole("row")).toHaveLength(2); // header + the one dog
-      expect(within(latest).getByRole("row", { name: /Rex/ })).toHaveTextContent("36,75 s");
-
-      const tables = screen.getAllByRole("table");
-      expect(tables).toHaveLength(2);
-      expect(tables[0]).toBe(latest);
-      expect(within(tables[1]).getByRole("row", { name: /Buster/ })).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "Resultat" })).toBeInTheDocument();
+      const table = await screen.findByRole("table");
+      expect(screen.getAllByRole("table")).toHaveLength(1);
+      expect(screen.getAllByText("Rex")).toHaveLength(1);
+      expect(within(table).getByRole("row", { name: /Rex/ })).toHaveTextContent("Senaste");
+      expect(within(table).getByRole("row", { name: /Rex/ })).toHaveTextContent("36,75 s");
+      expect(within(table).getByRole("row", { name: /Buster/ })).not.toHaveTextContent("Senaste");
+      expect(screen.queryByRole("heading", { name: "Senaste resultat" })).not.toBeInTheDocument();
     });
 
-    it("shows a disqualified latest result as such", async () => {
+    it("marks a disqualified latest result and keeps it labelled as disqualified", async () => {
       vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, latestEntryId: "e2" }));
 
       renderPage();
 
-      const latest = await screen.findByRole("table", { name: /^Senaste resultat för/ });
-      expect(within(latest).getByRole("row", { name: /Buster/ })).toHaveTextContent("Diskvalificerad");
+      const row = await screen.findByRole("row", { name: /Buster/ });
+      expect(row).toHaveTextContent("Senaste");
+      expect(row).toHaveTextContent("Diskvalificerad");
     });
 
-    it("shows neither block, nor an extra heading, when there is nothing to show", async () => {
+    it("shows no extra block or heading when there is nothing to show", async () => {
       vi.mocked(apiFetch).mockResolvedValue(results({ status: 2 }));
 
       renderPage();
 
       await screen.findByRole("table");
       expect(screen.queryByRole("heading", { name: "Näst på tur" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Senaste resultat" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Senaste")).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Resultat" })).not.toBeInTheDocument();
+    });
+
+    it("goes from the heading and the running notice to the class switcher, then up next, then the table", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, upNext: nextUp }));
+
+      renderPage();
+
+      const table = await screen.findByRole("table");
+      const switcher = screen.getByTestId("class-switcher");
+      const title = screen.getByRole("heading", { level: 1 });
+      const upNext = screen.getByRole("list", { name: "Näst på tur" });
+      const heading = screen.getByRole("heading", { name: "Resultat" });
+
+      const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const notice = screen.getByText("Klassen pågår. Placeringarna kan ändras.");
+      expect(before(title, notice)).toBe(true);
+      expect(before(notice, switcher)).toBe(true);
+      expect(before(switcher, upNext)).toBe(true);
+      expect(before(upNext, heading)).toBe(true);
+      expect(before(heading, table)).toBe(true);
     });
 
     it("shows the up-next dogs even before the first result is in", async () => {
@@ -186,6 +211,58 @@ describe("ClassResultsPage", () => {
     });
   });
 
+  describe("colours", () => {
+    it("colours the runs that are over green while the class is running, and colours a disqualified run red", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2 }));
+
+      renderPage();
+
+      expect(await screen.findByRole("row", { name: /Rex/ })).toHaveClass("bg-green-100");
+      expect(screen.getByRole("row", { name: /Buster/ })).toHaveClass("bg-red-100");
+    });
+
+    it("keeps the latest run white among the green ones, with a filled purple label", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, latestEntryId: "e1" }));
+
+      renderPage();
+
+      const row = await screen.findByRole("row", { name: /Rex/ });
+      expect(row).toHaveClass("bg-white");
+      expect(row).not.toHaveClass("bg-green-100");
+      expect(within(row).getByText("Senaste")).toHaveClass("bg-purple", "text-white");
+    });
+
+    it("leaves a finished class white apart from the disqualified run", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 3 }));
+
+      renderPage();
+
+      const rex = await screen.findByRole("row", { name: /Rex/ });
+      expect(rex).not.toHaveClass("bg-green-100");
+      expect(screen.getByRole("row", { name: /Buster/ })).toHaveClass("bg-red-100");
+    });
+
+    it("gives the dogs that are up next a purple background", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, upNext: nextUp }));
+
+      renderPage();
+
+      for (const item of within(await screen.findByRole("list", { name: "Näst på tur" })).getAllByRole("listitem")) {
+        expect(item).toHaveClass("bg-purple/15");
+      }
+    });
+  });
+
+  describe("class switcher", () => {
+    it("is given the competition the class belongs to and the class being shown", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results());
+
+      renderPage();
+
+      expect(await screen.findByTestId("class-switcher")).toHaveTextContent("comp-1/class-1");
+    });
+  });
+
   describe("polling", () => {
     beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
     afterEach(() => vi.useRealTimers());
@@ -202,11 +279,11 @@ describe("ClassResultsPage", () => {
       await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
       await waitFor(() => expect(screen.queryByText("Molly")).not.toBeInTheDocument());
       expect(screen.getByText("Fido")).toBeInTheDocument();
-      expect(screen.getByRole("table", { name: /^Senaste resultat för/ })).toBeInTheDocument();
+      expect(screen.getByRole("row", { name: /Rex/ })).toHaveTextContent("Senaste");
 
       await act(() => vi.advanceTimersByTimeAsync(RESULTS_POLL_INTERVAL_MS));
       await waitFor(() => expect(screen.queryByText("Fido")).not.toBeInTheDocument());
-      expect(screen.queryByRole("table", { name: /^Senaste resultat för/ })).not.toBeInTheDocument();
+      expect(screen.queryByText("Senaste")).not.toBeInTheDocument();
     });
 
     it("fetches new results every 15 seconds while the class is running", async () => {

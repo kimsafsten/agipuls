@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
-import LatestResult from "@/components/LatestResult";
+import ClassSwitcher from "@/components/ClassSwitcher";
 import ResultTable from "@/components/ResultTable";
 import UpNext from "@/components/UpNext";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -39,7 +39,6 @@ export default function ClassResultsPage() {
 
   const { classInfo, entries, upNext, latestEntryId } = data;
   const label = classLabel({ id: classId, ...classInfo });
-  const latest = entries.find((entry) => entry.entryId === latestEntryId);
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -74,19 +73,26 @@ export default function ClassResultsPage() {
         </p>
       )}
 
+      {/* Above the list of who is up next, so that another class is a tap away. */}
+      <div className="mt-4">
+        <ClassSwitcher competitionId={classInfo.competitionId} currentClassId={classId} />
+      </div>
+
       <UpNext upNext={upNext} />
-      {latest && <LatestResult latest={latest} timeTaken={classInfo.timeTaken} />}
+
+      {/* Only needed to tell the table from the list above it. */}
+      {upNext.length > 0 && <h2 className="mt-6 font-heading text-xl font-extrabold text-navy">Resultat</h2>}
 
       {entries.length === 0 ? (
         <p className="mt-6 text-gray-700">Inga resultat att visa.</p>
       ) : (
-        <>
-          {/* The table is the second thing on the page once there is something above it. */}
-          {(upNext.length > 0 || latest) && (
-            <h2 className="mt-6 font-heading text-xl font-extrabold text-navy">Resultat</h2>
-          )}
-          <ResultTable caption={`Resultat för ${label}`} entries={entries} timeTaken={classInfo.timeTaken} />
-        </>
+        <ResultTable
+          caption={`Resultat för ${label}`}
+          entries={entries}
+          timeTaken={classInfo.timeTaken}
+          latestEntryId={latestEntryId}
+          running={classInfo.status === CLASS_STATUS.Started}
+        />
       )}
     </div>
   );
