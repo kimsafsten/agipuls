@@ -12,11 +12,15 @@ import SizeStartLists from "@/components/SizeStartLists";
 import TrashIcon from "@/components/TrashIcon";
 import { ApiError, apiFetch } from "@/lib/api";
 import { classGroupLabel, SIZE_CATEGORIES, ANNAT_LEVEL, CLASS_STATUS } from "@/lib/classEnums";
+import {
+  CHIP_BUTTON_CLASS,
+  DANGER_BUTTON_CLASS,
+  DELETE_ICON_BUTTON_CLASS,
+  PRIMARY_BUTTON_CLASS,
+  SECONDARY_BUTTON_CLASS,
+  TEXT_BUTTON_CLASS,
+} from "@/lib/buttonStyles";
 import { countLabel } from "@/lib/countLabel";
-
-// Grey until hovered, so a page full of delete icons does not read as a page full of warnings.
-const DELETE_ICON_BUTTON_CLASS =
-  "rounded p-1.5 text-gray-500 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700";
 
 const groupKeyOf = (c: ClassDto) => `${c.type}-${c.level}-${c.customLevelName}`;
 
@@ -186,27 +190,23 @@ export default function EditCompetitionPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-2xl font-bold text-navy">Klasser</h2>
-        <div className="flex flex-wrap items-center gap-4">
+        {/* One filled button, the one that leads on to the next step. The others are outlined. */}
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={() => {
               setActionError(null);
               setShowAddClassForm((v) => !v);
             }}
-            className="rounded bg-purple px-4 py-2 font-medium text-white"
+            aria-expanded={showAddClassForm}
+            className={SECONDARY_BUTTON_CLASS}
           >
             {showAddClassForm ? "Stäng" : "+ Ny klass"}
           </button>
-          <Link
-            href={`/admin/competitions/${id}/entries`}
-            className="rounded bg-purple px-4 py-2 font-medium text-white"
-          >
-            Hantera anmälningar →
-          </Link>
-          <Link
-            href={`/admin/competitions/${id}/print`}
-            className="rounded border border-purple px-4 py-2 font-medium text-purple"
-          >
+          <Link href={`/admin/competitions/${id}/print`} className={SECONDARY_BUTTON_CLASS}>
             Skriv ut listor →
+          </Link>
+          <Link href={`/admin/competitions/${id}/entries`} className={PRIMARY_BUTTON_CLASS}>
+            Hantera anmälningar →
           </Link>
         </div>
       </div>
@@ -247,27 +247,30 @@ export default function EditCompetitionPage() {
         </p>
       )}
 
-      <ul className="mt-6 max-w-3xl divide-y">
+      {/* One class per card, two columns on a wide screen. items-start so that a start list opened in
+          one card does not stretch the card next to it. */}
+      <ul className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         {[...groups.entries()].map(([key, group]) => {
           const first = group[0];
           const classLabel = classGroupLabel(first.type, first.level, first.customLevelName);
           const missingSizes = SIZE_CATEGORIES.filter((s) => !group.some((c) => c.sizeCategory === s.value));
           return (
-            <li key={key} className="py-3">
+            <li key={key} className="rounded border bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="font-medium text-navy">{classLabel}</span>
-                  <span className="ml-2 text-sm text-gray-600">
+                  <h3 className="font-heading text-lg font-bold text-navy">{classLabel}</h3>
+                  <p className="text-sm text-gray-700">
                     Domare: {first.judgeName || "inte tilldelad"} · {ruleSetName(first.ruleSetId)}
-                  </span>
+                  </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2">
                   <button
                     onClick={() => {
                       setActionError(null);
                       setEditingKey(editingKey === key ? null : key);
                     }}
-                    className="text-sm text-purple hover:underline"
+                    aria-expanded={editingKey === key}
+                    className={TEXT_BUTTON_CLASS}
                   >
                     {editingKey === key ? "Stäng" : "Redigera klass"}
                   </button>
@@ -288,7 +291,7 @@ export default function EditCompetitionPage() {
                 renderActions={(c) => {
                   const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
                   return (
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1">
                       {c.status === CLASS_STATUS.Finished && (
                         <Link
                           href={`/admin/competitions/${id}/results/${c.id}`}
@@ -304,7 +307,7 @@ export default function EditCompetitionPage() {
                         title="Ta bort storlek"
                         className={DELETE_ICON_BUTTON_CLASS}
                       >
-                        <TrashIcon className="h-3.5 w-3.5" />
+                        <TrashIcon />
                       </button>
                     </div>
                   );
@@ -319,7 +322,7 @@ export default function EditCompetitionPage() {
                       setAddSizeKey(addSizeKey === key ? null : key);
                     }}
                     aria-expanded={addSizeKey === key}
-                    className="text-sm text-purple hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
+                    className={TEXT_BUTTON_CLASS}
                   >
                     + Lägg till storlek
                   </button>
@@ -329,7 +332,7 @@ export default function EditCompetitionPage() {
                         key={s.value}
                         onClick={() => handleAddSize(group, s.value)}
                         aria-label={`Lägg till ${s.label} i ${classLabel}`}
-                        className="rounded border border-purple px-2 py-0.5 text-sm text-purple hover:bg-purple hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
+                        className={CHIP_BUTTON_CLASS}
                       >
                         + {s.label}
                       </button>
@@ -361,7 +364,7 @@ export default function EditCompetitionPage() {
       <div className="mt-12 border-t pt-6">
         <button
           onClick={() => handleDeleteCompetition(data.name, groups.size)}
-          className="rounded border border-red-700 px-4 py-2 font-medium text-red-700 hover:bg-red-700 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+          className={DANGER_BUTTON_CLASS}
         >
           Ta bort tävling
         </button>

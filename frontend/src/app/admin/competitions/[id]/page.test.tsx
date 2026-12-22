@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import EditCompetitionPage from "./page";
@@ -300,6 +300,57 @@ describe("EditCompetitionPage", () => {
     const link = await screen.findByRole("link", { name: "Rätta resultat för M i Blåbär A" });
     expect(link).toHaveAttribute("href", "/admin/competitions/comp-1/results/size-2");
     expect(screen.getAllByRole("link", { name: /rätta resultat/i })).toHaveLength(1);
+  });
+
+  it("fills only the button that leads on to the entries", async () => {
+    mockApi();
+
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: /hantera anmälningar/i })).toHaveClass("bg-purple");
+    for (const other of [
+      screen.getByRole("button", { name: "+ Ny klass" }),
+      screen.getByRole("link", { name: /skriv ut listor/i }),
+      screen.getByRole("button", { name: "Redigera tävling" }),
+    ]) {
+      expect(other).not.toHaveClass("bg-purple");
+    }
+  });
+
+  it("makes every button in a class at least 44 px high, and the delete icons 44 px wide too", async () => {
+    mockApi();
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Club Championship" });
+    const classCard = screen.getByRole("heading", { level: 3, name: /blåbär a/i }).closest("li")!;
+    for (const button of within(classCard).getAllByRole("button")) {
+      expect(button).toHaveClass("min-h-11");
+    }
+    for (const name of ["Ta bort klassen Blåbär A", "Ta bort XS i Blåbär A"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("min-h-11", "min-w-11");
+    }
+  });
+
+  it("shows each class as a card with its name as a heading", async () => {
+    mockApi(allSizes.map((c) => (c.id === "size-1" ? { ...c, level: 1 } : c)));
+
+    renderPage();
+
+    expect(await screen.findAllByRole("heading", { level: 3 })).toHaveLength(2);
+    expect(screen.getAllByRole("listitem").filter((li) => li.classList.contains("rounded"))).toHaveLength(2);
+  });
+
+  it("tells assistive technology whether the form for a new class is open", async () => {
+    mockApi();
+    const user = userEvent.setup();
+
+    renderPage();
+
+    const button = await screen.findByRole("button", { name: "+ Ny klass" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await user.click(button);
+    expect(screen.getByRole("button", { name: "Stäng" })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("saves the competition, stays on the page and shows the new details", async () => {

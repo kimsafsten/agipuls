@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import AddEntryForm, { AddEntryValues, classLabel } from "@/components/AddEntryForm";
 import MoveEntryForm, { EntryAction, MoveClassDto } from "@/components/MoveEntryForm";
 import { apiFetch, ApiError, NetworkError } from "@/lib/api";
+import { TEXT_BUTTON_CLASS, TEXT_DANGER_BUTTON_CLASS } from "@/lib/buttonStyles";
 import Struck from "@/components/Struck";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { EntryDto, entryClass } from "@/lib/entries";
@@ -313,13 +314,13 @@ export default function EntriesPage() {
                     {entry.handlerEmail && ` · ${entry.handlerEmail}`}
                   </span>
                 </div>
-                <div className="flex shrink-0 gap-3">
+                <div className="flex shrink-0 gap-1">
                   <button
                     onClick={() => toggleMove(entry.id)}
                     disabled={!classes || entry.isStruck}
                     title={entry.isStruck ? "Ångra strykningen först" : undefined}
                     aria-expanded={movingId === entry.id}
-                    className="text-sm text-purple hover:underline disabled:cursor-not-allowed disabled:opacity-40"
+                    className={`${TEXT_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-40`}
                   >
                     Flytta/kopiera
                   </button>
@@ -327,9 +328,9 @@ export default function EntriesPage() {
                     onClick={() => handleSetStruck(entry, !entry.isStruck)}
                     disabled={!canChange}
                     title={canChange ? undefined : "Klassen är avslutad"}
-                    className={`text-sm hover:underline disabled:cursor-not-allowed disabled:opacity-40 ${
-                      entry.isStruck ? "text-purple" : "text-red-700"
-                    }`}
+                    className={`${
+                      entry.isStruck ? TEXT_BUTTON_CLASS : TEXT_DANGER_BUTTON_CLASS
+                    } disabled:cursor-not-allowed disabled:opacity-40`}
                   >
                     {entry.isStruck ? "Ångra strykning" : "Stryk"}
                   </button>
