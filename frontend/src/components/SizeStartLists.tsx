@@ -4,7 +4,6 @@ import { useId, useState, type ReactNode } from "react";
 import ClassStatusBadge from "@/components/ClassStatusBadge";
 import StartList from "@/components/StartList";
 import { SIZE_CATEGORIES } from "@/lib/classEnums";
-import { countLabel } from "@/lib/countLabel";
 
 // The sizes of one class, one below the other. Each start list opens right under its own row, and
 // any number can be open at once, so opening one never moves the rows that are already on screen.
@@ -53,8 +52,9 @@ export default function SizeStartLists<
                   {/* The space keeps the status a separate word in the name of the button. */}{" "}
                   <ClassStatusBadge status={c.status} />
                 </span>
-                <span className="ml-auto flex items-center gap-3">
-                  <span className="whitespace-nowrap text-gray-700">{countLabel(c.entryCount, "ekipage", "ekipage")}</span>
+                {/* The space keeps the count a separate word from the status in the name of the button. */}{" "}
+                <span className="flex items-center gap-3">
+                  <span className="whitespace-nowrap text-gray-700">{c.entryCount} ekipage</span>
                   <span aria-hidden="true">{isOpen ? "▲" : "▼"}</span>
                 </span>
               </button>

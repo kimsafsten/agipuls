@@ -32,24 +32,18 @@ namespace AgiPuls.Api.Controllers
         }
 
         // The class list also says how many are entered in each size. ClassDto is shared with the endpoints
-        // that change a class, which have no use for the count, so the list has a record of its own.
-        public record ClassListItemDto(
-            Guid Id,
-            Guid CompetitionId,
-            ClassType Type,
-            ClassLevel Level,
-            string CustomLevelName,
-            SizeCategory SizeCategory,
-            Guid RuleSetId,
-            string JudgeName,
-            int? CourseLength,
-            decimal? ReferenceTime,
-            ClassStatus Status,
-            int EntryCount)
+        // that change a class, which have no use for the count, so the list has a record of its own. It extends
+        // ClassDto, so a field added to ClassDto reaches the list without a second edit.
+        public record ClassListItemDto : ClassDto
         {
-            public static ClassListItemDto FromModel(Class c, int entryCount) => new(
-                c.Id, c.CompetitionId, c.Type, c.Level, c.CustomLevelName, c.SizeCategory,
-                c.RuleSetId, c.JudgeName, c.CourseLength, c.ReferenceTime, c.Status, entryCount);
+            public ClassListItemDto(ClassDto classDto, int entryCount) : base(classDto)
+            {
+                EntryCount = entryCount;
+            }
+
+            public int EntryCount { get; }
+
+            public static ClassListItemDto FromModel(Class c, int entryCount) => new(ClassDto.FromModel(c), entryCount);
         }
 
         public record CreateClassGroupRequest(ClassType Type, ClassLevel Level, string? CustomLevelName, Guid RuleSetId, string? JudgeName);

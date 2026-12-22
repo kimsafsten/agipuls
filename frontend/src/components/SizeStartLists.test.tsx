@@ -29,9 +29,9 @@ describe("SizeStartLists", () => {
 
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((row) => within(row).getByRole("button").textContent)).toEqual([
-      "XS · Startlista Utkast12 ekipage▼",
-      "S · Startlista Publicerad1 ekipage▼",
-      "M · Startlista Avslutad0 ekipage▼",
+      "XS · Startlista Utkast 12 ekipage▼",
+      "S · Startlista Publicerad 1 ekipage▼",
+      "M · Startlista Avslutad 0 ekipage▼",
     ]);
     expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
   });
