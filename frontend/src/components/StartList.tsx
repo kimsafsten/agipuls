@@ -20,7 +20,16 @@ function numberInOrder(list: StartListDto): StartListDto {
   return { ...list, entries: list.entries.map((entry, index) => ({ ...entry, startNumber: index + 1 })) };
 }
 
-export default function StartList({ classId }: { classId: string }) {
+// onStatusMayHaveChanged tells the page around the list that the status of the class may be new, so it can
+// update what it shows. That is so after a publish, and also when the server refuses one with 409, since the
+// class is then no longer a draft.
+export default function StartList({
+  classId,
+  onStatusMayHaveChanged,
+}: {
+  classId: string;
+  onStatusMayHaveChanged?: () => void;
+}) {
   const { data, error, isLoading, mutate } = useSWR<StartListDto>(
     `/api/classes/${classId}/start-list`,
     apiFetch,
@@ -98,12 +107,15 @@ export default function StartList({ classId }: { classId: string }) {
       });
       await mutate(published, { revalidate: false });
       if (applyToSameLevel) refreshOtherClasses();
+      onStatusMayHaveChanged?.();
     } catch (err) {
+      const isConflict = err instanceof ApiError && err.status === 409;
       setActionError(
-        err instanceof ApiError && err.status === 409
+        isConflict
           ? "Startlistan ändrades under publiceringen. Kontrollera den och försök igen."
           : "Kunde inte publicera startlistan. Försök igen.",
       );
+      if (isConflict) onStatusMayHaveChanged?.();
       // Shows what changed, e.g. a late entry that still needs a start number.
       await mutate();
     } finally {
