@@ -174,7 +174,7 @@ describe("a competition day", () => {
 
     // Molly: disqualified.
     selectDog("Molly");
-    cy.contains("button", /^Diskvalificera$/).click();
+    cy.contains("button", /^Disk$/).click();
     dogRow("Molly").should("contain", "Diskvalificerad");
 
     dogRow("Rex").should("contain", "Plats 1 · 0,00 fel");

@@ -30,7 +30,8 @@ function Counter({
   const buttonClass =
     "min-h-14 min-w-14 rounded border text-2xl font-bold disabled:cursor-not-allowed disabled:opacity-40";
   return (
-    <div role="group" aria-label={label} className="flex items-center gap-3">
+    // As tall as the time field, so that the counters line up with it and with the buttons below it.
+    <div role="group" aria-label={label} className="flex min-h-16 items-center gap-3">
       <span className="w-24 font-medium">{label}</span>
       <button
         type="button"
@@ -69,6 +70,7 @@ export default function ResultControls({
   onAction,
   nextDisabled,
   onNext,
+  twoColumns = false,
 }: {
   entry: ResultEntryDto;
   showRefusals: boolean;
@@ -83,6 +85,7 @@ export default function ResultControls({
   onAction: (action: ResultAction) => void;
   nextDisabled: boolean; // the run isn't over, or there is no dog left to go to
   onNext: () => void; // goes to the next dog left to score
+  twoColumns?: boolean; // the panel is as wide as the list, so the counters and the time go side by side
 }) {
   const alertRef = useRef<HTMLParagraphElement>(null);
   const result = entry.result;
@@ -153,7 +156,13 @@ export default function ResultControls({
             Diskvalificerad{atRefusalLimit && ` (${result.refusals} vägringar)`}
           </p>
         )}
-        {result.isCompleted && !result.isDisqualified && <p className="mt-1 font-bold text-green-800">Klar</p>}
+        {result.isCompleted && !result.isDisqualified && (
+          <p className="mt-1">
+            <span className="inline-block rounded border border-green-700 bg-green-100 px-2 py-0.5 text-sm font-bold text-green-900">
+              Klar
+            </span>
+          </p>
+        )}
         {notArrived && <p className="mt-1 font-bold text-gray-700">Ej ankommen</p>}
         {attendanceReason && (
           <p id="attendance-reason" className="mt-1 text-sm text-gray-700">
@@ -167,64 +176,76 @@ export default function ResultControls({
         )}
       </div>
 
-      {showRefusals && (
-        <Counter
-          label="Vägringar"
-          value={result.refusals}
-          // A refusal tapped by mistake must be removable, which also lifts the disqualification it caused.
-          disabled={disabled || notArrived || (result.isDisqualified && !disqualifiedByRefusals)}
-          plusDisabled={disqualifiedByRefusals}
-          onChange={(delta) => onAction({ type: "refusals", delta })}
-        />
-      )}
-      <Counter
-        label="5-fel"
-        value={result.courseFaults}
-        disabled={scoreDisabled}
-        onChange={(delta) => onAction({ type: "courseFaults", delta })}
-      />
+      {/* Side by side when the panel is wide enough for it, as on a tablet held upright: the counters on
+          the left, and what ends the run on the right, within reach of the time. */}
+      <div className={twoColumns ? "space-y-6 sm:grid sm:grid-cols-2 sm:items-start sm:gap-x-8 sm:space-y-0" : "space-y-6"}>
+        {/* Lowered by the height of the time field's label, so that the first counter is level with the
+            field itself and the second with the buttons below it. */}
+        <div className={twoColumns ? "space-y-6 sm:pt-7" : "space-y-6"}>
+          {showRefusals && (
+            <Counter
+              label="Vägringar"
+              value={result.refusals}
+              // A refusal tapped by mistake must be removable, which also lifts the disqualification it caused.
+              disabled={disabled || notArrived || (result.isDisqualified && !disqualifiedByRefusals)}
+              plusDisabled={disqualifiedByRefusals}
+              onChange={(delta) => onAction({ type: "refusals", delta })}
+            />
+          )}
+          <Counter
+            label="5-fel"
+            value={result.courseFaults}
+            disabled={scoreDisabled}
+            onChange={(delta) => onAction({ type: "courseFaults", delta })}
+          />
+        </div>
 
-      {showTime ? (
-        <TimeForm
-          timeText={timeText}
-          referenceTime={referenceTime}
-          disabled={scoreDisabled}
-          buttonClass={actionButtonClass}
-          onTimeTextChange={onTimeTextChange}
-          onSave={(seconds) => onAction({ type: "time", seconds })}
-        />
-      ) : (
-        <button
-          type="button"
-          disabled={scoreDisabled}
-          onClick={() => onAction({ type: "completed", value: !result.isCompleted })}
-          className={`${actionButtonClass} ${result.isCompleted ? "" : "bg-purple text-white"}`}
-        >
-          {result.isCompleted ? "Ångra klar" : "Markera som klar"}
-        </button>
-      )}
+        <div className="space-y-6">
+          {showTime ? (
+            <TimeForm
+              timeText={timeText}
+              referenceTime={referenceTime}
+              disabled={scoreDisabled}
+              buttonClass={actionButtonClass}
+              onTimeTextChange={onTimeTextChange}
+              onSave={(seconds) => onAction({ type: "time", seconds })}
+            />
+          ) : (
+            <button
+              type="button"
+              disabled={scoreDisabled}
+              onClick={() => onAction({ type: "completed", value: !result.isCompleted })}
+              className={`${actionButtonClass} ${result.isCompleted ? "" : "bg-purple text-white"}`}
+            >
+              {result.isCompleted ? "Ångra klar" : "Markera som klar"}
+            </button>
+          )}
 
-      {/* "Nästa" is last, next to the button that ends a run, so that it is close to hand once a run
-          is saved. It only navigates, so it stays usable on a locked class. */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          // A dog that isn't there can't be disqualified, but an earlier disqualification can be removed.
-          disabled={disabled || disqualifiedByRefusals || (notArrived && !result.isDisqualified)}
-          onClick={() => onAction({ type: "disqualified", value: !result.isDisqualified })}
-          aria-describedby={
-            (disqualifiedByRefusals || (notArrived && !result.isDisqualified)) && disabledReason
-              ? "disabled-reason"
-              : undefined
-          }
-          // Red outline for the destructive action; the label says it too, so colour is not the only cue.
-          className={`${actionButtonClass} ${result.isDisqualified ? "" : "border-red-700 text-red-700"}`}
-        >
-          {result.isDisqualified ? "Ta bort diskvalificering" : "Diskvalificera"}
-        </button>
-        <button type="button" disabled={nextDisabled} onClick={onNext} className={`${actionButtonClass} ml-auto`}>
-          Nästa
-        </button>
+          {/* "Nästa" is last, next to the button that ends a run, so that it is close to hand once a run
+              is saved. It only navigates, so it stays usable on a locked class. */}
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              // A dog that isn't there can't be disqualified, but an earlier disqualification can be removed.
+              disabled={disabled || disqualifiedByRefusals || (notArrived && !result.isDisqualified)}
+              onClick={() => onAction({ type: "disqualified", value: !result.isDisqualified })}
+              aria-describedby={
+                (disqualifiedByRefusals || (notArrived && !result.isDisqualified)) && disabledReason
+                  ? "disabled-reason"
+                  : undefined
+              }
+              // Short on screen, in full for a screen reader, whose name must include the visible text.
+              aria-label={result.isDisqualified ? "Ta bort diskvalificering" : "Diskvalificera"}
+              // Red outline for the destructive action; the label says it too, so colour is not the only cue.
+              className={`${actionButtonClass} ${result.isDisqualified ? "" : "border-red-700 text-red-700"}`}
+            >
+              {result.isDisqualified ? "Ta bort disk" : "Disk"}
+            </button>
+            <button type="button" disabled={nextDisabled} onClick={onNext} className={`${actionButtonClass} ml-auto`}>
+              Nästa
+            </button>
+          </div>
+        </div>
       </div>
 
       {error && (

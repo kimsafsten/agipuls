@@ -230,6 +230,65 @@ describe("ResultEntry", () => {
     });
   });
 
+  describe("the colour of a row", () => {
+    async function rows() {
+      return screen.findAllByRole("button", { name: /·.*(erik|anna)/i });
+    }
+
+    it("is green for a dog that has finished its run, and red for one that did not come", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.45 }, second: { attendanceStatus: 1 } }));
+
+      renderResultEntry();
+
+      const [first, second] = await rows();
+      expect(first).toHaveClass("bg-green-100");
+      expect(second).toHaveClass("bg-red-100");
+    });
+
+    it("is green for a disqualified run too, as the dog is done", async () => {
+      mockApi(makeData({ second: { isDisqualified: true } }));
+
+      renderResultEntry();
+
+      const [first, second] = await rows();
+      expect(second).toHaveClass("bg-green-100");
+      expect(first).not.toHaveClass("bg-green-100");
+    });
+
+    it("leaves a dog that is still to run uncoloured", async () => {
+      mockApi(makeData({ first: { timeSeconds: 32.45 } }));
+
+      renderResultEntry();
+
+      const [, second] = await rows();
+      expect(second).not.toHaveClass("bg-green-100");
+      expect(second).not.toHaveClass("bg-red-100");
+    });
+
+    it("leaves a struck entry uncoloured", async () => {
+      mockApi(makeData({ firstStruck: true, first: { timeSeconds: 32.45 } }));
+
+      renderResultEntry();
+
+      const [first] = await rows();
+      expect(first).not.toHaveClass("bg-green-100");
+      expect(first).not.toHaveClass("bg-red-100");
+    });
+
+    it("turns a row green once its run has been saved", async () => {
+      mockApi(makeData(), { ...baseResult, timeSeconds: 32.45, isCompleted: true, rowVersion: "v2" });
+      const user = userEvent.setup();
+      renderResultEntry();
+      const [first] = await rows();
+      expect(first).not.toHaveClass("bg-green-100");
+
+      await user.type(screen.getByLabelText("Tid (sekunder)"), "32,45");
+      await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+      await waitFor(() => expect(first).toHaveClass("bg-green-100"));
+    });
+  });
+
   it("shows a dash for an entry that has not been scored and marks not-arrived ones", async () => {
     mockApi(makeData({ second: { attendanceStatus: 1 } }));
 
@@ -1442,6 +1501,21 @@ describe("ResultEntry layout", () => {
 
     await rowOf("buster");
     expect(matchMedia).toHaveBeenCalledWith("(min-width: 64rem)");
+  });
+
+  it("puts the counters and the time side by side in the list, and stacks them beside it", async () => {
+    mockNarrowScreen();
+    mockApi(makeData());
+    const { unmount } = renderResultEntry();
+    const panelLayout = async () =>
+      (await screen.findByRole("group", { name: "5-fel" })).parentElement!.parentElement!;
+    expect(await panelLayout()).toHaveClass("sm:grid-cols-2");
+    unmount();
+    vi.restoreAllMocks();
+
+    mockApi(makeData());
+    renderResultEntry();
+    expect(await panelLayout()).not.toHaveClass("sm:grid-cols-2");
   });
 
   it("scrolls to the selected row when another dog is selected on a wide screen", async () => {

@@ -154,6 +154,49 @@ describe("ResultControls", () => {
     expect(screen.getByRole("button", { name: "Diskvalificera" })).toHaveClass("border-red-700");
   });
 
+  it("says only 'Disk' on the disqualify button, but is named in full for a screen reader", () => {
+    renderControls();
+
+    const button = screen.getByRole("button", { name: "Diskvalificera" });
+    expect(button).toHaveTextContent(/^Disk$/);
+  });
+
+  it("says 'Ta bort disk' on the button that undoes it, and its name starts with that", () => {
+    renderControls({ entry: makeEntry({ isDisqualified: true }) });
+
+    const button = screen.getByRole("button", { name: "Ta bort diskvalificering" });
+    expect(button).toHaveTextContent(/^Ta bort disk$/);
+    expect(button.getAttribute("aria-label")).toMatch(/^Ta bort disk/);
+  });
+
+  it("shows a completed run as a green 'Klar' box", () => {
+    renderControls({ entry: makeEntry({ timeSeconds: 32.45, isCompleted: true }) });
+
+    expect(screen.getByText("Klar")).toHaveClass("bg-green-100", "border-green-700");
+  });
+
+  // The counters and the time are two groups, side by side when the panel is as wide as the list.
+  const layoutOf = (name: string) => screen.getByRole("group", { name }).parentElement!.parentElement!;
+
+  it("stacks the counters and the time by default", () => {
+    renderControls();
+
+    expect(layoutOf("5-fel")).not.toHaveClass("sm:grid-cols-2");
+    expect(screen.getByRole("group", { name: "5-fel" }).parentElement).not.toHaveClass("sm:pt-7");
+  });
+
+  it("puts the counters and the time side by side when asked to", () => {
+    renderControls({ twoColumns: true });
+
+    expect(layoutOf("5-fel")).toHaveClass("sm:grid-cols-2");
+    // Lowered by the height of the time field's label, so that the counters are level with the field.
+    expect(screen.getByRole("group", { name: "5-fel" }).parentElement).toHaveClass("sm:pt-7");
+    expect(layoutOf("5-fel")).toContainElement(screen.getByRole("button", { name: "Spara tid" }));
+    // The disqualify button is on the time's side, not the counters'.
+    const counters = screen.getByRole("group", { name: "5-fel" }).parentElement!;
+    expect(counters).not.toContainElement(screen.getByRole("button", { name: "Diskvalificera" }));
+  });
+
   it("does not outline the button that undoes a disqualification in red", () => {
     renderControls({ entry: makeEntry({ isDisqualified: true }) });
 

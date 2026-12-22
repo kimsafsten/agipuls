@@ -57,6 +57,16 @@ function nextUnscored(entries: ResultEntryDto[], currentId: string): ResultEntry
   return [...entries.slice(index + 1), ...entries.slice(0, index)].find(isUnscored);
 }
 
+// Green once the run is over, disqualified or not, red for a dog that did not come, so that the rows
+// still to run are the ones left uncoloured. The status text says the same in words, so colour is not the only cue.
+function rowColor(entry: ResultEntryDto): string {
+  const r = entry.result;
+  if (entry.isStruck || !r) return "";
+  if (r.attendanceStatus === NOT_ARRIVED) return "bg-red-100";
+  if (r.isCompleted || r.isDisqualified) return "bg-green-100";
+  return "";
+}
+
 function statusText(entry: ResultEntryDto, drafts: Record<string, string>): string {
   const r = entry.result;
   if (entry.isStruck) return "Struken";
@@ -382,6 +392,8 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         onAction={(action) => perform(selected, action)}
         nextDisabled={busy || !isRunOver(selected) || !next}
         onNext={() => next && select(next.entryId)}
+        // In the list, the panel is as wide as the list; beside it, it is narrower.
+        twoColumns={!isWide}
       />
       {!isWide && referenceTimeBox}
     </>
@@ -447,7 +459,8 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
               ref={entry.entryId === selected?.entryId ? rowRef : undefined}
               onClick={() => select(entry.entryId)}
               aria-current={entry.entryId === selected?.entryId ? "true" : undefined}
-              className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium"
+              // The selected row's tint comes later in the stylesheet, so it wins over the colour of the status.
+              className={`flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium ${rowColor(entry)}`}
             >
               <span className="w-8 font-medium text-navy">{entry.startNumber ?? "–"}</span>
               {/* The handler on a line of their own: in a narrow column one line broke in the middle of the
