@@ -188,7 +188,10 @@ namespace AgiPuls.Api.Controllers
             return new PublicStartListDto(classInfo, published, rows);
         }
 
-        // Lists only the classes that have results to show. ResultsMayChange is true while a class
+        // Lists only the classes that have results to show: started or finished, with at least one entry
+        // that is not struck (the same count as the entry count of the class list). A class without
+        // entries has nothing to show and is left out, even if the secretariat has finished it; it
+        // appears if an entry arrives later. ResultsMayChange is true while a class
         // that is not Finished remains, hidden ones included: it may still start, and a competition
         // without classes may still get some. It is false once every class is finished, and for a competition that ended before yesterday, so an
         // abandoned draft doesn't keep every open page polling forever.
@@ -203,7 +206,8 @@ namespace AgiPuls.Api.Controllers
 
             var classes = await db.Classes
                 .Where(c => c.CompetitionId == competitionId
-                    && (c.Status == ClassStatus.Started || c.Status == ClassStatus.Finished))
+                    && (c.Status == ClassStatus.Started || c.Status == ClassStatus.Finished)
+                    && db.Entries.Any(e => e.ClassId == c.Id && !e.IsStruck))
                 .OrderBy(c => c.Type).ThenBy(c => c.Level).ThenBy(c => c.CustomLevelName).ThenBy(c => c.SizeCategory)
                 .Select(c => new PublicClassDto(
                     c.Id, c.Type, c.Level, c.CustomLevelName, c.SizeCategory, c.JudgeName, c.Status))

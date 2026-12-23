@@ -89,6 +89,18 @@ describe("StartList", () => {
     expect(await screen.findByText(/inga anmälningar/i)).toBeInTheDocument();
   });
 
+  // The secretariat has to be able to close out an empty class, so it must not be blocked or explained away (#173).
+  it("lets a class with no entries be drawn and published, with no reason given", async () => {
+    mockApi({ withEntries: false });
+
+    renderStartList();
+
+    const publish = await screen.findByRole("button", { name: "Publicera startlista" });
+    expect(publish).toBeEnabled();
+    expect(publish).not.toHaveAttribute("aria-describedby");
+    expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeEnabled();
+  });
+
   it("renders the entries ordered by start number", async () => {
     mockApi();
 

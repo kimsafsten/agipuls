@@ -21,8 +21,10 @@ const openButtonClass = `${buttonClass} bg-white text-purple hover:border-purple
 // A finished class: the lock and the colour only back up the status text next to the class name.
 const finishedButtonClass = `${buttonClass} border-green-700 bg-green-50 font-medium text-green-900 hover:border-green-900`;
 
+// A class without entries has no results to show, and the results page leaves it out, so the row links to
+// nothing there and says nothing about "Pågår" or "Avslutad". It stays in the list: it is still on offer.
 function hasResults(c: PublicEntryClassDto): boolean {
-  return c.status === CLASS_STATUS.Started || c.status === CLASS_STATUS.Finished;
+  return (c.status === CLASS_STATUS.Started || c.status === CLASS_STATUS.Finished) && c.entryCount > 0;
 }
 
 // Only a class that is under way or done has a status worth telling; before that the buttons say it.
