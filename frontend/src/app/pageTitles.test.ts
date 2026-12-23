@@ -6,6 +6,8 @@ import { metadata as secretary } from "./secretary/layout";
 import { metadata as privacy } from "./(public)/integritet/page";
 import LoginLayout, { metadata as loginLayout } from "./(public)/login/layout";
 import RegisterLayout, { metadata as registerLayout } from "./(public)/register/layout";
+import ForgotPasswordLayout, { metadata as forgotPasswordLayout } from "./(public)/forgot-password/layout";
+import ResetPasswordLayout, { metadata as resetPasswordLayout } from "./(public)/reset-password/layout";
 import CompetitionLayout, { metadata as competitionLayout } from "./(public)/competitions/[id]/layout";
 import StartListLayout, { metadata as startListLayout } from "./(public)/competitions/[id]/classes/[classId]/layout";
 import CompetitionResultsLayout, { metadata as competitionResultsLayout } from "./(public)/competitions/[id]/results/layout";
@@ -21,6 +23,8 @@ import SecretaryClassLayout, { metadata as secretaryClassLayout } from "./secret
 const layouts = [
   [LoginLayout, loginLayout],
   [RegisterLayout, registerLayout],
+  [ForgotPasswordLayout, forgotPasswordLayout],
+  [ResetPasswordLayout, resetPasswordLayout],
   [CompetitionLayout, competitionLayout],
   [StartListLayout, startListLayout],
   [CompetitionResultsLayout, competitionResultsLayout],

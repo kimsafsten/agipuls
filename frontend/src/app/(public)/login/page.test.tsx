@@ -104,6 +104,12 @@ describe("LoginPage", () => {
     expect(options?.timeoutMs).toBeGreaterThan(REQUEST_TIMEOUT_MS);
   });
 
+  it("links to the page for a forgotten password", () => {
+    render(<LoginPage />);
+
+    expect(screen.getByRole("link", { name: /glömt lösenord/i })).toHaveAttribute("href", "/forgot-password");
+  });
+
   it("links to the registration page", () => {
     render(<LoginPage />);
 

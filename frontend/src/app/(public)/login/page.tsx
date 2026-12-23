@@ -80,6 +80,12 @@ export default function LoginPage() {
       </button>
 
       <p className="text-sm">
+        <Link href="/forgot-password" className="underline">
+          Glömt lösenord?
+        </Link>
+      </p>
+
+      <p className="text-sm">
         Ny förening?{" "}
         <Link href="/register" className="underline">
           Skapa konto
