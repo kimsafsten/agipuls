@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace AgiPuls.Api.Tests;
 
-public class SecretarySessionTests
+public class AccountSessionTests
 {
     private static readonly JwtTokenService TokenService = new(Options.Create(new JwtOptions
     {
@@ -66,7 +66,7 @@ public class SecretarySessionTests
         var secretary = await AddSecretary(db);
         var user = Read(TokenService.CreateToken(secretary));
 
-        Assert.True(await SecretarySession.IsStillValidAsync(user, db));
+        Assert.True(await AccountSession.IsStillValidAsync(user, db));
     }
 
     [Fact]
@@ -79,8 +79,8 @@ public class SecretarySessionTests
         await CreateAdminController(db, secretary.OrganizerId).ResetPassword(secretary.Id, new("NewPass456!"));
         var after = Read(TokenService.CreateToken(secretary));
 
-        Assert.False(await SecretarySession.IsStillValidAsync(before, db));
-        Assert.True(await SecretarySession.IsStillValidAsync(after, db));
+        Assert.False(await AccountSession.IsStillValidAsync(before, db));
+        Assert.True(await AccountSession.IsStillValidAsync(after, db));
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public class SecretarySessionTests
 
         await CreateAdminController(db, secretary.OrganizerId).Update(secretary.Id, new("bertil"));
 
-        Assert.True(await SecretarySession.IsStillValidAsync(user, db));
+        Assert.True(await AccountSession.IsStillValidAsync(user, db));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class SecretarySessionTests
 
         await CreateAdminController(db, secretary.OrganizerId).Delete(secretary.Id);
 
-        Assert.False(await SecretarySession.IsStillValidAsync(user, db));
+        Assert.False(await AccountSession.IsStillValidAsync(user, db));
     }
 
     // Tokens issued before the stamp was introduced.
@@ -119,16 +119,97 @@ public class SecretarySessionTests
             new Claim(ClaimTypes.NameIdentifier, secretary.Id.ToString()),
         ], "Test"));
 
-        Assert.False(await SecretarySession.IsStillValidAsync(user, db));
+        Assert.False(await AccountSession.IsStillValidAsync(user, db));
+    }
+
+    private static async Task<Organizer> AddOrganizer(AgiPulsDbContext db)
+    {
+        var organizer = new Organizer { Name = "Club", Email = "admin@example.com", PasswordHash = "x" };
+        db.Organizers.Add(organizer);
+        await db.SaveChangesAsync();
+        return organizer;
     }
 
     [Fact]
-    public async Task AnAdminTokenIsNotCheckedAgainstASecretaryAccount()
+    public async Task ATokenForAnUnchangedOrganizerIsValid()
     {
         using var db = CreateDb();
-        var organizer = new Organizer { Name = "Club", Email = "admin@example.com", PasswordHash = "x" };
+        var organizer = await AddOrganizer(db);
         var user = Read(TokenService.CreateToken(organizer));
 
-        Assert.True(await SecretarySession.IsStillValidAsync(user, db));
+        Assert.True(await AccountSession.IsStillValidAsync(user, db));
+    }
+
+    [Fact]
+    public async Task ChangingTheOrganizersStampEndsOnlyTheEarlierSessions()
+    {
+        using var db = CreateDb();
+        var organizer = await AddOrganizer(db);
+        var before = Read(TokenService.CreateToken(organizer));
+
+        organizer.SecurityStamp = Guid.NewGuid();
+        await db.SaveChangesAsync();
+        var after = Read(TokenService.CreateToken(organizer));
+
+        Assert.False(await AccountSession.IsStillValidAsync(before, db));
+        Assert.True(await AccountSession.IsStillValidAsync(after, db));
+    }
+
+    [Fact]
+    public async Task DeletingTheOrganizerEndsTheSession()
+    {
+        using var db = CreateDb();
+        var organizer = await AddOrganizer(db);
+        var user = Read(TokenService.CreateToken(organizer));
+
+        db.Organizers.Remove(organizer);
+        await db.SaveChangesAsync();
+
+        Assert.False(await AccountSession.IsStillValidAsync(user, db));
+    }
+
+    // Tokens issued before the organizer had a stamp.
+    [Fact]
+    public async Task AnAdminTokenWithoutAStampIsNotValid()
+    {
+        using var db = CreateDb();
+        var organizer = await AddOrganizer(db);
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.Role, "Admin"),
+            new Claim(ClaimTypes.NameIdentifier, organizer.Id.ToString()),
+        ], "Test"));
+
+        Assert.False(await AccountSession.IsStillValidAsync(user, db));
+    }
+
+    [Fact]
+    public async Task ASecretaryTokenIsNotCheckedAgainstAnOrganizerWithTheSameId()
+    {
+        using var db = CreateDb();
+        var organizer = await AddOrganizer(db);
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.Role, "Secretary"),
+            new Claim(ClaimTypes.NameIdentifier, organizer.Id.ToString()),
+            new Claim(AccountSession.SecurityStampClaim, organizer.SecurityStamp.ToString()),
+        ], "Test"));
+
+        Assert.False(await AccountSession.IsStillValidAsync(user, db));
+    }
+
+    [Fact]
+    public async Task ATokenWithAnUnknownRoleIsNotValid()
+    {
+        using var db = CreateDb();
+        var organizer = await AddOrganizer(db);
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(ClaimTypes.Role, "Guest"),
+            new Claim(ClaimTypes.NameIdentifier, organizer.Id.ToString()),
+            new Claim(AccountSession.SecurityStampClaim, organizer.SecurityStamp.ToString()),
+        ], "Test"));
+
+        Assert.False(await AccountSession.IsStillValidAsync(user, db));
     }
 }

@@ -44,6 +44,7 @@ public class JwtTokenServiceTests
 
         Assert.True(principal.IsInRole("Admin"));
         Assert.Equal(organizer.Id.ToString(), principal.FindFirstValue("OrganizerId"));
+        Assert.Equal(organizer.SecurityStamp.ToString(), principal.FindFirstValue(AccountSession.SecurityStampClaim));
     }
 
     [Fact]

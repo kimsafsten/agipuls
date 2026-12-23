@@ -16,7 +16,7 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221142247_AddSecretarySecurityStamp";
+    public override string LastMigrationId => "20261223083350_AddPasswordResetTokens";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -255,12 +255,45 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<Guid>("SecurityStamp")
+                    .HasColumnType("uuid");
+
                 b.HasKey("Id");
 
                 b.HasIndex("Email")
                     .IsUnique();
 
                 b.ToTable("Organizers");
+            });
+
+        modelBuilder.Entity("AgiPuls.Api.Models.PasswordResetToken", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("OrganizerId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTimeOffset?>("UsedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("OrganizerId");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.ToTable("PasswordResetTokens");
             });
 
         modelBuilder.Entity("AgiPuls.Api.Models.Result", b =>
@@ -488,6 +521,15 @@ partial class AgiPulsDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Dog");
+            });
+
+        modelBuilder.Entity("AgiPuls.Api.Models.PasswordResetToken", b =>
+            {
+                b.HasOne("AgiPuls.Api.Models.Organizer", null)
+                    .WithMany()
+                    .HasForeignKey("OrganizerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("AgiPuls.Api.Models.Result", b =>

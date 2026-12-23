@@ -68,7 +68,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             OnTokenValidated = async context =>
             {
                 var db = context.HttpContext.RequestServices.GetRequiredService<AgiPulsDbContext>();
-                if (!await SecretarySession.IsStillValidAsync(context.Principal!, db))
+                if (!await AccountSession.IsStillValidAsync(context.Principal!, db))
                 {
                     context.Fail("The session has ended.");
                 }

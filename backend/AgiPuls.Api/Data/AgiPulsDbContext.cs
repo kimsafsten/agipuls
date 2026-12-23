@@ -7,6 +7,7 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
 {
     public DbSet<Organizer> Organizers => Set<Organizer>();
     public DbSet<Secretary> Secretaries => Set<Secretary>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Competition> Competitions => Set<Competition>();
     public DbSet<RuleSet> RuleSets => Set<RuleSet>();
     public DbSet<Class> Classes => Set<Class>();
@@ -22,6 +23,24 @@ public class AgiPulsDbContext(DbContextOptions<AgiPulsDbContext> options) : DbCo
             .HasOne<Organizer>()
             .WithMany()
             .HasForeignKey(s => s.OrganizerId);
+
+        modelBuilder.Entity<PasswordResetToken>()
+            .HasOne<Organizer>()
+            .WithMany()
+            .HasForeignKey(t => t.OrganizerId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PasswordResetToken>()
+            .Property(t => t.TokenHash)
+            .HasMaxLength(PasswordResetToken.TokenHashLength);
+
+        // A link is found by its hash, and the same hash can't belong to two links.
+        modelBuilder.Entity<PasswordResetToken>()
+            .HasIndex(t => t.TokenHash)
+            .IsUnique();
+
+        modelBuilder.Entity<PasswordResetToken>()
+            .HasIndex(t => t.OrganizerId);
 
         modelBuilder.Entity<Competition>()
             .HasOne<Organizer>()
