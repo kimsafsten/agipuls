@@ -6,6 +6,7 @@ import {
   releaseClassLock,
   releaseClassLockNow,
   setHeldClass,
+  setLockConfirmed,
 } from "@/lib/classLock";
 
 export const HEARTBEAT_MS = 20_000;
@@ -34,12 +35,14 @@ export function useClassLock(classId: string, enabled: boolean) {
         await acquireClassLock(classId, takeOver);
         held.current = true;
         displaced.current = false;
+        setLockConfirmed(classId, true);
         setState({ status: "held" });
         return true;
       } catch (err) {
         if (err instanceof ApiError && err.status === 423) {
           displaced.current ||= held.current;
           held.current = false;
+          setLockConfirmed(classId, false);
           const { holderName } = JSON.parse(err.message) as { holderName: string };
           setState({ status: "taken", holderName, tookOver: displaced.current });
         } else {
