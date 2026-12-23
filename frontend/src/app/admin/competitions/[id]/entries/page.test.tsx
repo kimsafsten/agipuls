@@ -477,6 +477,121 @@ describe("EntriesPage", () => {
   });
 });
 
+describe("EntriesPage search", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+    vi.restoreAllMocks();
+  });
+
+  const searchLabel = "Sök hund, förare, e-post eller klass";
+
+  it("narrows the list as a search is typed, and says how many are shown", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText("2 anmälningar")).toHaveAttribute("role", "status");
+    await user.type(screen.getByLabelText(searchLabel), "erik");
+
+    expect(screen.getByText("Buster")).toBeInTheDocument();
+    expect(screen.queryByText("Rex")).not.toBeInTheDocument();
+    expect(await screen.findByText("Visar 1 av 2 anmälningar")).toBeInTheDocument();
+  });
+
+  it("finds an entry by words from different fields", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(await screen.findByLabelText(searchLabel), "anna blåbär");
+
+    expect(screen.getByText("Rex")).toBeInTheDocument();
+    expect(screen.queryByText("Buster")).not.toBeInTheDocument();
+  });
+
+  it("finds an entry by email", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(await screen.findByLabelText(searchLabel), "erik@example");
+
+    expect(screen.getByText("Buster")).toBeInTheDocument();
+    expect(screen.queryByText("Rex")).not.toBeInTheDocument();
+  });
+
+  it("says so when no entry matches, and clears the search on request", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    const field = await screen.findByLabelText(searchLabel);
+    await user.type(field, "finns inte");
+
+    expect(screen.getByText(/Ingen anmälan matchar sökningen/)).toBeInTheDocument();
+    expect(await screen.findByText("Visar 0 av 2 anmälningar")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Rensa sökningen" }));
+
+    expect(field).toHaveValue("");
+    expect(screen.getByText("Rex")).toBeInTheDocument();
+    expect(screen.getByText("Buster")).toBeInTheDocument();
+    expect(screen.queryByText(/Ingen anmälan matchar sökningen/)).not.toBeInTheDocument();
+  });
+
+  it("counts the struck entries among the ones shown", async () => {
+    mockApi([{ ...entries[0], isStruck: true }, entries[1]]);
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText("2 anmälningar, varav 1 struken")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(searchLabel), "rex");
+    expect(await screen.findByText("Visar 1 av 2 anmälningar, varav 1 struken")).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(searchLabel));
+    await user.type(screen.getByLabelText(searchLabel), "buster");
+    expect(await screen.findByText("Visar 1 av 2 anmälningar")).toBeInTheDocument();
+  });
+
+  it("clears the search after an entry is added, so that the new entry can't be hidden by it", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(await screen.findByLabelText(searchLabel), "buster");
+    expect(screen.queryByText("Rex")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "+ Lägg till anmälan" }));
+    await user.click(await screen.findByText("stub-add-entry"));
+
+    await waitFor(() => expect(screen.getByLabelText(searchLabel)).toHaveValue(""));
+    expect(screen.getByText("Rex")).toBeInTheDocument();
+  });
+
+  it("says 'strukna' for several struck entries", async () => {
+    mockApi([
+      { ...entries[0], isStruck: true },
+      { ...entries[1], isStruck: true },
+    ]);
+    renderPage();
+    expect(await screen.findByText("2 anmälningar, varav 2 strukna")).toBeInTheDocument();
+  });
+
+  it("says '1 anmälan' for a single entry", async () => {
+    mockApi([entries[0]]);
+    renderPage();
+    expect(await screen.findByText("1 anmälan")).toBeInTheDocument();
+  });
+
+  it("has no search field when there are no entries", async () => {
+    mockApi([]);
+    renderPage();
+
+    expect(await screen.findByText("Inga anmälningar än.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(searchLabel)).not.toBeInTheDocument();
+  });
+});
+
 describe("EntriesPage moving an entry", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
@@ -501,6 +616,25 @@ describe("EntriesPage moving an entry", () => {
     await user.click(button);
 
     expect(screen.getByText(/kan bara kopieras/i)).toBeInTheDocument();
+  });
+
+  it("keeps the row with an open panel when a search would hide it, with what was filled in", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (path: string) =>
+      path.endsWith("/classes") ? twoClasses : entries,
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    const buttons = await screen.findAllByRole("button", { name: "Flytta/kopiera" });
+    await waitFor(() => expect(buttons[0]).toBeEnabled());
+    await user.click(buttons[0]);
+    await user.selectOptions(screen.getByLabelText(/ny klass/i), "c2");
+
+    await user.type(screen.getByLabelText("Sök hund, förare, e-post eller klass"), "buster");
+
+    expect(screen.getByText("Rex")).toBeInTheDocument();
+    expect(screen.getByLabelText(/ny klass/i)).toHaveValue("c2");
+    expect(await screen.findByText("Visar 2 av 2 anmälningar")).toBeInTheDocument();
   });
 
   it("duplicates an entry and says where the dog was added", async () => {
