@@ -1,3 +1,6 @@
 # These run on the Linux server, so they keep LF line endings on Windows too.
 *.sh text eol=lf
 deploy/** text eol=lf
+
+# The import template is served as it is, so git must never touch its bytes.
+*.xlsx binary

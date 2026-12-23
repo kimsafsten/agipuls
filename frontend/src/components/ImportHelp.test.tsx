@@ -28,12 +28,17 @@ describe("ImportHelp", () => {
     expect(details).toHaveAttribute("open");
   });
 
-  it("describes every column the import needs", () => {
+  it("describes every column the import needs, in the order of the template", () => {
     render(<ImportHelp />);
 
-    for (const column of REQUIRED_COLUMNS) {
-      expect(screen.getByText(column)).toBeInTheDocument();
-    }
+    const described = screen.getAllByRole("rowheader").map((cell) => cell.textContent);
+    expect(described).toEqual(REQUIRED_COLUMNS);
+  });
+
+  it("says that the breed column must exist even though its cells may be empty", () => {
+    render(<ImportHelp />);
+
+    expect(screen.getByText(/Kolumnen måste finnas, men cellen kan lämnas tom/)).toBeInTheDocument();
   });
 
   it("says how to write the classes and the size", () => {

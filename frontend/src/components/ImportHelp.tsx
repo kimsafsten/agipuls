@@ -9,7 +9,7 @@ const COLUMNS = [
   { name: "Förarens efternamn", help: "Förarens efternamn." },
   { name: "Epost", help: "Förarens e-postadress." },
   { name: "Hundens tilltalsnamn", help: "Hundens namn." },
-  { name: "Hundens ras (valfri)", help: "Rasen. Kan lämnas tom." },
+  { name: "Hundens ras (valfri)", help: "Rasen. Kolumnen måste finnas, men cellen kan lämnas tom." },
   {
     name: "Född",
     help: "Hundens födelsedatum, till exempel 2021-05-03 eller 03.05.2021. Bara årtalet (2021) går också.",
@@ -32,7 +32,7 @@ export default function ImportHelp() {
         </p>
 
         <ul className="mt-3 list-disc pl-5">
-          <li>Rubrikerna ska stå på första raden i filens första blad. Ordningen spelar ingen roll, och extra kolumner hoppas över.</li>
+          <li>Rubrikerna ska stå på första raden med innehåll i filens första blad. Ordningen spelar ingen roll, och extra kolumner hoppas över.</li>
           <li>Klasserna måste redan finnas i tävlingen. Storleken kommer från kolumnen &quot;Hundens storlek&quot;.</li>
           <li>Filen ska vara en .xlsx-fil på högst 1 MB med högst 2 000 rader.</li>
           <li>En rad som inte går att importera hoppas över. Efteråt visas vilka rader det gällde och varför.</li>
