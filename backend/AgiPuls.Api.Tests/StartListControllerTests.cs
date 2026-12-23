@@ -602,6 +602,36 @@ public class StartListControllerTests
     }
 
     [Fact]
+    public async Task ListForCompetition_CarriesTheDateAndTheCourseLengthAndReferenceTimeWhenKnown()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var knownId = await SeedClassAsync(db, competitionId);
+        await SeedClassAsync(db, competitionId);
+        var known = await db.Classes.FindAsync(knownId);
+        known!.CourseLength = 150;
+        known.ReferenceTime = 40.5m;
+        known.ReferenceTimeConfirmed = true;
+        known.SizeCategory = SizeCategory.S;
+        await db.SaveChangesAsync();
+
+        var controller = CreateController(db, organizerId);
+        var result = await controller.ListForCompetition(competitionId);
+
+        var lists = result.Value!;
+        Assert.All(lists, l => Assert.Equal(new DateOnly(2027, 5, 1), l.ClassInfo.CompetitionDate));
+        var withValues = lists.Single(l => l.ClassId == knownId);
+        Assert.Equal(150, withValues.ClassInfo.CourseLength);
+        Assert.Equal(40.5m, withValues.ClassInfo.ReferenceTime);
+        Assert.True(withValues.ClassInfo.ReferenceTimeConfirmed);
+        var without = lists.Single(l => l.ClassId != knownId);
+        Assert.Null(without.ClassInfo.CourseLength);
+        Assert.Null(without.ClassInfo.ReferenceTime);
+        Assert.False(without.ClassInfo.ReferenceTimeConfirmed);
+    }
+
+    [Fact]
     public async Task ListForCompetition_OrdersClassesByTypeThenLevelThenSize()
     {
         using var db = CreateDb();

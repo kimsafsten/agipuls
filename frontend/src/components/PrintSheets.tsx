@@ -4,9 +4,10 @@ import AwardMark from "@/components/AwardMark";
 import AwardRules from "@/components/AwardRules";
 import { faultBreakdown } from "@/components/ResultTable";
 import Struck from "@/components/Struck";
+import { formatDate } from "@/lib/formatDate";
 import { formatSeconds } from "@/lib/parseDecimal";
 import { SCORE_STATE, type PublicClassResultsDto } from "@/lib/publicResults";
-import type { CompetitionStartListDto, StartListEntryDto } from "@/lib/startList";
+import type { ClassInfoDto, CompetitionStartListDto, StartListEntryDto } from "@/lib/startList";
 
 type SheetProps = { list: CompetitionStartListDto };
 
@@ -36,7 +37,7 @@ function Sheet({
                 {title} · {classLabel({ id: classId, ...classInfo })}
               </h2>
               <p className="text-gray-700">
-                {classInfo.competitionName}
+                {classInfo.competitionName} · {formatDate(classInfo.competitionDate)}
                 {classInfo.judgeName && <> · Domare: {classInfo.judgeName}</>}
               </p>
               {headingExtra}
@@ -84,8 +85,16 @@ export function StartListSheet({ list }: SheetProps) {
 // In the same order as the secretary enters them on the tablet.
 const FILL_IN_COLUMNS = ["Vägringar", "5-fel", "Tid", "Status"];
 const CELL_CLASS = "border border-gray-500 px-2";
-// Set once per class, and needed to work out time faults.
-const CLASS_FIELDS = ["Banlängd (meter)", "Referenstid (sekunder)"];
+// Set once per class, and needed to work out time faults. Filled in when they are already known,
+// otherwise left for the secretary to write. A reference time that is not confirmed yet can still
+// be changed, so it is marked on the paper.
+function classFields({ courseLength, referenceTime, referenceTimeConfirmed }: ClassInfoDto) {
+  const time = referenceTime === null ? null : formatSeconds(referenceTime);
+  return [
+    { label: "Banlängd (meter)", value: courseLength },
+    { label: "Referenstid (sekunder)", value: time !== null && !referenceTimeConfirmed ? `${time} (ej bekräftad)` : time },
+  ];
+}
 
 // The paper backup for the secretary, with empty cells to write the results in.
 export function SecretaryFormSheet({ list }: SheetProps) {
@@ -96,9 +105,9 @@ export function SecretaryFormSheet({ list }: SheetProps) {
       columnCount={2 + FILL_IN_COLUMNS.length}
       headingExtra={
         <p className="mt-4 flex flex-wrap gap-x-10 gap-y-4">
-          {CLASS_FIELDS.map((field) => (
-            <span key={field} className="flex gap-2">
-              {field}: <span className="w-32 border-b border-gray-500" />
+          {classFields(list.classInfo).map(({ label, value }) => (
+            <span key={label} className="flex gap-2">
+              {label}: <span className="min-w-32 border-b border-gray-500 px-1">{value}</span>
             </span>
           ))}
         </p>

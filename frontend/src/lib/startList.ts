@@ -9,6 +9,10 @@ export type ClassInfoDto = {
   status: number;
   competitionId: string;
   competitionName: string;
+  competitionDate: string;
+  courseLength: number | null;
+  referenceTime: number | null;
+  referenceTimeConfirmed: boolean;
   prize: AwardSettingDto;
   rosette: AwardSettingDto;
 };
