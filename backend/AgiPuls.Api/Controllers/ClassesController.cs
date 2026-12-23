@@ -31,19 +31,24 @@ namespace AgiPuls.Api.Controllers
                 c.RuleSetId, c.JudgeName, c.CourseLength, c.ReferenceTime, c.Status);
         }
 
-        // The class list also says how many are entered in each size. ClassDto is shared with the endpoints
-        // that change a class, which have no use for the count, so the list has a record of its own. It extends
-        // ClassDto, so a field added to ClassDto reaches the list without a second edit.
+        // The class list also says how many are entered in each size, and whether the start order has been drawn.
+        // ClassDto is shared with the endpoints that change a class, which have no use for these, so the list has
+        // a record of its own. It extends ClassDto, so a field added to ClassDto reaches the list without a second edit.
         public record ClassListItemDto : ClassDto
         {
-            public ClassListItemDto(ClassDto classDto, int entryCount) : base(classDto)
+            public ClassListItemDto(ClassDto classDto, int entryCount, bool isDrawn) : base(classDto)
             {
                 EntryCount = entryCount;
+                IsDrawn = isDrawn;
             }
 
             public int EntryCount { get; }
 
-            public static ClassListItemDto FromModel(Class c, int entryCount) => new(ClassDto.FromModel(c), entryCount);
+            // Once the start order is drawn, entries have start numbers. Before it is published they are the order.
+            public bool IsDrawn { get; }
+
+            public static ClassListItemDto FromModel(Class c, int entryCount, bool isDrawn) =>
+                new(ClassDto.FromModel(c), entryCount, isDrawn);
         }
 
         public record CreateClassGroupRequest(ClassType Type, ClassLevel Level, string? CustomLevelName, Guid RuleSetId, string? JudgeName);
@@ -66,10 +71,15 @@ namespace AgiPuls.Api.Controllers
             var rows = await Db.Classes
                 .Where(c => c.CompetitionId == competitionId)
                 .OrderBy(c => c.Type).ThenBy(c => c.Level).ThenBy(c => c.SizeCategory)
-                .Select(c => new { Class = c, EntryCount = Db.Entries.Count(e => e.ClassId == c.Id && !e.IsStruck) })
+                .Select(c => new
+                {
+                    Class = c,
+                    EntryCount = Db.Entries.Count(e => e.ClassId == c.Id && !e.IsStruck),
+                    IsDrawn = Db.Entries.Any(e => e.ClassId == c.Id && e.StartNumber != null),
+                })
                 .ToListAsync();
 
-            return rows.Select(r => ClassListItemDto.FromModel(r.Class, r.EntryCount)).ToList();
+            return rows.Select(r => ClassListItemDto.FromModel(r.Class, r.EntryCount, r.IsDrawn)).ToList();
         }
 
         [HttpPost("competitions/{competitionId}/classes")]

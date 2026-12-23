@@ -5,10 +5,10 @@ import { SWRConfig } from "swr";
 import StartList from "./StartList";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 
-function renderStartList(onStatusMayHaveChanged?: () => void) {
+function renderStartList(onClassMayHaveChanged?: () => void) {
   return render(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <StartList classId="class-1" onStatusMayHaveChanged={onStatusMayHaveChanged} />
+      <StartList classId="class-1" onClassMayHaveChanged={onClassMayHaveChanged} />
     </SWRConfig>,
   );
 }
@@ -159,6 +159,20 @@ describe("StartList", () => {
     );
   });
 
+  it("tells the page when the start order has been drawn", async () => {
+    mockApi({ generated: false });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const onClassMayHaveChanged = vi.fn();
+    const user = userEvent.setup();
+    renderStartList(onClassMayHaveChanged);
+
+    await screen.findByText(/buster/i);
+    expect(onClassMayHaveChanged).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Lotta startordning" }));
+
+    await waitFor(() => expect(onClassMayHaveChanged).toHaveBeenCalledTimes(1));
+  });
+
   it("draws the start order only once, and then lets the entries be moved", async () => {
     mockApi();
 
@@ -179,21 +193,23 @@ describe("StartList", () => {
   });
 
   it.each([
-    [409, "Klassen ändrades under lottningen."],
-    [500, "Kunde inte lotta startordningen."],
-  ])("says so when the draw fails with %i", async (status, message) => {
+    [409, "Klassen ändrades under lottningen.", 1],
+    [500, "Kunde inte lotta startordningen.", 0],
+  ])("says so when the draw fails with %i, and tells the page only if the class was changed", async (status, message, told) => {
     vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
       if (options.method === "POST") throw new ApiError(status, "No.");
       return { classInfo, entries: entries.map((entry) => ({ ...entry, startNumber: null })) };
     });
     vi.spyOn(window, "confirm").mockReturnValue(true);
+    const onClassMayHaveChanged = vi.fn();
     const user = userEvent.setup();
-    renderStartList();
+    renderStartList(onClassMayHaveChanged);
 
     await screen.findByText(/buster/i);
     await user.click(screen.getByRole("button", { name: "Lotta startordning" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(onClassMayHaveChanged).toHaveBeenCalledTimes(told);
   });
 
   it("publishes the start list and refreshes it", async () => {
@@ -215,15 +231,15 @@ describe("StartList", () => {
 
   it("tells the page once the start list is published", async () => {
     mockApi();
-    const onStatusMayHaveChanged = vi.fn();
+    const onClassMayHaveChanged = vi.fn();
     const user = userEvent.setup();
-    renderStartList(onStatusMayHaveChanged);
+    renderStartList(onClassMayHaveChanged);
 
     await screen.findByText(/buster/i);
-    expect(onStatusMayHaveChanged).not.toHaveBeenCalled();
+    expect(onClassMayHaveChanged).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
 
-    await waitFor(() => expect(onStatusMayHaveChanged).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onClassMayHaveChanged).toHaveBeenCalledTimes(1));
   });
 
   it("does not tell the page when publishing fails and the status cannot have changed", async () => {
@@ -231,15 +247,15 @@ describe("StartList", () => {
       if (options.method === "POST") throw new ApiError(500, "Broken.");
       return { classInfo, entries };
     });
-    const onStatusMayHaveChanged = vi.fn();
+    const onClassMayHaveChanged = vi.fn();
     const user = userEvent.setup();
-    renderStartList(onStatusMayHaveChanged);
+    renderStartList(onClassMayHaveChanged);
 
     await screen.findByText(/buster/i);
     await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
 
     await screen.findByRole("alert");
-    expect(onStatusMayHaveChanged).not.toHaveBeenCalled();
+    expect(onClassMayHaveChanged).not.toHaveBeenCalled();
   });
 
   it("tells the page when publishing is refused because the class has changed, e.g. it was published elsewhere", async () => {
@@ -247,15 +263,15 @@ describe("StartList", () => {
       if (options.method === "POST") throw new ApiError(409, "The class changed. Try again.");
       return { classInfo, entries };
     });
-    const onStatusMayHaveChanged = vi.fn();
+    const onClassMayHaveChanged = vi.fn();
     const user = userEvent.setup();
-    renderStartList(onStatusMayHaveChanged);
+    renderStartList(onClassMayHaveChanged);
 
     await screen.findByText(/buster/i);
     await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
 
     await screen.findByRole("alert");
-    expect(onStatusMayHaveChanged).toHaveBeenCalledTimes(1);
+    expect(onClassMayHaveChanged).toHaveBeenCalledTimes(1);
   });
 
   it("explains why publishing failed when the class changed", async () => {

@@ -54,15 +54,15 @@ function publishBlockedReason(state: ButtonState): string | null {
   return null;
 }
 
-// onStatusMayHaveChanged tells the page around the list that the status of the class may be new, so it can
-// update what it shows. That is so after a publish, and also when the server refuses one with 409, since the
-// class is then no longer a draft.
+// onClassMayHaveChanged tells the page around the list that the class may have changed, so it can update what it
+// shows. That is so after the start order is drawn, which the page names its row after, and after a publish. It
+// is also so when the server refuses either with 409, since the class has then been changed by someone else.
 export default function StartList({
   classId,
-  onStatusMayHaveChanged,
+  onClassMayHaveChanged,
 }: {
   classId: string;
-  onStatusMayHaveChanged?: () => void;
+  onClassMayHaveChanged?: () => void;
 }) {
   const { data, error, isLoading, mutate } = useSWR<StartListDto>(
     `/api/classes/${classId}/start-list`,
@@ -127,12 +127,15 @@ export default function StartList({
         method: "POST",
       });
       await mutate(generated, { revalidate: false });
+      onClassMayHaveChanged?.();
     } catch (err) {
+      const isConflict = err instanceof ApiError && err.status === 409;
       setActionError(
-        err instanceof ApiError && err.status === 409
+        isConflict
           ? "Klassen ändrades under lottningen. Kontrollera startlistan och försök igen."
           : "Kunde inte lotta startordningen. Försök igen.",
       );
+      if (isConflict) onClassMayHaveChanged?.();
       await mutate();
     } finally {
       setIsSubmitting(false);
@@ -159,7 +162,7 @@ export default function StartList({
       });
       await mutate(published, { revalidate: false });
       if (applyToSameLevel) refreshOtherClasses();
-      onStatusMayHaveChanged?.();
+      onClassMayHaveChanged?.();
     } catch (err) {
       const isConflict = err instanceof ApiError && err.status === 409;
       setActionError(
@@ -167,7 +170,7 @@ export default function StartList({
           ? "Startlistan ändrades under publiceringen. Kontrollera den och försök igen."
           : "Kunde inte publicera startlistan. Försök igen.",
       );
-      if (isConflict) onStatusMayHaveChanged?.();
+      if (isConflict) onClassMayHaveChanged?.();
       // Shows what changed, e.g. a late entry that still needs a start number.
       await mutate();
     } finally {
