@@ -5,7 +5,9 @@ import useSWR from "swr";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import AddEntryForm, { AddEntryValues, classLabel } from "@/components/AddEntryForm";
+import LoadError from "@/components/LoadError";
 import MoveEntryForm, { EntryAction, MoveClassDto } from "@/components/MoveEntryForm";
+import Skeleton from "@/components/Skeleton";
 import { apiFetch, ApiError, NetworkError } from "@/lib/api";
 import { TEXT_BUTTON_CLASS, TEXT_DANGER_BUTTON_CLASS } from "@/lib/buttonStyles";
 import Struck from "@/components/Struck";
@@ -239,7 +241,11 @@ export default function EntriesPage() {
 
   // A list already on screen stays, even if a later refetch fails.
   if (!entries) {
-    return error ? <p className="text-red-700">Kunde inte ladda anmälningarna.</p> : <p>Laddar…</p>;
+    return error ? (
+      <LoadError onRetry={() => mutate()}>Kunde inte ladda anmälningarna.</LoadError>
+    ) : (
+      <Skeleton heading rows={4} />
+    );
   }
 
   return (
@@ -281,7 +287,8 @@ export default function EntriesPage() {
 
       {showAddForm && (
         <div className="mb-6">
-          {classesError && <p className="text-red-700">Kunde inte ladda klasserna.</p>}
+          {/* Only while there are no classes at all: after a failed refetch the form keeps the ones it has. */}
+          {classesError && !classes && <LoadError onRetry={() => mutateClasses()}>Kunde inte ladda klasserna.</LoadError>}
           {classes && <AddEntryForm classes={classes} onSubmit={handleAdd} />}
         </div>
       )}

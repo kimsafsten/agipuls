@@ -8,6 +8,8 @@ import { classLabel } from "@/components/AddEntryForm";
 import type { CompetitionDto } from "@/components/CompetitionForm";
 import ClassStatusBadge from "@/components/ClassStatusBadge";
 import FormattedDate from "@/components/FormattedDate";
+import LoadError from "@/components/LoadError";
+import Skeleton from "@/components/Skeleton";
 import type { ClassDto } from "@/lib/secretary";
 
 export default function SecretaryHome() {
@@ -23,8 +25,12 @@ export default function SecretaryHome() {
     <div className="mx-auto max-w-5xl">
       <h1 className="font-heading text-3xl font-extrabold text-navy">Välj tävling</h1>
 
-      {competitions.isLoading && <p className="mt-6">Laddar…</p>}
-      {competitions.error && <p className="mt-6 text-red-700">Kunde inte ladda tävlingar.</p>}
+      {competitions.isLoading && !competitions.error && <Skeleton rows={3} className="mt-6" />}
+      {competitions.error && (
+        <LoadError onRetry={() => competitions.mutate()} className="mt-6">
+          Kunde inte ladda tävlingar.
+        </LoadError>
+      )}
       {competitions.data?.length === 0 && <p className="mt-6 text-gray-600">Inga tävlingar än.</p>}
 
       <ul className="mt-6 space-y-2">
@@ -51,8 +57,12 @@ export default function SecretaryHome() {
             Välj klass
           </h2>
 
-          {classes.isLoading && <p className="mt-4">Laddar…</p>}
-          {classes.error && <p className="mt-4 text-red-700">Kunde inte ladda klasser.</p>}
+          {classes.isLoading && !classes.error && <Skeleton rows={3} className="mt-4" />}
+          {classes.error && (
+            <LoadError onRetry={() => classes.mutate()} className="mt-4">
+              Kunde inte ladda klasser.
+            </LoadError>
+          )}
           {classes.data?.length === 0 && <p className="mt-4 text-gray-600">Inga klasser i den här tävlingen.</p>}
 
           <ul className="mt-4 space-y-2">

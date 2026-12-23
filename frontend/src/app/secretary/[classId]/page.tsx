@@ -6,7 +6,9 @@ import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import ClassLockNotice from "@/components/ClassLockNotice";
 import GuardedLink from "@/components/GuardedLink";
+import LoadError from "@/components/LoadError";
 import ResultEntry from "@/components/ResultEntry";
+import Skeleton from "@/components/Skeleton";
 import StartClassForm from "@/components/StartClassForm";
 import { apiFetch, NetworkError } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
@@ -28,14 +30,15 @@ export default function SecretaryClassPage() {
     if (held) void mutate();
   }, [held, mutate]);
 
-  if (isLoading) return <p>Laddar…</p>;
+  // Not while there is an error: it stays up while SWR retries, so the retry button keeps its focus.
+  if (isLoading && !error) return <Skeleton heading rows={3} />;
   // Only when there is nothing to show. A refetch that fails while the class is on screen keeps what
   // is there, so that a typed time isn't lost; the connection notice says what is wrong.
   if (!data) {
     if (error instanceof NetworkError) {
       return <p className="text-red-700">Ingen anslutning. Klassen laddas om när anslutningen är tillbaka.</p>;
     }
-    return <p className="text-red-700">Kunde inte ladda klassen.</p>;
+    return <LoadError onRetry={() => mutate()}>Kunde inte ladda klassen.</LoadError>;
   }
 
   const { classInfo } = data;

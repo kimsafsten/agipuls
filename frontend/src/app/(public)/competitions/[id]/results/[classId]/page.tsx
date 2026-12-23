@@ -5,8 +5,10 @@ import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import ClassSwitcher from "@/components/ClassSwitcher";
+import LoadError from "@/components/LoadError";
 import LockIcon from "@/components/LockIcon";
 import ResultTable from "@/components/ResultTable";
+import Skeleton from "@/components/Skeleton";
 import UpNext from "@/components/UpNext";
 import { ApiError, apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
@@ -19,7 +21,7 @@ type ShownResults = PublicClassResultsDto & { forClassId: string };
 
 export default function ClassResultsPage() {
   const { classId } = useParams<{ classId: string }>();
-  const { data, error } = useSWR<ShownResults>(
+  const { data, error, mutate } = useSWR<ShownResults>(
     `/api/public/classes/${classId}/results`,
     (path: string) => apiFetch<PublicClassResultsDto>(path).then((results) => ({ ...results, forClassId: classId })),
     {
@@ -38,15 +40,13 @@ export default function ClassResultsPage() {
   // The error is checked first, so that it stays up while SWR retries. It also replaces the previous class,
   // which would otherwise be shown under the new class's error.
   if ((!data || stale) && error) {
-    return (
-      <p className="text-red-700">
-        {error instanceof ApiError && error.status === 404
-          ? "Det finns inga resultat för den här klassen än."
-          : "Kunde inte ladda resultaten."}
-      </p>
-    );
+    // Not an error to try again for: a class that has not started has no results yet.
+    if (error instanceof ApiError && error.status === 404) {
+      return <p className="text-red-700">Det finns inga resultat för den här klassen än.</p>;
+    }
+    return <LoadError onRetry={() => mutate()}>Kunde inte ladda resultaten.</LoadError>;
   }
-  if (!data) return <p>Laddar…</p>;
+  if (!data) return <Skeleton heading rows={4} />;
 
   const { classInfo, entries, upNext, latestEntryId } = data;
   const label = classLabel({ id: classId, ...classInfo });

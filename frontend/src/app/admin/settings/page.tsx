@@ -3,8 +3,10 @@
 import { useRef, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
+import LoadError from "@/components/LoadError";
 import SecretaryCreateForm from "@/components/SecretaryCreateForm";
 import SecretaryRow from "@/components/SecretaryRow";
+import Skeleton from "@/components/Skeleton";
 import { apiFetch } from "@/lib/api";
 import { SecretaryDto } from "@/lib/secretaryAccounts";
 
@@ -60,8 +62,8 @@ export default function SettingsPage() {
       {/* Always there, so that screen readers notice when the text appears in it. */}
       <div role="status">{deleted && <p className="mb-4 text-sm text-gray-600">Kontot har tagits bort.</p>}</div>
 
-      {isLoading && <p>Laddar…</p>}
-      {error && <p className="text-red-700">Kunde inte ladda sekreterarkontona.</p>}
+      {isLoading && !error && <Skeleton rows={3} className="max-w-3xl" />}
+      {error && <LoadError onRetry={() => mutate()}>Kunde inte ladda sekreterarkontona.</LoadError>}
       {data && data.length === 0 && <p className="text-gray-600">Inga sekreterarkonton än.</p>}
 
       <ul className="max-w-3xl divide-y">

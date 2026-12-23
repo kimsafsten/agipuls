@@ -96,6 +96,17 @@ describe("SecretaryClassPage", () => {
     expect(await screen.findByText(/kunde inte ladda klassen/i)).toBeInTheDocument();
   });
 
+  it("keeps the error and its button up while Försök igen loads the class again", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new Error("boom")).mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Försök igen" }));
+
+    expect(screen.getByRole("button", { name: "Försöker igen…" })).toBeInTheDocument();
+    expect(screen.getByText(/kunde inte ladda klassen/i)).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("says the connection is missing, not that the class is broken, when a reload gets no answer", async () => {
     vi.mocked(apiFetch).mockRejectedValue(new NetworkError());
 

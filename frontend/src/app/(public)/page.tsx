@@ -5,6 +5,8 @@ import useSWR from "swr";
 import { apiFetch } from "@/lib/api";
 import { CompetitionListItem } from "@/components/CompetitionList";
 import FormattedDate from "@/components/FormattedDate";
+import LoadError from "@/components/LoadError";
+import Skeleton from "@/components/Skeleton";
 import type { PublicCompetitionDto } from "@/lib/publicResults";
 
 const UPCOMING_COUNT = 3;
@@ -51,8 +53,12 @@ export default function Home() {
     <div>
       <h1 className="font-heading text-3xl font-extrabold text-navy">Idag</h1>
 
-      {today.isLoading && !today.error && <p className="mt-6">Laddar…</p>}
-      {today.error && !today.data && <p className="mt-6 text-red-700">Kunde inte ladda dagens tävlingar.</p>}
+      {today.isLoading && !today.error && <Skeleton rows={2} className="mt-6" />}
+      {today.error && !today.data && (
+        <LoadError onRetry={() => today.mutate()} className="mt-6">
+          Kunde inte ladda dagens tävlingar.
+        </LoadError>
+      )}
       {today.data?.length === 0 && <p className="mt-6 text-gray-700">Inga tävlingar idag.</p>}
 
       <ul className="mt-6 space-y-3">
@@ -65,8 +71,12 @@ export default function Home() {
         Kommande tävlingar
       </h2>
 
-      {!upcoming && !later.error && <p className="mt-4">Laddar…</p>}
-      {later.error && !later.data && <p className="mt-4 text-red-700">Kunde inte ladda kommande tävlingar.</p>}
+      {!upcoming && !later.error && <Skeleton rows={3} className="mt-4" />}
+      {later.error && !later.data && (
+        <LoadError onRetry={() => later.mutate()} className="mt-4">
+          Kunde inte ladda kommande tävlingar.
+        </LoadError>
+      )}
       {upcoming?.length === 0 && <p className="mt-4 text-gray-700">Inga kommande tävlingar.</p>}
 
       <ul aria-labelledby="upcoming-heading" className="mt-4 space-y-2">
