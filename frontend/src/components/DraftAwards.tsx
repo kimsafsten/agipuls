@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import AwardSettingsFields, { awardsFrom, type AwardChoices } from "@/components/AwardSettingsFields";
 import { COMPACT_BUTTON_CLASS, TEXT_BUTTON_CLASS } from "@/lib/buttonStyles";
-import { describeAward } from "@/lib/awards";
+import { AWARD_MAX_COUNT, describeAward } from "@/lib/awards";
 import { useFormFocus } from "@/lib/useFormFocus";
 
 // The prize and rosette choices of a start list that isn't published yet, folded away like ClassAwards does it
@@ -18,17 +18,26 @@ export default function DraftAwards({
 }) {
   const [editing, setEditing] = useState(false);
   const awards = awardsFrom(choices);
-  // A choice that isn't complete (a count not filled in) can't be folded away, so it can't be missed.
-  const open = editing || awards === null;
-  const { formRef, editButtonRef } = useFormFocus(open);
+  const hintId = useId();
+  // A choice that isn't complete (a count not filled in) is never left folded away, so it can't be missed. It
+  // opens the form, which then stays open until Klar: it doesn't fold by itself the moment the count is valid.
+  if (awards === null && !editing) setEditing(true);
+  const { formRef, editButtonRef } = useFormFocus(editing);
 
-  if (open) {
+  if (editing || awards === null) {
     return (
       <div ref={formRef} className="mt-3 space-y-2 text-sm">
         <AwardSettingsFields value={choices} onChange={onChange} disabled={disabled} />
+        {/* A disabled button can't be hovered on a tablet, so why Klar is disabled is written out. */}
+        {awards === null && (
+          <p id={hintId} className="text-gray-700">
+            Fyll i ett antal mellan 0 och {AWARD_MAX_COUNT}, eller avböj.
+          </p>
+        )}
         <button
           onClick={() => setEditing(false)}
           disabled={awards === null || disabled}
+          aria-describedby={awards === null ? hintId : undefined}
           className={`${COMPACT_BUTTON_CLASS} border`}
         >
           Klar

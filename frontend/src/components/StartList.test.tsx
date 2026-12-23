@@ -543,11 +543,41 @@ describe("StartList prizes and rosettes", () => {
 
     await openAwards(user);
     await user.click(group("Rosett").getByRole("radio", { name: "Antal:" }));
-    expect(screen.getByRole("button", { name: "Klar" })).toBeDisabled();
+    const done = screen.getByRole("button", { name: "Klar" });
+    expect(done).toBeDisabled();
+    // Why it is disabled is written out, and tied to the button for a screen reader.
+    expect(done).toHaveAccessibleDescription("Fyll i ett antal mellan 0 och 1000, eller avböj.");
 
     await user.type(screen.getByRole("spinbutton", { name: "Antal rosetter" }), "2");
+    expect(screen.queryByText("Fyll i ett antal mellan 0 och 1000, eller avböj.")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Klar" }));
     expect(screen.getByText("Rosett: Antal: 2")).toBeInTheDocument();
+  });
+
+  it("locks the open choices while the start list is being published", async () => {
+    let resolvePublish: (value: unknown) => void = () => {};
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === "/api/classes/class-1/start-list") return { classInfo, entries };
+      if (path === PUBLISH_PATH) {
+        return new Promise((resolve) => {
+          resolvePublish = resolve;
+        });
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await openAwards(user);
+    await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    expect(screen.getByRole("button", { name: "Klar" })).toBeDisabled();
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+
+    resolvePublish({ classInfo: { ...classInfo, status: 1 }, entries });
+    expect(await screen.findByRole("button", { name: /priser och rosetter$/ })).toBeEnabled();
   });
 
   it("publishes with the choices that were made", async () => {
