@@ -1,6 +1,6 @@
 import { Activity } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ForgotPasswordPage from "./page";
 import { apiFetch, ApiError, NetworkError } from "@/lib/api";
@@ -52,7 +52,7 @@ describe("ForgotPasswordPage", () => {
     render(<ForgotPasswordPage />);
     await submit(user, "fel@example.com");
 
-    await user.click(await screen.findByRole("button", { name: /skriv in adressen igen/i }));
+    await user.click(await screen.findByRole("button", { name: /ändra adressen/i }));
 
     expect(screen.getByRole("button", { name: /skicka länk/i })).toBeEnabled();
     expect(screen.getByLabelText(/e-post/i)).toHaveValue("fel@example.com");
@@ -85,6 +85,33 @@ describe("ForgotPasswordPage", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /skicka länk/i })).toBeEnabled();
     expect(screen.getByLabelText(/e-post/i)).toHaveValue("");
+  });
+
+  it("does not show the answer to a request sent before the user left the page", async () => {
+    let answer!: () => void;
+    vi.mocked(apiFetch).mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Activity mode="visible">
+        <ForgotPasswordPage />
+      </Activity>,
+    );
+    await submit(user);
+
+    rerender(
+      <Activity mode="hidden">
+        <ForgotPasswordPage />
+      </Activity>,
+    );
+    await act(async () => answer());
+    rerender(
+      <Activity mode="visible">
+        <ForgotPasswordPage />
+      </Activity>,
+    );
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /skicka länk/i })).toBeEnabled();
   });
 
   it("points a secretary to the administrator, who resets their password", () => {

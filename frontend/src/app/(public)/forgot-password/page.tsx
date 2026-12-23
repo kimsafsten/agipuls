@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 
@@ -15,12 +15,15 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  // Counts how many times the page has been left, so an answer that arrives after that is not shown.
+  const visit = useRef(0);
 
   useEffect(() => {
     // Next.js hides a page the user leaves and keeps its state (cacheComponents), so without this the
     // sent view would be there again the next time the user opens the page. Effects are cleaned up when
     // the page is hidden, which makes this the place to start over.
     return () => {
+      visit.current += 1;
       setEmail("");
       setError(null);
       setSubmitting(false);
@@ -32,15 +35,16 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
+    const startedVisit = visit.current;
 
     try {
       await apiFetch("/api/auth/forgot-password", {
         method: "POST",
         body: JSON.stringify({ email }),
       });
-      setSent(true);
+      if (startedVisit === visit.current) setSent(true);
     } catch (err) {
-      setError(errorMessageFor(err));
+      if (startedVisit === visit.current) setError(errorMessageFor(err));
     } finally {
       setSubmitting(false);
     }
@@ -58,7 +62,7 @@ export default function ForgotPasswordPage() {
         </p>
         <p className="text-sm">
           <button type="button" onClick={() => setSent(false)} className="underline">
-            Skriv in adressen igen
+            Ändra adressen
           </button>
         </p>
         <p className="text-sm">
