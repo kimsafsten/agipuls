@@ -23,6 +23,11 @@ export function setHeldClass(classId: string | null): void {
   heldClassId = classId;
 }
 
+// Whether this device has a class open that it would give up by leaving the class page.
+export function hasHeldClass(): boolean {
+  return heldClassId !== null;
+}
+
 export function acquireClassLock(classId: string, takeOver: boolean) {
   const send = () =>
     apiFetch(lockPath(classId), {

@@ -3,8 +3,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import NavMenu from "./NavMenu";
+import { LEAVE_CLASS_QUESTION } from "./GuardedLink";
 import { setSession } from "@/lib/auth";
+import { setHeldClass } from "@/lib/classLock";
 import { setUnsavedChanges } from "@/lib/unsavedChanges";
+import { navigate } from "@/test/nextLink";
 
 let pathname = "/";
 vi.mock("next/navigation", () => ({
@@ -18,6 +21,8 @@ describe("NavMenu", () => {
     pathname = "/";
     localStorage.clear();
     setUnsavedChanges(false);
+    setHeldClass(null);
+    navigate.mockReset();
     vi.restoreAllMocks();
   });
 
@@ -106,5 +111,40 @@ describe("NavMenu", () => {
     await userEvent.setup().click(screen.getByRole("link", { name: "Publik vy" }));
 
     expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  it.each(["Admin", "Secretary"])("asks before \"Publik vy\" leaves an open class for %s", async (role) => {
+    setSession("abc123", role);
+    setHeldClass("class-1");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<NavMenu />);
+
+    await userEvent.setup().click(screen.getByRole("link", { name: "Publik vy" }));
+
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(LEAVE_CLASS_QUESTION);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("goes to the public view when leaving the open class is confirmed", async () => {
+    setSession("abc123", "Secretary");
+    setHeldClass("class-1");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<NavMenu />);
+
+    await userEvent.setup().click(screen.getByRole("link", { name: "Publik vy" }));
+
+    expect(navigate).toHaveBeenCalledWith("/");
+  });
+
+  it("does not ask before \"Välj tävling\", the deliberate way back from a class", async () => {
+    setSession("abc123", "Secretary");
+    setHeldClass("class-1");
+    const confirm = vi.spyOn(window, "confirm");
+    render(<NavMenu />);
+
+    await userEvent.setup().click(screen.getByRole("link", { name: "Välj tävling" }));
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith("/secretary");
   });
 });

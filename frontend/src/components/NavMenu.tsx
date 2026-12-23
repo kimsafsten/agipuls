@@ -5,7 +5,8 @@ import GuardedLink from "@/components/GuardedLink";
 import LogoutButton from "@/components/LogoutButton";
 import { useSession } from "@/lib/useSession";
 
-type Item = { href: string; label: string };
+// leavesClass: not a way back from a class, so it asks before leaving one this device has open.
+type Item = { href: string; label: string; leavesClass?: boolean };
 
 const SIGNED_OUT: Item[] = [
   { href: "/competitions", label: "Tävlingar" },
@@ -17,11 +18,11 @@ const BY_ROLE: Record<string, Item[]> = {
   Admin: [
     { href: "/admin", label: "Tävlingar" },
     { href: "/admin/settings", label: "Sekreterarkonton" },
-    { href: "/", label: "Publik vy" },
+    { href: "/", label: "Publik vy", leavesClass: true },
   ],
   Secretary: [
     { href: "/secretary", label: "Välj tävling" },
-    { href: "/", label: "Publik vy" },
+    { href: "/", label: "Publik vy", leavesClass: true },
   ],
 };
 
@@ -68,6 +69,7 @@ export default function NavMenu() {
           <li key={item.href}>
             <GuardedLink
               href={item.href}
+              confirmLeavingClass={item.leavesClass}
               // "page" for the page itself, "true" for a page further down in the same section.
               aria-current={item.href === current ? (pathname === item.href ? "page" : "true") : undefined}
               className="inline-flex min-h-11 items-center whitespace-nowrap rounded px-2 font-medium text-white underline-offset-8 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white aria-[current]:font-extrabold aria-[current]:underline aria-[current]:decoration-4"
