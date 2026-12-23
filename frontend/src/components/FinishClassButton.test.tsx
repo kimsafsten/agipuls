@@ -107,10 +107,22 @@ describe("FinishClassButton", () => {
   it("is disabled, and says why, while entries have no result", () => {
     renderButton({ unscoredCount: 3 });
 
-    expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Avsluta klassen (3 kvar)" })).toBeDisabled();
     expect(
       screen.getByText("3 hundar saknar resultat. Ge dem ett resultat, diskvalificera dem eller markera dem som ej ankomna först."),
     ).toBeInTheDocument();
+  });
+
+  it("says in its label how many entries are left, and drops the number when none are", () => {
+    const { update } = renderButton({ unscoredCount: 6 });
+
+    expect(screen.getByRole("button", { name: "Avsluta klassen (6 kvar)" })).toBeInTheDocument();
+
+    update({ unscoredCount: 1 });
+    expect(screen.getByRole("button", { name: "Avsluta klassen (1 kvar)" })).toBeInTheDocument();
+
+    update({ unscoredCount: 0 });
+    expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
   });
 
   it("uses the singular for one entry without a result", () => {
@@ -161,7 +173,7 @@ describe("FinishClassButton", () => {
   it("ties the reasons it is disabled to the button, so a screen reader reads them out", () => {
     renderButton({ hasUnsavedTime: true, unscoredCount: 2 });
 
-    const button = screen.getByRole("button", { name: "Avsluta klassen" });
+    const button = screen.getByRole("button", { name: "Avsluta klassen (2 kvar)" });
     expect(button).toHaveAccessibleDescription(/osparade tiden.*2 hundar saknar resultat/);
   });
 

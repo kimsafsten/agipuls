@@ -144,7 +144,7 @@ export default function FinishClassButton({
         aria-describedby={describedBy}
         className="min-h-11 rounded border border-navy px-6 py-2 font-medium text-navy disabled:cursor-not-allowed disabled:opacity-50"
       >
-        Avsluta klassen
+        {hasUnscored ? `Avsluta klassen (${unscoredCount} kvar)` : "Avsluta klassen"}
       </button>
       {hasUnsavedTime && (
         <p id={UNSAVED_TIME_ID} className="text-sm text-gray-700">

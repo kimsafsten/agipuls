@@ -613,8 +613,48 @@ describe("ResultEntry", () => {
       mockApi(makeData({ first: { timeSeconds: 32.5 } }));
       renderResultEntry();
 
-      expect(await screen.findByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+      expect(await screen.findByRole("button", { name: "Avsluta klassen (1 kvar)" })).toBeDisabled();
       expect(screen.getByText(/1 hund saknar resultat\. Ge den ett resultat/)).toBeInTheDocument();
+    });
+
+    it("shows in its label the same number as the progress line", async () => {
+      mockApi(makeData());
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: "Avsluta klassen (2 kvar)" })).toBeInTheDocument();
+      expect(screen.getByText("2 kvar att köra")).toBeInTheDocument();
+    });
+
+    it("leaves a disqualified dog and a dog that did not arrive out of the number in its label", async () => {
+      // Buster is disqualified and Rex did not arrive, so neither is left to run.
+      mockApi(makeData({ first: { isDisqualified: true }, second: { attendanceStatus: 1 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
+      expect(screen.getByText("0 kvar att köra")).toBeInTheDocument();
+    });
+
+    it("leaves a struck dog out of the number in its label", async () => {
+      // Buster is struck and has no result, Rex has run, so nobody is left to run.
+      mockApi(makeData({ firstStruck: true, second: { timeSeconds: 30 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
+      expect(screen.getByText("0 kvar att köra")).toBeInTheDocument();
+    });
+
+    it("counts down in its label when a run is disqualified", async () => {
+      mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
+      const user = userEvent.setup();
+      renderResultEntry();
+      await screen.findByRole("button", { name: "Avsluta klassen (2 kvar)" });
+
+      await user.click(screen.getByRole("button", { name: "Diskvalificera" }));
+
+      expect(await screen.findByRole("button", { name: "Avsluta klassen (1 kvar)" })).toBeInTheDocument();
     });
 
     it("offers to finish a started class that has no entries", async () => {
@@ -631,7 +671,7 @@ describe("ResultEntry", () => {
       mockApi(makeData({ allowNoTimeResults: true }));
       renderResultEntry();
 
-      expect(await screen.findByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+      expect(await screen.findByRole("button", { name: "Avsluta klassen (2 kvar)" })).toBeDisabled();
       expect(screen.getByText(/2 hundar saknar resultat\. Ge dem ett resultat/)).toBeInTheDocument();
     });
 
@@ -664,7 +704,7 @@ describe("ResultEntry", () => {
 
       await user.type(await screen.findByLabelText("Tid (sekunder)"), "31,5");
 
-      expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Avsluta klassen (2 kvar)" })).toBeDisabled();
     });
 
     it("locks the screen and drops the entries that did not arrive once the class is finished", async () => {
