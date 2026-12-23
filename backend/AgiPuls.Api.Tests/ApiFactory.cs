@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
+using AgiPuls.Api.Email;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,10 @@ public class ApiFactory : WebApplicationFactory<Program>
 
     // Used by no real account. Long enough for the password rules, which the seeder does not check anyway.
     public const string Password = "a-long-test-password-1";
+
+    public const string PublicUrl = "https://test.example";
+
+    public CapturingEmailSender Emails { get; } = new();
 
     private readonly string databaseName = Guid.NewGuid().ToString();
     private readonly ConcurrentDictionary<string, string> tokens = new();
@@ -55,6 +60,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Seed:OrganizerPassword", Password);
         builder.UseSetting("Seed:SecretaryUsername", SecretaryUsername);
         builder.UseSetting("Seed:SecretaryPassword", Password);
+        builder.UseSetting("App:PublicUrl", PublicUrl);
 
         builder.ConfigureServices(services =>
         {
@@ -63,6 +69,10 @@ public class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AgiPulsDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AgiPulsDbContext>>();
             services.AddDbContext<AgiPulsDbContext>(options => options.UseInMemoryDatabase(databaseName));
+
+            // No email leaves the test, and the test can read what would have been sent.
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(Emails);
 
             // Controllers in this test project, with no attribute on purpose: see UnmarkedController.
             services.AddControllers().AddApplicationPart(typeof(UnmarkedController).Assembly);
