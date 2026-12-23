@@ -311,6 +311,16 @@ describe("EntriesPage", () => {
     );
   });
 
+  it("explains the import and offers the template for download", async () => {
+    mockApi();
+    renderPage();
+
+    const template = await screen.findByRole("link", { name: "Ladda ner mall (.xlsx)" });
+    expect(template).toHaveAttribute("href", "/anmalningsmall.xlsx");
+    expect(template).toHaveAttribute("download", "anmalningsmall.xlsx");
+    expect(screen.getByText("Så fungerar importen")).toBeInTheDocument();
+  });
+
   it("imports entries from a spreadsheet and shows the result", async () => {
     mockApi();
     vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {

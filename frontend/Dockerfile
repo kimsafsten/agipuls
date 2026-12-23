@@ -3,8 +3,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY . .
-# There is no public/ folder yet. This keeps the COPY below working until there is.
-RUN mkdir -p public
 # Next.js writes this into the JavaScript at build time, not at start.
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
