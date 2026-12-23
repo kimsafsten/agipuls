@@ -171,6 +171,32 @@ describe("StartList", () => {
     );
   });
 
+  // Drawing nothing is harmless, and publishing does not wait for a draw that has nothing to number (#278).
+  it("lets a class with no entries be drawn and then published", async () => {
+    mockApi({ withEntries: false });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const onClassMayHaveChanged = vi.fn();
+    const user = userEvent.setup();
+    renderStartList(onClassMayHaveChanged);
+
+    await user.click(await screen.findByRole("button", { name: "Lotta startordning" }));
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/generate", { method: "POST" }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Publicera startlista" }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/classes/class-1/start-list/publish",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(await screen.findByText("Startlistan är redan publicerad.", { selector: "p" })).toBeInTheDocument();
+    expect(onClassMayHaveChanged).toHaveBeenCalledTimes(2);
+  });
+
   it("tells the page when the start order has been drawn", async () => {
     mockApi({ generated: false });
     vi.spyOn(window, "confirm").mockReturnValue(true);

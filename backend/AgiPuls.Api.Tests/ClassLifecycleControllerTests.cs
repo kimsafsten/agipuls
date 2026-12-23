@@ -373,6 +373,67 @@ public class ClassLifecycleControllerTests
         Assert.Equal(ClassStatus.Finished, Assert.IsType<ClassesController.ClassDto>(result.Value).Status);
     }
 
+    // A class with no entries must be possible to close out: nothing is left to score (#278).
+    [Fact]
+    public async Task Finish_WithNoEntries_Works()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Started);
+
+        var result = await CreateController(db, organizerId).Finish(classId);
+
+        Assert.Equal(ClassStatus.Finished, Assert.IsType<ClassesController.ClassDto>(result.Value).Status);
+        Assert.Equal(ClassStatus.Finished, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
+    // The reference time is confirmed in the same step as the finish, so a class with nothing to score
+    // is held to the same rule: confirm it first, then finish.
+    [Fact]
+    public async Task Finish_WithNoEntriesAndATimedRuleSet_NeedsTheReferenceTimeConfirmedFirst()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var classId = await SeedTimedClassAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+
+        Assert.IsType<ConflictObjectResult>((await controller.Finish(classId)).Result);
+
+        await controller.ConfirmReferenceTime(classId, new(35.5m));
+        var result = await controller.Finish(classId);
+
+        Assert.Equal(ClassStatus.Finished, Assert.IsType<ClassesController.ClassDto>(result.Value).Status);
+    }
+
+    [Fact]
+    public async Task AnEmptyClass_CanBeDrawnPublishedStartedAndFinished()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId, ClassStatus.Draft);
+        var startList = new StartListController(db)
+        {
+            ControllerContext = CreateController(db, organizerId, "Admin").ControllerContext,
+        };
+        var lifecycle = CreateController(db, organizerId);
+
+        Assert.Empty(Assert.IsType<StartListController.StartListDto>((await startList.Generate(classId)).Value).Entries);
+        Assert.Equal(
+            ClassStatus.StartListPublished,
+            Assert.IsType<StartListController.StartListDto>((await startList.Publish(classId)).Value).ClassInfo.Status);
+        Assert.Equal(
+            ClassStatus.Started,
+            Assert.IsType<ClassesController.ClassDto>(
+                (await lifecycle.Start(classId, new ClassLifecycleController.StartClassRequest(120, 35.5m))).Value).Status);
+        Assert.Equal(
+            ClassStatus.Finished, Assert.IsType<ClassesController.ClassDto>((await lifecycle.Finish(classId)).Value).Status);
+
+        Assert.Empty(db.Entries);
+        Assert.Empty(db.Results);
+    }
+
     [Theory]
     [InlineData(ClassStatus.Draft)]
     [InlineData(ClassStatus.StartListPublished)]

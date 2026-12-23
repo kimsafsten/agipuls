@@ -192,6 +192,33 @@ describe("SecretaryClassPage", () => {
     expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
   });
 
+  // A class nobody entered in must still be possible to start and to close out (#278).
+  it("takes a class with no entries from the start form, through starting, to finished", async () => {
+    let status = 1;
+    vi.mocked(apiFetch).mockImplementation(async (path: string, options?: RequestInit) => {
+      if (path.endsWith("/results")) return { ...resultsWithStatus(status), entries: [] };
+      if (options?.method === "POST" && path.endsWith("/start")) status = 2;
+      if (options?.method === "POST" && path.endsWith("/finish")) status = 3;
+      return undefined; // the class lock, and the confirmation of the reference time
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(await screen.findByLabelText(/banlängd/i), "120");
+    await user.type(screen.getByLabelText(/referenstid/i), "35,5");
+    await user.click(screen.getByRole("button", { name: "Starta klassen" }));
+    await user.click(await screen.findByRole("button", { name: "Ja, starta klassen" }));
+
+    expect(await screen.findByText(/inga anmälningar i den här klassen/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+    expect(screen.getByText(/referenstiden 35,50 s fastställs samtidigt/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+    expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
+    expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start", expect.objectContaining({ method: "POST" }));
+    expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/finish", { method: "POST" });
+  });
+
   describe("class lock", () => {
     const LOCK_PATH = "/api/classes/class-1/lock";
     const takenByBo = () => new ApiError(423, JSON.stringify({ holderName: "bo" }));
