@@ -12,7 +12,7 @@ import { apiFetch, ApiError, NetworkError } from "@/lib/api";
 import { TEXT_BUTTON_CLASS, TEXT_DANGER_BUTTON_CLASS } from "@/lib/buttonStyles";
 import Struck from "@/components/Struck";
 import { CLASS_STATUS } from "@/lib/classEnums";
-import { EntryDto, entryClass } from "@/lib/entries";
+import { EntryDto, entryClass, filterEntries } from "@/lib/entries";
 
 type ImportResultDto = {
   importedCount: number;
@@ -84,6 +84,14 @@ function doneMessage(created: EntryDto[], action: EntryAction): string {
   return `${created[0].dogName} ${verb} ${places.join(", ")}.`;
 }
 
+function countMessage(shown: number, total: number, struck: number, searching: boolean): string {
+  const count = searching
+    ? `Visar ${shown} av ${total} anmälningar`
+    : `${total} ${total === 1 ? "anmälan" : "anmälningar"}`;
+  if (struck === 0) return count;
+  return `${count}, varav ${struck === 1 ? "1 struken" : `${struck} strukna`}`;
+}
+
 // The same limit as the API has. Checked here too, since the API may refuse a much larger upload
 // without saying why.
 const MAX_IMPORT_FILE_BYTES = 1024 * 1024;
@@ -143,6 +151,7 @@ export default function EntriesPage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [moveResult, setMoveResult] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   async function handleAdd(values: AddEntryValues) {
     await apiFetch(`/api/competitions/${id}/entries`, {
@@ -248,6 +257,12 @@ export default function EntriesPage() {
     );
   }
 
+  const searching = query.trim() !== "";
+  const matchingIds = new Set(filterEntries(entries, query, (entry) => classLabel(entryClass(entry))).map((e) => e.id));
+  // The row with an open Flytta/kopiera form stays, so that what was filled in isn't lost.
+  const rows = entries.filter((entry) => matchingIds.has(entry.id) || entry.id === movingId);
+  const struckCount = rows.filter((entry) => entry.isStruck).length;
+
   return (
     <div>
       <Link href={`/admin/competitions/${id}`} className="inline-flex min-h-11 items-center text-sm text-purple hover:underline">
@@ -317,6 +332,31 @@ export default function EntriesPage() {
 
       <h2 className="font-heading text-2xl font-bold text-navy mt-10 mb-4">Anmälda</h2>
       {entries?.length === 0 && <p>Inga anmälningar än.</p>}
+      {entries.length > 0 && (
+        <div className="mb-4 max-w-3xl">
+          <label className="block w-full max-w-sm">
+            <span className="block text-sm font-medium">Sök hund, förare, e-post eller klass</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="mt-1 min-h-11 w-full rounded border bg-white px-3 py-2"
+            />
+          </label>
+          {/* Always in the page, so that screen readers announce the count as the search narrows. */}
+          <p role="status" className="mt-2 text-sm text-gray-700">
+            {countMessage(rows.length, entries.length, struckCount, searching)}
+          </p>
+        </div>
+      )}
+      {entries.length > 0 && rows.length === 0 && (
+        <p className="mb-4">
+          Ingen anmälan matchar sökningen.{" "}
+          <button type="button" onClick={() => setQuery("")} className={TEXT_BUTTON_CLASS}>
+            Rensa sökningen
+          </button>
+        </p>
+      )}
       {moveResult && (
         <p role="status" className="mb-4 text-sm">
           {moveResult}
@@ -324,7 +364,7 @@ export default function EntriesPage() {
       )}
 
       <ul className="max-w-3xl divide-y">
-        {entries?.map((entry) => {
+        {rows.map((entry) => {
           const canChange = entry.classStatus !== CLASS_STATUS.Finished;
           return (
             <li key={entry.id} className="py-1">
