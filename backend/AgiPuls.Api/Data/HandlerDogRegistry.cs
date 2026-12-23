@@ -31,6 +31,9 @@ public record DogRegistration(
 // context; the caller saves.
 public class HandlerDogRegistry
 {
+    // The breed of a new dog row when the registration gives none.
+    public const string DefaultBreed = "Blandras";
+
     private readonly AgiPulsDbContext _db;
     private readonly Dictionary<(string Email, string Name), List<Handler>> _handlers = [];
     private readonly Dictionary<DogIdentity, List<Dog>> _dogs = [];
@@ -88,7 +91,9 @@ public class HandlerDogRegistry
         var dog = new Dog
         {
             Name = registration.DogName,
-            Breed = registration.Breed,
+            // Blank only matters when matching: there it means "any breed". A row of its own
+            // says what is known, which is that the breed wasn't given.
+            Breed = registration.Breed.Length == 0 ? DefaultBreed : registration.Breed,
             DateOfBirth = registration.DateOfBirth,
             HandlerId = handler.Id,
             Handler = handler,
