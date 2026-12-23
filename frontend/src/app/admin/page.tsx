@@ -3,8 +3,9 @@
 import useSWR from "swr";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
-import FormattedDate from "@/components/FormattedDate";
+import { CompetitionListItem } from "@/components/CompetitionList";
 import { CompetitionDto } from "@/components/CompetitionForm";
+import { PRIMARY_BUTTON_CLASS } from "@/lib/buttonStyles";
 
 export default function AdminHome() {
   const { data, error, isLoading } = useSWR<CompetitionDto[]>("/api/competitions", apiFetch);
@@ -13,7 +14,7 @@ export default function AdminHome() {
     <div>
       <div className="flex items-center justify-between">
         <h1 className="font-heading text-3xl font-extrabold text-navy">Tävlingar</h1>
-        <Link href="/admin/competitions/new" className="rounded bg-purple px-4 py-2 font-medium text-white">
+        <Link href="/admin/competitions/new" className={PRIMARY_BUTTON_CLASS}>
           Ny tävling
         </Link>
       </div>
@@ -22,16 +23,9 @@ export default function AdminHome() {
       {error && <p className="mt-6 text-red-700">Kunde inte ladda tävlingar.</p>}
       {data && data.length === 0 && <p className="mt-6 text-gray-600">Inga tävlingar än.</p>}
 
-      <ul className="mt-6 divide-y">
+      <ul className="mt-6 space-y-2">
         {data?.map((c) => (
-          <li key={c.id} className="py-3">
-            <Link href={`/admin/competitions/${c.id}`} className="font-medium text-navy hover:underline">
-              {c.name}
-            </Link>
-            <span className="ml-2 text-sm text-gray-600">
-              {c.location} · <FormattedDate iso={c.date} />
-            </span>
-          </li>
+          <CompetitionListItem key={c.id} competition={c} href={`/admin/competitions/${c.id}`} />
         ))}
       </ul>
     </div>

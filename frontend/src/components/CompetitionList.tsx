@@ -6,19 +6,23 @@ import { apiFetch } from "@/lib/api";
 import FormattedDate from "@/components/FormattedDate";
 import type { PublicCompetitionDto } from "@/lib/publicResults";
 
-// One competition as a link to /competitions/{id}{pathSuffix}, shared with the start page.
+// One competition as a link, shared with the start page and the admin list. By default it goes to
+// /competitions/{id}{pathSuffix}; pass href for a page that is somewhere else, such as the admin's.
+// href replaces the whole default link, so pathSuffix is ignored when it is given.
 export function CompetitionListItem({
   competition,
   pathSuffix = "",
+  href,
 }: {
-  competition: PublicCompetitionDto;
+  competition: Pick<PublicCompetitionDto, "id" | "name" | "location" | "date">;
   pathSuffix?: string;
+  href?: string;
 }) {
   return (
     <li>
       <Link
-        href={`/competitions/${competition.id}${pathSuffix}`}
-        className="block min-h-11 rounded border bg-white px-4 py-2 hover:border-purple"
+        href={href ?? `/competitions/${competition.id}${pathSuffix}`}
+        className="block min-h-11 rounded border bg-white px-4 py-2 hover:border-purple focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple"
       >
         <span className="block font-medium text-navy">{competition.name}</span>
         <span className="block text-sm text-gray-700">
