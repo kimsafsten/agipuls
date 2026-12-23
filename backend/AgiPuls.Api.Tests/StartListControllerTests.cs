@@ -334,6 +334,23 @@ public class StartListControllerTests
         Assert.Equal(ClassStatus.StartListPublished, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
     }
 
+    // A class with no entries can still be drawn and published, so the secretariat can close it out (#173).
+    [Fact]
+    public async Task Publish_WithNoEntries_PublishesTheClass()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+
+        var result = await CreateController(db, organizerId).Publish(classId);
+
+        var dto = Assert.IsType<StartListController.StartListDto>(result.Value);
+        Assert.Equal(ClassStatus.StartListPublished, dto.ClassInfo.Status);
+        Assert.Empty(dto.Entries);
+        Assert.Equal(ClassStatus.StartListPublished, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
     private static async Task<(StartListController Controller, Guid ClassId)> SeedNumberedClassAsync(AgiPulsDbContext db)
     {
         var organizerId = Guid.NewGuid();

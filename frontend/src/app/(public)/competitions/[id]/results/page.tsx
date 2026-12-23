@@ -17,7 +17,8 @@ export default function CompetitionResultsPage() {
     apiFetch,
     {
       ...publicSwrOptions,
-      // A class only shows up here once it has started, so polling goes on while one may still start.
+      // A class only shows up here once it has started and has an entry, so polling goes on while one may
+      // still start or get its first entry.
       // The server says when that is no longer so (all classes finished, or the competition is over).
       refreshInterval: (latest) => (latest?.resultsMayChange === false ? 0 : RESULTS_POLL_INTERVAL_MS),
     },
@@ -49,7 +50,7 @@ export default function CompetitionResultsPage() {
       <h2 className="mt-8 font-heading text-2xl font-extrabold text-navy">Resultat per klass</h2>
 
       {classes.length === 0 && (
-        <p className="mt-4 text-gray-700">Inga resultat än. En klass visas här när den har startat.</p>
+        <p className="mt-4 text-gray-700">Inga resultat än. En klass visas här när den har startat och har anmälda.</p>
       )}
 
       <ul className="mt-4 space-y-2">

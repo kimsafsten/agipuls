@@ -31,7 +31,7 @@ describe("SizeStartLists", () => {
     expect(rows.map((row) => within(row).getByRole("button").textContent)).toEqual([
       "XS · 12 ekipage Utkast Deltagare▼",
       "S · 1 ekipage Publicerad Startlista▼",
-      "M · 0 ekipage Avslutad Startlista▼",
+      "M · Inga ekipage Avslutad Startlista▼",
     ]);
     expect(screen.queryByText(/stub-start-list/)).not.toBeInTheDocument();
   });
@@ -58,7 +58,24 @@ describe("SizeStartLists", () => {
     const rows = screen.getAllByRole("listitem");
     expect(within(rows[0]).getByText("12 ekipage")).toBeInTheDocument();
     expect(within(rows[1]).getByText("1 ekipage")).toBeInTheDocument();
-    expect(within(rows[2]).getByText("0 ekipage")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("Inga ekipage")).toBeInTheDocument();
+  });
+
+  it("sets a size with nobody entered apart, but keeps it open to the secretariat", async () => {
+    const user = userEvent.setup();
+    render(<SizeStartLists sizes={sizes} />);
+
+    const rows = screen.getAllByRole("listitem");
+    const empty = within(rows[2]).getByRole("button");
+    expect(empty).toHaveClass("text-gray-600");
+    expect(empty).not.toHaveClass("text-navy");
+    expect(within(rows[0]).getByRole("button")).toHaveClass("text-navy");
+    // The count is muted along with the row, not left darker than the size label next to it.
+    expect(within(rows[2]).getByText("Inga ekipage")).not.toHaveClass("text-gray-700");
+    expect(within(rows[0]).getByText("12 ekipage")).toHaveClass("text-gray-700");
+
+    await user.click(empty);
+    expect(screen.getByText("stub-start-list c3")).toBeInTheDocument();
   });
 
   it("says the status of each size in words, as part of the name of its button", () => {

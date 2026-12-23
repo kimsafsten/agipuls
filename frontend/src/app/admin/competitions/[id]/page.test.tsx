@@ -493,7 +493,7 @@ describe("EditCompetitionPage", () => {
     const s = screen.getByRole("button", { name: /^s · .*deltagare/i }).closest("li")!;
     expect(within(xs).getByText("12 ekipage")).toBeInTheDocument();
     expect(within(s).getByText("1 ekipage")).toBeInTheDocument();
-    expect(screen.getAllByText("0 ekipage")).toHaveLength(3);
+    expect(screen.getAllByText("Inga ekipage")).toHaveLength(3);
   });
 
   it("changes the status of a size once its start list is published", async () => {
