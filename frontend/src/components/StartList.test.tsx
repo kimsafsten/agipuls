@@ -354,7 +354,33 @@ describe("StartList", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
-    it("is not shown when the start list can be published", async () => {
+    it("is written once when both buttons are disabled for the same reason", async () => {
+      mockApi({ status: 1 });
+
+      renderStartList();
+
+      await screen.findByText("Startlistan är redan publicerad.");
+      expect(screen.getAllByText("Startlistan är redan publicerad.")).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Lotta startordning" })).toHaveAccessibleDescription(
+        "Startlistan är redan publicerad.",
+      );
+      expect(screen.getByRole("button", { name: "Publicera startlista" })).toHaveAccessibleDescription(
+        "Startlistan är redan publicerad.",
+      );
+    });
+
+    it("is written out for the draw button once the start order is drawn", async () => {
+      mockApi();
+
+      renderStartList();
+
+      const generate = await screen.findByRole("button", { name: "Lotta startordning" });
+      expect(generate).toBeDisabled();
+      expect(generate).toHaveAccessibleDescription("Startordningen är redan lottad.");
+      expect(generate).not.toHaveAttribute("title");
+    });
+
+    it("is not shown for the publish button when the start list can be published", async () => {
       mockApi();
 
       renderStartList();
@@ -371,9 +397,11 @@ describe("StartList", () => {
       renderStartList();
 
       const publish = await screen.findByRole("button", { name: "Publicera startlista" });
+      const generate = screen.getByRole("button", { name: "Lotta startordning" });
       expect(publish).toBeEnabled();
+      expect(generate).toBeEnabled();
       expect(publish).not.toHaveAttribute("aria-describedby");
-      expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeEnabled();
+      expect(generate).not.toHaveAttribute("aria-describedby");
     });
 
     it("is not shown while the start list is loading", () => {
@@ -381,7 +409,9 @@ describe("StartList", () => {
 
       renderStartList();
 
-      expect(screen.getByRole("button", { name: "Publicera startlista" })).not.toHaveAttribute("aria-describedby");
+      for (const name of ["Lotta startordning", "Publicera startlista"]) {
+        expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-describedby");
+      }
       expect(screen.queryByText("Startlistan är redan publicerad.")).not.toBeInTheDocument();
     });
   });
