@@ -79,7 +79,7 @@ export default function ClassResultsPage() {
 
       {/* The awards follow the final result, so the rules are only of use once the class is finished. */}
       {classInfo.status === CLASS_STATUS.Finished && (
-        <AwardRules prize={classInfo.prize} rosette={classInfo.rosette} className="mt-1 text-gray-700" />
+        <AwardRules prize={classInfo.prize} rosette={classInfo.rosette} className="mt-1 text-gray-700" coloured />
       )}
 
       {/* Data already shown stays up if a later refresh fails, but is marked as possibly old. */}

@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 import { classLabel } from "@/components/AddEntryForm";
+import AwardMark from "@/components/AwardMark";
 import AwardRules from "@/components/AwardRules";
 import { faultBreakdown } from "@/components/ResultTable";
-import RosetteIcon from "@/components/RosetteIcon";
 import Struck from "@/components/Struck";
-import TrophyIcon from "@/components/TrophyIcon";
 import { formatSeconds } from "@/lib/parseDecimal";
 import { SCORE_STATE, type PublicClassResultsDto } from "@/lib/publicResults";
 import type { CompetitionStartListDto, StartListEntryDto } from "@/lib/startList";
@@ -135,15 +134,6 @@ export function SecretaryFormSheet({ list }: SheetProps) {
   );
 }
 
-function AwardMark({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <span>
-      {icon}
-      <span className="sr-only">{label}</span>
-    </span>
-  );
-}
-
 export function ResultSheet({
   list,
   results: { classInfo, entries },
@@ -181,8 +171,8 @@ export function ResultSheet({
           <td className="py-1 pr-4 font-medium">{entry.placement ?? "–"}</td>
           <td className="py-1 pr-4">
             <span className="flex gap-1">
-              {entry.hasPrize && <AwardMark icon={<TrophyIcon />} label="Pris" />}
-              {entry.hasRosette && <AwardMark icon={<RosetteIcon />} label="Rosett" />}
+              {entry.hasPrize && <AwardMark kind="prize" />}
+              {entry.hasRosette && <AwardMark kind="rosette" />}
             </span>
           </td>
           <td className="py-1 pr-4">

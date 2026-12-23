@@ -1,6 +1,4 @@
-import type { ReactNode } from "react";
-import RosetteIcon from "@/components/RosetteIcon";
-import TrophyIcon from "@/components/TrophyIcon";
+import AwardMark, { AWARD_COLOUR } from "@/components/AwardMark";
 import { formatSeconds } from "@/lib/parseDecimal";
 import { SCORE_STATE, type PublicResultEntryDto } from "@/lib/publicResults";
 
@@ -58,16 +56,6 @@ function rowTone(entry: PublicResultEntryDto, isLatest: boolean, running: boolea
   return running ? "finished" : "plain";
 }
 
-// The icon is the only thing sighted users get, so the label is also its tooltip; screen readers get it as text.
-function AwardMark({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <span title={label} className="inline-flex">
-      {icon}
-      <span className="sr-only">{label}</span>
-    </span>
-  );
-}
-
 export default function ResultTable({
   caption,
   entries,
@@ -115,12 +103,12 @@ export default function ResultTable({
                 {(entry.hasPrize || entry.hasRosette) && (
                   <span className="mt-1 flex gap-1">
                     {entry.hasPrize ? (
-                      <AwardMark icon={<TrophyIcon className="h-5 w-5 text-amber-600" />} label="Pris" />
+                      <AwardMark kind="prize" className={`h-5 w-5 ${AWARD_COLOUR.prize}`} />
                     ) : (
                       // Keeps the rosettes of the column in line when a dog only gets a rosette.
                       <span aria-hidden="true" className="h-5 w-5" />
                     )}
-                    {entry.hasRosette && <AwardMark icon={<RosetteIcon className="h-5 w-5 text-purple" />} label="Rosett" />}
+                    {entry.hasRosette && <AwardMark kind="rosette" className={`h-5 w-5 ${AWARD_COLOUR.rosette}`} />}
                   </span>
                 )}
               </td>
