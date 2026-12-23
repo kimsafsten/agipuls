@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EMAIL_PATTERN, INPUT_LIMITS } from "@/lib/inputLimits";
 
 export type CompetitionFormValues = {
   name: string;
@@ -43,6 +44,11 @@ export default function CompetitionForm({
       return;
     }
 
+    if (!EMAIL_PATTERN.test(values.contactEmail)) {
+      setError("Kontakt-e-posten måste vara en giltig adress, till exempel namn@exempel.se.");
+      return;
+    }
+
     // The API refuses this too: names are anonymized some days after the date, so a mistyped year
     // must not get through. A competition that has been held keeps its date.
     if (values.date !== initialValues.date && values.date < todayInSweden()) {
@@ -67,6 +73,7 @@ export default function CompetitionForm({
         <span className="block text-sm font-medium">Namn</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.competitionName}
           value={values.name}
           onChange={(e) => set("name", e.target.value)}
         />
@@ -76,6 +83,7 @@ export default function CompetitionForm({
         <span className="block text-sm font-medium">Plats</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.location}
           value={values.location}
           onChange={(e) => set("location", e.target.value)}
         />
@@ -96,6 +104,7 @@ export default function CompetitionForm({
         <input
           type="email"
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.email}
           value={values.contactEmail}
           onChange={(e) => set("contactEmail", e.target.value)}
         />

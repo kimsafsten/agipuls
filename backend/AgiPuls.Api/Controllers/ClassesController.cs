@@ -1,6 +1,7 @@
 ﻿using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using AgiPuls.Api.Validation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -90,6 +91,11 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
+            if (!Enum.IsDefined(request.Type) || !Enum.IsDefined(request.Level))
+            {
+                return BadRequest("Unknown Type or Level.");
+            }
+
             var customLevelName = request.Level == ClassLevel.Annat ? (request.CustomLevelName ?? "").Trim() : "";
 
             if (request.Level == ClassLevel.Annat && customLevelName.Length == 0)
@@ -98,6 +104,13 @@ namespace AgiPuls.Api.Controllers
             }
 
             var judgeName = (request.JudgeName ?? "").Trim();
+
+            var lengthError = InputLimits.TooLong(customLevelName, InputLimits.CustomLevelName, "CustomLevelName")
+                ?? InputLimits.TooLong(judgeName, InputLimits.JudgeName, "JudgeName");
+            if (lengthError is not null)
+            {
+                return BadRequest(lengthError);
+            }
 
             if (!await Db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
             {
@@ -143,6 +156,12 @@ namespace AgiPuls.Api.Controllers
                 return NotFound();
             }
 
+            var judgeName = (request.JudgeName ?? "").Trim();
+            if (InputLimits.TooLong(judgeName, InputLimits.JudgeName, "JudgeName") is { } judgeError)
+            {
+                return BadRequest(judgeError);
+            }
+
             if (!await Db.RuleSets.AnyAsync(r => r.Id == request.RuleSetId))
             {
                 return BadRequest("Unknown RuleSetId.");
@@ -163,7 +182,7 @@ namespace AgiPuls.Api.Controllers
                 return Conflict("A class with this type and level already exists for this competition.");
             }
 
-            classEntity.JudgeName = (request.JudgeName ?? "").Trim();
+            classEntity.JudgeName = judgeName;
             classEntity.RuleSetId = request.RuleSetId;
             classEntity.CustomLevelName = customLevelName;
 
@@ -186,6 +205,12 @@ namespace AgiPuls.Api.Controllers
             if (request.Ids.Count == 0)
             {
                 return BadRequest("At least one class id is required.");
+            }
+
+            var judgeName = (request.JudgeName ?? "").Trim();
+            if (InputLimits.TooLong(judgeName, InputLimits.JudgeName, "JudgeName") is { } judgeError)
+            {
+                return BadRequest(judgeError);
             }
 
             var classes = await Db.Classes
@@ -222,8 +247,6 @@ namespace AgiPuls.Api.Controllers
                     return Conflict("A class with this type and level already exists for this competition.");
                 }
             }
-
-            var judgeName = (request.JudgeName ?? "").Trim();
 
             foreach (var classEntity in classes)
             {
@@ -402,6 +425,12 @@ namespace AgiPuls.Api.Controllers
             if (customLevelName.Length == 0)
             {
                 error = "CustomLevelName is required when Level is Annat.";
+                return false;
+            }
+
+            error = InputLimits.TooLong(customLevelName, InputLimits.CustomLevelName, "CustomLevelName");
+            if (error is not null)
+            {
                 return false;
             }
 

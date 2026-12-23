@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { RuleSetDto } from "@/components/ClassGroupForm";
 import { ApiError } from "@/lib/api";
+import { INPUT_LIMITS } from "@/lib/inputLimits";
 
 export type EditClassGroupValues = {
   ruleSetId: string;
@@ -83,6 +84,7 @@ export default function ClassGroupEditForm({
           <span className="block text-sm font-medium">Eget nivånamn</span>
           <input
             className="mt-1 w-full rounded border px-3 py-2"
+            maxLength={INPUT_LIMITS.customLevelName}
             value={customLevelName}
             onChange={(e) => setCustomLevelName(e.target.value)}
           />
@@ -117,6 +119,7 @@ export default function ClassGroupEditForm({
         <span className="block text-sm font-medium">Domare (valfritt)</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.judgeName}
           value={judgeName}
           onChange={(e) => setJudgeName(e.target.value)}
         />

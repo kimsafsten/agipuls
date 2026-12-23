@@ -1,5 +1,6 @@
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
+using AgiPuls.Api.Validation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -175,6 +176,20 @@ namespace AgiPuls.Api.Controllers
             if (request.Date == default)
             {
                 error = "Date is required.";
+                return false;
+            }
+
+            // Checked as sent, since that is what is stored. A trimmed copy would let padding through.
+            error = InputLimits.TooLong(request.Name, InputLimits.CompetitionName, "Name")
+                ?? InputLimits.TooLong(request.Location, InputLimits.Location, "Location");
+            if (error is not null)
+            {
+                return false;
+            }
+
+            if (!InputLimits.IsEmailAddress(request.ContactEmail))
+            {
+                error = "ContactEmail must be a valid email address.";
                 return false;
             }
 

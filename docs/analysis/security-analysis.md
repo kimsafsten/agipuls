@@ -170,6 +170,41 @@ What remains:
 - The address is the one that Caddy passes on in `X-Forwarded-For`. The API publishes no port of its own, so it can't
   be reached any other way.
 
+#### S6: input is not bounded
+
+Everything below needs a signed-in organizer. Confirmed locally at the time of the analysis: a competition name of 1 MB
+was accepted and served on the public list. A test written for the fix confirmed the last one: an import row with the
+birth year `0000` throws `ArgumentOutOfRangeException`, since `DateOnly` has no year 0. The fix:
+
+- `InputLimits` holds the maximums: 100 characters for competition name, location, judge name and handler name; 50 for
+  the custom level name, dog name and breed; 254 for an email. The forms repeat them as `maxLength`, so a normal user
+  never reaches the backend's answer.
+- The limits are checked on the value that is stored. Competition name, location, contact email and a breed typed by
+  hand are stored as sent, so spaces around them count; the other texts are trimmed first.
+- The contact email must be a single plain address: letters, digits and `.` `_` `+` `-` before the `@`, and a host of
+  dot-separated parts with at least one dot. What a `mailto:` link reads as more than an address (`?`, `&`, `=`, `%`,
+  quotes, spaces) is refused, so the link cannot prefill a subject or add recipients. `MailAddress` was tried first,
+  but it accepts `x@b.se?subject=hi`. The form checks the same rule and says what is wrong.
+- `CreateGroup` refuses a `Type` or `Level` that is not in the enum, as `AddSize` already did for the size.
+- A birth date before 1900-01-01 is refused when an entry is added, and the import skips such a row with "Unparseable
+  date of birth" instead of answering 500.
+- In an import, a row with a handler name (first and last name together), email, dog name or breed over the limit is
+  skipped with a reason, and the rest are imported.
+- Tests cover the limit and one over it for each text, the email variants, undefined type and level, and the birth
+  years `0000`, `0001` and `1899`. Without the year check, the test for `0000` fails with the exception above.
+
+What remains:
+
+- Texts that were stored before the fix are not checked, and the database columns have no length of their own. A
+  limit there would need a migration, and the backend is the only way in.
+- The handler's email is only limited in length. It is never shown publicly, and a format check would make the import
+  skip rows that work today.
+- A birth date in the future is accepted.
+- Valid but unusual addresses, such as `o'brien@example.se` or one with a quoted part, are refused.
+- Registration and secretary names already had limits. The size of a request body is left to Kestrel's default of
+  30 MB, apart from the import, which has its own limit.
+- The `maxLength` in the forms is for convenience. The backend is what enforces the limits.
+
 #### H1: security headers
 
 Confirmed on `https://agipuls.se` before the fix: none of the headers were sent, and the pages sent
@@ -210,7 +245,7 @@ What remains:
 |---|---|---|
 | S4. Fixed. Signing in with a name that does not exist was answered in about 5 ms, and with an existing account in about 53 ms, since only an existing account had a password hash to check. A caller could tell which accounts exist, which made S1 easier. Now an unknown name is checked against a dummy hash, so it costs the same. See below | `AuthController.cs` | #193 |
 | S5. Fixed. Only sign-in and registration were rate limited. The public pages, which anyone can call, had no limit, and a client could tell the response cache to step aside with a request header, so one client could send every request on to the database of a small server. Now an address may make 600 requests a minute to the public pages, and the cache ignores those request headers. See below | `PublicController.cs`, `RateLimitPolicies.cs`, `Program.cs` | #194 |
-| S6 | Withheld | #195 |
+| S6. Fixed. What an organizer types was not limited. A competition name of 1 MB was accepted and then served on the public list. The contact email was not checked to be an email address, and goes into a public `mailto:` link. A class could be made with a type or level that does not exist. A birth year of `0000` in an import answered 500. Now every text has a maximum length, the contact email has to be an address, type and level are checked, and no birth date before 1900 is accepted. See below | `CompetitionsController.cs`, `ClassesController.cs`, `EntriesController.cs`, `InputLimits.cs` | #195 |
 | H4. `main` has no branch protection, and a push to it deploys to production | GitHub settings | #198 |
 | H5. CI installs the newest SonarScanner at every run, and that job holds `SONAR_TOKEN` | `ci.yml` | #199 |
 | H6. The earlier hosting is still around: `agipuls.vercel.app` answers, production CORS still allows it, and the paused API on Render may still hold the database password | `appsettings.Production.json`, Vercel, Render | #200 |

@@ -409,4 +409,72 @@ public partial class ClassesControllerTests
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
+
+    [Theory]
+    [InlineData(7, 1)]
+    [InlineData(0, 9)]
+    public async Task CreateGroup_WithAnUndefinedTypeOrLevel_ReturnsBadRequestAndCreatesNothing(int type, int level)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+
+        var result = await controller.CreateGroup(
+            competitionId, ValidRequest(ruleSetId) with { Type = (ClassType)type, Level = (ClassLevel)level });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(0, await db.Classes.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(50, true)]
+    [InlineData(51, false)]
+    public async Task CreateUpdateAndUpdateGroup_LimitTheCustomLevelName(int length, bool accepted)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var group = (await controller.CreateGroup(
+            competitionId,
+            ValidRequest(ruleSetId) with { Level = ClassLevel.Annat, CustomLevelName = "Nybörjare" })).Value!.ToList();
+
+        var created = await controller.CreateGroup(
+            competitionId,
+            ValidRequest(ruleSetId) with { Level = ClassLevel.Annat, CustomLevelName = new string('a', length) });
+        var updated = await controller.Update(
+            group[0].Id, new ClassesController.UpdateClassRequest(ruleSetId, "Jane Judge", new string('b', length)));
+        var groupUpdated = await controller.UpdateGroup(
+            competitionId,
+            new ClassesController.UpdateClassGroupRequest(group.Select(c => c.Id).ToList(), ruleSetId, "Jane Judge", new string('c', length)));
+
+        Assert.Equal(accepted, created.Result is null);
+        Assert.Equal(accepted, updated.Result is null);
+        Assert.Equal(accepted, groupUpdated.Result is null);
+    }
+
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public async Task CreateUpdateAndUpdateGroup_LimitTheJudgeName(int length, bool accepted)
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var group = (await controller.CreateGroup(competitionId, ValidRequest(ruleSetId))).Value!.ToList();
+
+        var created = await controller.CreateGroup(
+            competitionId, ValidRequest(ruleSetId) with { Type = ClassType.B, JudgeName = new string('a', length) });
+        var updated = await controller.Update(
+            group[0].Id, new ClassesController.UpdateClassRequest(ruleSetId, new string('b', length), null));
+        var groupUpdated = await controller.UpdateGroup(
+            competitionId,
+            new ClassesController.UpdateClassGroupRequest(group.Select(c => c.Id).ToList(), ruleSetId, new string('c', length), null));
+
+        Assert.Equal(accepted, created.Result is null);
+        Assert.Equal(accepted, updated.Result is null);
+        Assert.Equal(accepted, groupUpdated.Result is null);
+    }
 }

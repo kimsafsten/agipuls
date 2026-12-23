@@ -173,4 +173,14 @@ describe("addErrorMessage", () => {
   it("falls back to a general message for other errors", () => {
     expect(addErrorMessage(new Error("offline"))).toBe("Kunde inte lägga till anmälan. Försök igen.");
   });
+
+  it("limits how long the names, the email and the breed can be, and how early the dog was born", () => {
+    render(<AddEntryForm classes={classes} onSubmit={vi.fn()} />);
+
+    expect(screen.getByLabelText("Förarens namn")).toHaveAttribute("maxlength", "100");
+    expect(screen.getByLabelText("Förarens epost")).toHaveAttribute("maxlength", "254");
+    expect(screen.getByLabelText("Hundens namn")).toHaveAttribute("maxlength", "50");
+    expect(screen.getByLabelText("Ras (valfritt)")).toHaveAttribute("maxlength", "50");
+    expect(screen.getByLabelText("Född")).toHaveAttribute("min", "1900-01-01");
+  });
 });

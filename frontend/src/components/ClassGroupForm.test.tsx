@@ -86,4 +86,14 @@ describe("ClassGroupForm", () => {
 
     expect(await screen.findByText(/kunde inte skapa/i)).toBeInTheDocument();
   });
+
+  it("limits how long the custom level name and the judge name can be", async () => {
+    const user = userEvent.setup();
+    render(<ClassGroupForm ruleSets={ruleSets} onSubmit={vi.fn()} />);
+
+    await user.selectOptions(screen.getByLabelText("Nivå"), "Annat");
+
+    expect(screen.getByLabelText("Eget nivånamn")).toHaveAttribute("maxlength", "50");
+    expect(screen.getByLabelText("Domare (valfritt)")).toHaveAttribute("maxlength", "100");
+  });
 });
