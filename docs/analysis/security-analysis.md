@@ -144,6 +144,32 @@ What remains:
   organizer account, or the invite code for registration, and registration is rate limited.
 - Other small differences in time, such as the database lookups, are not hidden. They are much smaller than a hash.
 
+#### S5: no limit on the public pages
+
+The public pages answer anyone without a sign-in, and the server and the database plan are small. The API answers
+them from a response cache for 5 seconds, but a request with `Cache-Control: no-cache` made the cache step aside, which
+a test confirmed (without the fix, such a request is not answered from the cache). A competition id that does not exist
+is never cached, since a 404 is not stored, so every such request reaches the database. The fix:
+
+- The public controller has its own rate limit, 600 requests a minute per address, with its own count apart from
+  sign-in and registration. An open results page asks 4 times a minute, so this leaves room for about 150 open pages
+  behind one address, such as the wifi of a venue. Over the limit the answer is 429.
+- The API ignores `Cache-Control` and `Pragma` in requests to `/api/public`, so a client can no longer ask for a fresh
+  answer. A reload shows data that is at most 5 seconds old.
+- Tests send 600 requests for unknown competitions and require the 601st to answer 429, check that signing in still
+  works afterwards, and check that a request with `Cache-Control: no-cache` is still answered from the cache.
+
+What remains:
+
+- The response cache sits in front of the limiter, so an answer the cache already holds is not counted. It costs the
+  server little, and what the limit counts is what reaches the database. The cache ignores the query string, so it
+  cannot be avoided by adding one.
+- The count is kept in memory and is forgotten when the API restarts.
+- The 429 answer has no `Retry-After` header.
+- Pages that need a sign-in have no limit of their own beyond the sign-in.
+- The address is the one that Caddy passes on in `X-Forwarded-For`. The API publishes no port of its own, so it can't
+  be reached any other way.
+
 #### H1: security headers
 
 Confirmed on `https://agipuls.se` before the fix: none of the headers were sent, and the pages sent
@@ -183,7 +209,7 @@ What remains:
 | Finding | Where | Issue |
 |---|---|---|
 | S4. Fixed. Signing in with a name that does not exist was answered in about 5 ms, and with an existing account in about 53 ms, since only an existing account had a password hash to check. A caller could tell which accounts exist, which made S1 easier. Now an unknown name is checked against a dummy hash, so it costs the same. See below | `AuthController.cs` | #193 |
-| S5 | Withheld | #194 |
+| S5. Fixed. Only sign-in and registration were rate limited. The public pages, which anyone can call, had no limit, and a client could tell the response cache to step aside with a request header, so one client could send every request on to the database of a small server. Now an address may make 600 requests a minute to the public pages, and the cache ignores those request headers. See below | `PublicController.cs`, `RateLimitPolicies.cs`, `Program.cs` | #194 |
 | S6 | Withheld | #195 |
 | H4. `main` has no branch protection, and a push to it deploys to production | GitHub settings | #198 |
 | H5. CI installs the newest SonarScanner at every run, and that job holds `SONAR_TOKEN` | `ci.yml` | #199 |
@@ -204,4 +230,5 @@ SonarCloud's one open code scanning alert (`S6932`, reading a request header dir
 
 ## Changes made in this analysis
 
-This report only. No code was changed.
+This report only. The analysis itself changed no code. Each fix is made in its own pull request, for the issue it
+belongs to.

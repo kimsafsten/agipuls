@@ -1,5 +1,6 @@
 using AgiPuls.Api;
 using AgiPuls.Api.Auth;
+using AgiPuls.Api.Controllers;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Privacy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Net.Http.Headers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -74,7 +76,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddSignInByDefault();
-builder.Services.AddAuthRateLimiting();
+builder.Services.AddRateLimiting();
 builder.Services.AddSingleton<LoginAttemptTracker>();
 builder.Services.AddSingleton(typeof(IPasswordHasher<>), typeof(PasswordHasher<>));
 
@@ -130,6 +132,21 @@ app.Use((context, next) =>
 app.UseHttpsRedirection();
 
 app.UseCors(FrontendCorsPolicy);
+
+// A client can ask the response cache to step aside (Cache-Control: no-cache or max-age=0, or the
+// older Pragma: no-cache), and the cache obeys, so one client could send every request on to the
+// database. The public answers are read-only and may be a few seconds old, so for them the
+// request headers are ignored.
+app.Use((context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments($"/{PublicController.RoutePrefix}"))
+    {
+        context.Request.Headers.Remove(HeaderNames.CacheControl);
+        context.Request.Headers.Remove(HeaderNames.Pragma);
+    }
+
+    return next(context);
+});
 
 // After UseCors, so the cached copy carries the CORS headers (and Vary: Origin).
 app.UseResponseCaching();

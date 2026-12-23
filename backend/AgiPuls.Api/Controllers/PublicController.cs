@@ -1,10 +1,12 @@
 using System.Globalization;
+using AgiPuls.Api.Auth;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using AgiPuls.Api.Ordering;
 using AgiPuls.Api.Scoring;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
@@ -14,13 +16,18 @@ namespace AgiPuls.Api.Controllers
     //
     // Answers may be reused for a few seconds, by the browser and by the server's response cache
     // (requests that carry an Authorization header are never cached). The results page polls
-    // every 15 seconds, so this costs a spectator nothing and spares the database.
+    // every 15 seconds, so this costs a spectator nothing and spares the database. Each client
+    // address may ask a limited number of times a minute.
     [AllowAnonymous]
     [ApiController]
-    [Route("api/public")]
+    [Route(PublicController.RoutePrefix)]
     [ResponseCache(Duration = PublicController.CacheSeconds, Location = ResponseCacheLocation.Any)]
+    [EnableRateLimiting(RateLimitPolicies.Public)]
     public class PublicController(AgiPulsDbContext db, TimeProvider clock) : ControllerBase
     {
+        // Program.cs matches this path to keep request headers away from the response cache.
+        public const string RoutePrefix = "api/public";
+
         public const int CacheSeconds = 5;
 
         // How many dogs the results page shows as coming up.
