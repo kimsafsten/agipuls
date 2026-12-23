@@ -87,11 +87,13 @@ export function StartListSheet({ list }: SheetProps) {
 const FILL_IN_COLUMNS = ["Vägringar", "5-fel", "Tid", "Status"];
 const CELL_CLASS = "border border-gray-500 px-2";
 // Set once per class, and needed to work out time faults. Filled in when they are already known,
-// otherwise left for the secretary to write.
-function classFields({ courseLength, referenceTime }: ClassInfoDto) {
+// otherwise left for the secretary to write. A reference time that is not confirmed yet can still
+// be changed, so it is marked on the paper.
+function classFields({ courseLength, referenceTime, referenceTimeConfirmed }: ClassInfoDto) {
+  const time = referenceTime === null ? null : formatSeconds(referenceTime);
   return [
     { label: "Banlängd (meter)", value: courseLength },
-    { label: "Referenstid (sekunder)", value: referenceTime === null ? null : formatSeconds(referenceTime) },
+    { label: "Referenstid (sekunder)", value: time !== null && !referenceTimeConfirmed ? `${time} (ej bekräftad)` : time },
   ];
 }
 
@@ -106,7 +108,7 @@ export function SecretaryFormSheet({ list }: SheetProps) {
         <p className="mt-4 flex flex-wrap gap-x-10 gap-y-4">
           {classFields(list.classInfo).map(({ label, value }) => (
             <span key={label} className="flex gap-2">
-              {label}: <span className="w-32 border-b border-gray-500 px-1">{value}</span>
+              {label}: <span className="min-w-32 border-b border-gray-500 px-1">{value}</span>
             </span>
           ))}
         </p>

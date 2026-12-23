@@ -22,6 +22,7 @@ namespace AgiPuls.Api.Controllers
             DateOnly CompetitionDate,
             int? CourseLength,
             decimal? ReferenceTime,
+            bool ReferenceTimeConfirmed,
             AwardSetting Prize,
             AwardSetting Rosette);
 
@@ -240,7 +241,7 @@ namespace AgiPuls.Api.Controllers
             classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
             classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, classEntity.Competition!.Name,
             classEntity.Competition.Date, classEntity.CourseLength, classEntity.ReferenceTime,
-            classEntity.Prize, classEntity.Rosette);
+            classEntity.ReferenceTimeConfirmed, classEntity.Prize, classEntity.Rosette);
 
         // In running order; the start numbers shown are the original ones.
         private static List<StartListEntryDto> ToOrderedDtos(IEnumerable<Entry> entries) =>

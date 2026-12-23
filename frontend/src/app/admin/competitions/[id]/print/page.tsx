@@ -72,6 +72,7 @@ export default function PrintCompetitionPage() {
   const chosen = published.filter((list) => isChosen(list, classChoice));
   const wantsLists = includeStartLists || includeSecretaryForms;
   const nothingSelected = !(wantsLists && chosen.length > 0) && selected.length === 0;
+  const showPrintHint = published.length > 0 && nothingSelected;
 
   return (
     <div>
@@ -122,6 +123,9 @@ export default function PrintCompetitionPage() {
             classes={published}
             choice={classChoice}
             onChange={(classId, isPicked) => setClassChoice((all) => ({ ...all, [classId]: isPicked }))}
+            onChangeAll={(isPicked) =>
+              setClassChoice((all) => ({ ...all, ...Object.fromEntries(published.map((list) => [list.classId, isPicked])) }))
+            }
           />
         )}
 
@@ -143,10 +147,16 @@ export default function PrintCompetitionPage() {
         <button
           onClick={() => window.print()}
           disabled={published.length === 0 || nothingSelected || resultsPending}
+          aria-describedby={showPrintHint ? "print-hint" : undefined}
           className="rounded bg-purple px-4 py-2 font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           Skriv ut
         </button>
+        {showPrintHint && (
+          <p id="print-hint" className="text-gray-600">
+            {wantsLists || includeResults ? "Välj minst en klass att skriva ut." : "Välj vilka listor som ska skrivas ut."}
+          </p>
+        )}
 
         {(includeStartLists || includeSecretaryForms) && drafts.length > 0 && (
           <p className="max-w-2xl rounded border border-amber-500 bg-amber-50 px-4 py-2">

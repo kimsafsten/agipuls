@@ -12,6 +12,7 @@ export type ClassInfoDto = {
   competitionDate: string;
   courseLength: number | null;
   referenceTime: number | null;
+  referenceTimeConfirmed: boolean;
   prize: AwardSettingDto;
   rosette: AwardSettingDto;
 };

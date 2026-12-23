@@ -612,6 +612,7 @@ public class StartListControllerTests
         var known = await db.Classes.FindAsync(knownId);
         known!.CourseLength = 150;
         known.ReferenceTime = 40.5m;
+        known.ReferenceTimeConfirmed = true;
         known.SizeCategory = SizeCategory.S;
         await db.SaveChangesAsync();
 
@@ -623,9 +624,11 @@ public class StartListControllerTests
         var withValues = lists.Single(l => l.ClassId == knownId);
         Assert.Equal(150, withValues.ClassInfo.CourseLength);
         Assert.Equal(40.5m, withValues.ClassInfo.ReferenceTime);
+        Assert.True(withValues.ClassInfo.ReferenceTimeConfirmed);
         var without = lists.Single(l => l.ClassId != knownId);
         Assert.Null(without.ClassInfo.CourseLength);
         Assert.Null(without.ClassInfo.ReferenceTime);
+        Assert.False(without.ClassInfo.ReferenceTimeConfirmed);
     }
 
     [Fact]

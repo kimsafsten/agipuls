@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import PrintCompetitionPage from "./page";
 import { apiFetch } from "@/lib/api";
 
-// Pass the same cache twice to visit the page again. Deduping is off so that the second visit
-// fetches at once.
+// Pass the same cache twice to visit the page again. Deduping and the focus throttle are off, so
+// that the second visit, and a refetch when the window gets focus, happen at once.
 function renderPage(cache = new Map()) {
   return render(
-    <SWRConfig value={{ provider: () => cache, dedupingInterval: 0 }}>
+    <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, focusThrottleInterval: 0 }}>
       <PrintCompetitionPage />
     </SWRConfig>,
   );
@@ -36,6 +36,7 @@ const classInfo = {
   competitionDate: "2026-12-24",
   courseLength: null,
   referenceTime: null,
+  referenceTimeConfirmed: false,
   prize: { rule: null, count: null, clearOnly: false },
   rosette: { rule: null, count: null, clearOnly: false },
 };
@@ -196,14 +197,26 @@ describe("PrintCompetitionPage", () => {
   });
 
   it("fills in the course length and reference time on the secretary form when they are known", async () => {
-    mockLists([{ ...published, classInfo: { ...classInfo, courseLength: 150, referenceTime: 40 } }]);
+    mockLists([
+      { ...published, classInfo: { ...classInfo, courseLength: 150, referenceTime: 40, referenceTimeConfirmed: true } },
+    ]);
 
     renderPage();
 
     await screen.findByRole("heading", { name: /sekretariatslista ·/i });
     expect(tableOf(/sekretariatslista ·/i)).toHaveTextContent("Banlängd (meter): 150");
     expect(tableOf(/sekretariatslista ·/i)).toHaveTextContent("Referenstid (sekunder): 40,00");
+    expect(tableOf(/sekretariatslista ·/i)).not.toHaveTextContent(/ej bekräftad/i);
     expect(tableOf(/startlista ·/i)).not.toHaveTextContent(/banlängd|referenstid/i);
+  });
+
+  it("marks a reference time that is not confirmed yet, since it can still change", async () => {
+    mockLists([{ ...published, classInfo: { ...classInfo, courseLength: 150, referenceTime: 40 } }]);
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: /sekretariatslista ·/i });
+    expect(tableOf(/sekretariatslista ·/i)).toHaveTextContent("Referenstid (sekunder): 40,00 (ej bekräftad)");
   });
 
   it("fills in only what is known on the secretary form", async () => {
@@ -303,6 +316,8 @@ describe("PrintCompetitionPage", () => {
     const startedClass = { ...published, classId: "class-7", classInfo: { ...classInfo, sizeCategory: 1, status: 2 } };
     const finishedClass = { ...published, classId: "class-8", classInfo: { ...classInfo, sizeCategory: 0, status: 3 } };
     const classChoice = () => screen.getByRole("group", { name: "Vilka klasser ska skrivas ut?" });
+    const classBox = (name: string) => within(classChoice()).getByRole("checkbox", { name });
+    const firstListShown = () => screen.findAllByRole("heading", { name: /startlista ·/i });
 
     it("has the classes that are not finished chosen at first, and the finished ones not", async () => {
       mockLists([published, startedClass, finishedClass]);
@@ -328,7 +343,8 @@ describe("PrintCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(within(await screen.findByRole("group", { name: "Vilka klasser ska skrivas ut?" })).getByRole("checkbox", { name: "Blåbär A XS" }));
+      await firstListShown();
+      await user.click(classBox("Blåbär A XS"));
 
       expect(sheetHeadings()).toEqual([
         "Startlista · Blåbär A M",
@@ -343,7 +359,8 @@ describe("PrintCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(within(await screen.findByRole("group", { name: "Vilka klasser ska skrivas ut?" })).getByRole("checkbox", { name: "Blåbär A S" }));
+      await firstListShown();
+      await user.click(classBox("Blåbär A S"));
 
       expect(sheetHeadings()).toEqual(["Startlista · Blåbär A M", "Sekretariatslista · Blåbär A M"]);
     });
@@ -353,10 +370,71 @@ describe("PrintCompetitionPage", () => {
       const user = userEvent.setup();
       renderPage();
 
-      await user.click(within(await screen.findByRole("group", { name: "Vilka klasser ska skrivas ut?" })).getByRole("checkbox", { name: "Blåbär A M" }));
+      await firstListShown();
+      await user.click(classBox("Blåbär A M"));
 
       expect(sheetHeadings()).toEqual([]);
       expect(screen.getByRole("button", { name: "Skriv ut" })).toBeDisabled();
+    });
+
+    it("says why printing is disabled when no class is chosen, and stops saying it once one is", async () => {
+      mockLists();
+      const user = userEvent.setup();
+      renderPage();
+
+      await firstListShown();
+      expect(screen.queryByText(/välj minst en klass/i)).not.toBeInTheDocument();
+      await user.click(classBox("Blåbär A M"));
+
+      expect(screen.getByRole("button", { name: "Skriv ut" })).toHaveAccessibleDescription("Välj minst en klass att skriva ut.");
+      await user.click(classBox("Blåbär A M"));
+      expect(screen.queryByText(/välj minst en klass/i)).not.toBeInTheDocument();
+    });
+
+    it("asks for a kind of list when none is ticked", async () => {
+      mockLists();
+      const user = userEvent.setup();
+      renderPage();
+
+      await firstListShown();
+      await user.click(screen.getByRole("checkbox", { name: "Startlistor" }));
+      await user.click(screen.getByRole("checkbox", { name: "Sekretariatslistor" }));
+
+      expect(screen.getByText("Välj vilka listor som ska skrivas ut.")).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Vilka klasser ska skrivas ut?" })).not.toBeInTheDocument();
+    });
+
+    it("can choose all the classes at once, the finished ones too, and none of them", async () => {
+      mockLists([published, startedClass, finishedClass]);
+      const user = userEvent.setup();
+      renderPage();
+
+      await firstListShown();
+      await user.click(screen.getByRole("button", { name: "Markera alla" }));
+      expect(classBox("Blåbär A XS")).toBeChecked();
+      expect(sheetHeadings().filter((h) => h?.startsWith("Startlista"))).toHaveLength(3);
+
+      await user.click(screen.getByRole("button", { name: "Avmarkera alla" }));
+      expect(sheetHeadings()).toEqual([]);
+      expect(screen.getByRole("button", { name: "Skriv ut" })).toBeDisabled();
+    });
+
+    it("gives a class that turns up in a later fetch its default, and leaves the choices made alone", async () => {
+      const newClass = { ...published, classId: "class-9", classInfo: { ...classInfo, sizeCategory: 3, status: 1 } };
+      const newFinished = { ...finishedClass, classId: "class-10", classInfo: { ...classInfo, sizeCategory: 4, status: 3 } };
+      mockLists([published, startedClass]);
+      const user = userEvent.setup();
+      renderPage();
+
+      await firstListShown();
+      await user.click(classBox("Blåbär A S"));
+      mockLists([published, startedClass, newClass, newFinished]);
+      fireEvent.focus(window);
+
+      await waitFor(() => expect(classBox("Blåbär A L")).toBeChecked());
+      expect(classBox("Blåbär A S")).not.toBeChecked();
+      expect(classBox("Blåbär A M")).toBeChecked();
+      expect(classBox("Blåbär A XL")).not.toBeChecked();
     });
 
     it("is not shown when only result lists are printed", async () => {
