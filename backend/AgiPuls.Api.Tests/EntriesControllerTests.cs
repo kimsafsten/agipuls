@@ -310,7 +310,7 @@ public partial class EntriesControllerTests
     }
 
     [Fact]
-    public async Task Import_WithBlankBreed_StoresEmptyString()
+    public async Task Import_WithBlankBreed_StoresBlandras()
     {
         using var db = CreateDb();
         var organizerId = Guid.NewGuid();
@@ -325,7 +325,7 @@ public partial class EntriesControllerTests
         await controller.Import(competitionId, file);
 
         var dog = Assert.Single(db.Dogs);
-        Assert.Equal("", dog.Breed);
+        Assert.Equal("Blandras", dog.Breed);
     }
 
     [Fact]
@@ -1079,7 +1079,7 @@ public partial class EntriesControllerTests
         Assert.Equal(1, result.Value!.ImportedCount);
         Assert.Equal(2, db.Handlers.Count());
         Assert.Equal("Border Collie", db.Dogs.Single(d => d.Id == earlierDogId).Breed);
-        Assert.Equal("", db.Dogs.Single(d => d.Id != earlierDogId).Breed);
+        Assert.Equal("Blandras", db.Dogs.Single(d => d.Id != earlierDogId).Breed);
     }
 
     [Fact]
@@ -1233,6 +1233,18 @@ public partial class EntriesControllerTests
         Assert.Equal(("Rex", "Border Collie", new DateOnly(2022, 6, 5)), (earlier.Name, earlier.Breed, earlier.DateOfBirth));
         Assert.Equal(2, db.Dogs.Count());
         Assert.Single(db.Handlers);
+    }
+
+    [Fact]
+    public async Task AddManual_WithABlankBreedForANewDog_StoresBlandras()
+    {
+        var (db, organizerId, competitionId, classId) = await SeedBlabarAsync();
+        using var _db = db;
+
+        var result = await CreateController(db, organizerId).AddManual(competitionId, ManualEntry(classId, breed: ""));
+
+        Assert.Equal("Blandras", Assert.Single(result.Value!).DogBreed);
+        Assert.Equal("Blandras", Assert.Single(db.Dogs).Breed);
     }
 
     [Fact]
