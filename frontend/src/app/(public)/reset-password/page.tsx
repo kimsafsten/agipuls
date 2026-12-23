@@ -41,6 +41,14 @@ export default function ResetPasswordPage() {
       // A link that works should not stay in the address bar and the history of the browser.
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
+
+    // Next.js hides a page the user leaves and keeps its state (cacheComponents). The token stays, as the
+    // address no longer holds it, but a typed password should not wait there for the next visit.
+    return () => {
+      setPassword("");
+      setRepeatPassword("");
+      setError(null);
+    };
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {

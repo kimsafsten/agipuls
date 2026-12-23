@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 
@@ -15,6 +15,18 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    // Next.js hides a page the user leaves and keeps its state (cacheComponents), so without this the
+    // sent view would be there again the next time the user opens the page. Effects are cleaned up when
+    // the page is hidden, which makes this the place to start over.
+    return () => {
+      setEmail("");
+      setError(null);
+      setSubmitting(false);
+      setSent(false);
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -43,6 +55,11 @@ export default function ForgotPasswordPage() {
           Om adressen hör till ett konto har vi skickat en länk för att välja ett nytt lösenord. Det kan ta några
           minuter, och mejlet kan ha hamnat i skräpposten. Länken fungerar en gång och gäller i en timme. Om inget
           kommer kan du be om en ny länk efter två minuter.
+        </p>
+        <p className="text-sm">
+          <button type="button" onClick={() => setSent(false)} className="underline">
+            Skriv in adressen igen
+          </button>
         </p>
         <p className="text-sm">
           <Link href="/login" className="underline">

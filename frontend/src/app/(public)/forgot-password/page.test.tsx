@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -43,6 +44,47 @@ describe("ForgotPasswordPage", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/be om en ny länk efter två minuter/i);
     expect(screen.queryByRole("button", { name: /skicka länk/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /tillbaka till inloggningen/i })).toHaveAttribute("href", "/login");
+  });
+
+  it("lets the user enter the address again after the link was sent", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(undefined);
+    const user = userEvent.setup();
+    render(<ForgotPasswordPage />);
+    await submit(user, "fel@example.com");
+
+    await user.click(await screen.findByRole("button", { name: /skriv in adressen igen/i }));
+
+    expect(screen.getByRole("button", { name: /skicka länk/i })).toBeEnabled();
+    expect(screen.getByLabelText(/e-post/i)).toHaveValue("fel@example.com");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("starts over when the user comes back to the page", async () => {
+    // With cacheComponents, Next.js hides a page the user leaves and keeps its state, as Activity does.
+    vi.mocked(apiFetch).mockResolvedValueOnce(undefined);
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Activity mode="visible">
+        <ForgotPasswordPage />
+      </Activity>,
+    );
+    await submit(user);
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+
+    rerender(
+      <Activity mode="hidden">
+        <ForgotPasswordPage />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <ForgotPasswordPage />
+      </Activity>,
+    );
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /skicka länk/i })).toBeEnabled();
+    expect(screen.getByLabelText(/e-post/i)).toHaveValue("");
   });
 
   it("points a secretary to the administrator, who resets their password", () => {

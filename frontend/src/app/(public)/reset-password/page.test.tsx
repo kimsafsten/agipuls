@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { Activity, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -34,6 +34,31 @@ describe("ResetPasswordPage", () => {
     window.location.hash = "";
     localStorage.clear();
     vi.mocked(apiFetch).mockReset();
+  });
+
+  it("does not keep the typed passwords when the user leaves the page and comes back", async () => {
+    // With cacheComponents, Next.js hides a page the user leaves and keeps its state, as Activity does.
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    await fillIn(user);
+
+    rerender(
+      <Activity mode="hidden">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+
+    expect(await screen.findByLabelText(/^nytt lösenord/i)).toHaveValue("");
+    expect(screen.getByLabelText(/upprepa lösenord/i)).toHaveValue("");
   });
 
   it("sends the token from the link and the new password", async () => {
