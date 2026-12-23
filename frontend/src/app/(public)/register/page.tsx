@@ -5,11 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError, apiFetch } from "@/lib/api";
 import { homePathForRole, setSession } from "@/lib/auth";
-import { COMMON_PASSWORD_MESSAGE, isCommonPasswordError } from "@/lib/passwords";
+import { COMMON_PASSWORD_MESSAGE, isCommonPasswordError, MIN_PASSWORD_LENGTH } from "@/lib/passwords";
 
 type LoginResponse = { token: string; role: string };
-
-const MIN_PASSWORD_LENGTH = 8;
 
 function errorMessageFor(err: unknown): string {
   if (err instanceof ApiError) {
@@ -100,7 +98,7 @@ export default function RegisterPage() {
           autoComplete="new-password"
           required
         />
-        <span className="mt-1 block text-xs">Minst {MIN_PASSWORD_LENGTH} tecken. Spara det väl, det går ännu inte att återställa.</span>
+        <span className="mt-1 block text-xs">Minst {MIN_PASSWORD_LENGTH} tecken. Glömmer du det kan du välja ett nytt från inloggningssidan.</span>
       </label>
 
       <label className="block">

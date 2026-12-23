@@ -66,6 +66,10 @@ The MVP has a lightweight version: tests-on-push via GitHub Actions, and a deplo
 
 This was first deferred past the 6-week MVP, because a VPS would need a reverse proxy, TLS certificates, process supervision and deploy automation that Render and Vercel provide for free. It was brought into the MVP once the same server already ran another of the student's projects with a shared Caddy (HTTPS) and a working Docker Compose and GitHub Actions setup that AgiPuls can reuse. The database stays on Neon. Render and Vercel are kept running until `agipuls.se` has been verified. See `deploy/README.md`.
 
+## Email through the server's own relay — no longer deferred (#101)
+
+The system sent no email, and an organizer who forgot the password was locked out. The HostUp VPS has an outgoing relay, `relay.hostup.se`, included with 15,000 emails a month for the account. It takes plain SMTP on port 587 with TLS and needs no user name or password, but only sends for a domain with the `_hostup` TXT record and `include:spf.hostup.se` in its SPF record. There is no HTTP API for it. A separate email provider was not needed for one email type. The only email is the password reset link, sent to an organizer. Notifications to competitors stay deferred. See `deploy/README.md` for the setup.
+
 ## Second round of cuts (117 SP → 92 SP → 75 SP)
 
 These were cut in a second round, after the first round (above) still left the plan too big for 6 weeks:

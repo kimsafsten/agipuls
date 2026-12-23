@@ -17,6 +17,7 @@ namespace AgiPuls.Api.Auth
                 new(JwtRegisteredClaimNames.Sub, organizer.Id.ToString()),
                 new(ClaimTypes.Role, "Admin"),
                 new("OrganizerId", organizer.Id.ToString()),
+                new(AccountSession.SecurityStampClaim, organizer.SecurityStamp.ToString()),
             };
 
             return CreateToken(claims);
@@ -30,7 +31,7 @@ namespace AgiPuls.Api.Auth
                 new(ClaimTypes.Role, "Secretary"),
                 new("OrganizerId", secretary.OrganizerId.ToString()),
                 new(ClaimTypes.Name, secretary.Username),
-                new(SecretarySession.SecurityStampClaim, secretary.SecurityStamp.ToString()),
+                new(AccountSession.SecurityStampClaim, secretary.SecurityStamp.ToString()),
             };
 
             return CreateToken(claims);

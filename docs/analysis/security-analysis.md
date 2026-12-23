@@ -53,7 +53,7 @@ None found.
 | Finding | Where | Issue |
 |---|---|---|
 | S1. Fixed. Sign-in attempts were only limited per address (20 a minute), with no limit per account, and the only password rule was 8 characters. Someone changing address could guess without limit. Now an account name is blocked for 15 minutes after 10 failed attempts, and common passwords are refused. See below | `AuthController.cs`, `SecretariesController.cs` | #190 |
-| S2. Fixed. A secretary's sign-in could not be ended. It lasts 10 hours, it kept working after the admin had reset the password, and a secretary account could not be deleted, so a former secretary kept access until someone reset the password. Now a password reset or a deletion ends the account's sessions at once. See below | `SecretarySession.cs`, `SecretariesController.cs` | #191 |
+| S2. Fixed. A secretary's sign-in could not be ended. It lasts 10 hours, it kept working after the admin had reset the password, and a secretary account could not be deleted, so a former secretary kept access until someone reset the password. Now a password reset or a deletion ends the account's sessions at once. See below | `AccountSession.cs`, `SecretariesController.cs` | #191 |
 | S3. Fixed. The import limited the size of the uploaded file (5 MB) but not what it unpacks to, and the containers had no memory limit. A small spreadsheet could take much of the memory on a server that other sites share. It needed an organizer account. Now the import limits what the file may hold and reads only the cell values, and the containers have a memory limit. See below | `SpreadsheetValues.cs`, `SpreadsheetLimits.cs`, `compose.yaml` | #192 |
 | H1. Fixed. The site sent no `Strict-Transport-Security`, `Content-Security-Policy`, `frame-ancestors`, `X-Content-Type-Options` or `Referrer-Policy` header, and named its framework in `X-Powered-By`. The sign-in token is kept in `localStorage`, so a content security policy is the second line of defence if a script injection ever appears. Now the headers are sent and `X-Powered-By` is off. See below | `next.config.ts`, `Program.cs` | #196 |
 | H2. There is no way to erase or anonymise a competitor on request, and the site has no privacy notice. Names stay public in old results, and emails stay in the database. The rule designed for this is deferred (see the architecture decisions) | Public pages, data model | #197 |
@@ -89,7 +89,8 @@ password, and `DELETE` on the account answered 405. The fix:
 
 What remains:
 
-- An organizer's token can't be ended before it expires, since the password can't be changed (#101). Replacing the
+- An organizer's token has the same stamp since #101, and resetting a forgotten password changes it. There is still no
+  way to end the sessions without a reset, since a signed-in organizer cannot change the password. Replacing the
   signing key ends every session.
 - "Logga ut" only removes the token from that device, since several devices can share one account.
 - A token still lasts 10 hours, to cover a competition day.
@@ -143,6 +144,7 @@ What remains:
   choose an organizer, so every name must be unique across organizers. Learning that a name exists this way needs an
   organizer account, or the invite code for registration, and registration is rate limited.
 - Other small differences in time, such as the database lookups, are not hidden. They are much smaller than a hash.
+- "Glömt lösenord?" does not say whether an address has an account, see Password reset below.
 
 #### S5: no limit on the public pages
 
@@ -239,6 +241,33 @@ What remains:
 - The base images have floating tags, so Dependabot does not propose patches to them (#201).
 - CI does not build the Docker images, so a new base image version is first built by the deploy.
 
+#### Password reset (#101)
+
+Added after the analysis, and checked against the same list:
+
+- The link holds 32 random bytes. Only a SHA-256 hash is stored, so a copy of the database cannot reset a password.
+  A link works once and for an hour, and asking for a new one replaces the old once the new email is sent.
+- The token sits after a `#` in the link, so it is never sent to a server and does not end up in the proxy's logs or
+  a `Referer` header.
+- Asking for a link answers 204 whatever the address, and does no work before answering: a background worker looks the
+  address up and sends the email. The time of the answer therefore cannot tell whether the address has an account. This
+  was reasoned, not measured.
+- Both endpoints are limited to 10 requests a minute per client. An account gets at most one email every two minutes,
+  from any number of clients, so nobody can fill another person's inbox.
+- A new password follows the same rules as registration. A reset changes the organizer's security stamp, which ends
+  every session signed in before it, and lifts a block from failed sign-ins.
+- A bad link answers the same whether it never existed, was used or has expired.
+- The server's mail relay needs no password, but only sends for a domain with the `_hostup` TXT record and the SPF
+  include. Whether the emails reach an inbox rather than the spam folder at Gmail and Outlook is checked after the
+  deploy. HostUp's answer says nothing about DKIM.
+
+What remains:
+
+- Anyone who can read the organizer's inbox can reset the password. That is the nature of the feature.
+- Two requests with the same link at the same moment could both succeed. It gives the holder nothing they did not
+  already have.
+- The queue of requests is in memory. A request that is lost in a restart has to be made again.
+
 ### Nice to have
 
 | Finding | Where | Issue |
@@ -256,7 +285,7 @@ What remains:
 
 ## Already tracked
 
-- An organizer cannot change or reset the password (#101).
+- An organizer who is signed in cannot change the password. A forgotten one is reset by email (#101).
 - Failed sign-ins are not logged, and nothing gives a warning (#127).
 
 ## Not a weakness
