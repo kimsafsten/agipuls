@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import NavMenu from "./NavMenu";
 import { LEAVE_CLASS_QUESTION } from "./GuardedLink";
 import { setSession } from "@/lib/auth";
-import { setHeldClass } from "@/lib/classLock";
+import { setHeldClass, setLockConfirmed } from "@/lib/classLock";
 import { setUnsavedChanges } from "@/lib/unsavedChanges";
 import { navigate } from "@/test/nextLink";
 
@@ -15,6 +15,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/link", () => import("@/test/nextLink"));
+
+// This device holds the lock of an open class.
+function holdClass() {
+  setHeldClass("class-1");
+  setLockConfirmed("class-1", true);
+}
 
 describe("NavMenu", () => {
   afterEach(() => {
@@ -115,7 +121,7 @@ describe("NavMenu", () => {
 
   it.each(["Admin", "Secretary"])("asks before \"Publik vy\" leaves an open class for %s", async (role) => {
     setSession("abc123", role);
-    setHeldClass("class-1");
+    holdClass();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<NavMenu />);
 
@@ -127,7 +133,7 @@ describe("NavMenu", () => {
 
   it("goes to the public view when leaving the open class is confirmed", async () => {
     setSession("abc123", "Secretary");
-    setHeldClass("class-1");
+    holdClass();
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<NavMenu />);
 
@@ -138,7 +144,7 @@ describe("NavMenu", () => {
 
   it("does not ask before \"Välj tävling\", the deliberate way back from a class", async () => {
     setSession("abc123", "Secretary");
-    setHeldClass("class-1");
+    holdClass();
     const confirm = vi.spyOn(window, "confirm");
     render(<NavMenu />);
 

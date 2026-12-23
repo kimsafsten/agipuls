@@ -5,8 +5,10 @@ import {
   RELEASED_KEY,
   releaseClassLock,
   releaseClassLockNow,
+  hasHeldClass,
   releaseHeldClassLock,
   setHeldClass,
+  setLockConfirmed,
 } from "@/lib/classLock";
 
 vi.mock("@/lib/api", async () => {
@@ -139,5 +141,40 @@ describe("classLock", () => {
     setHeldClass("class-1");
     releaseHeldClassLock();
     expect(sent()).toEqual(["DELETE"]);
+  });
+
+  describe("hasHeldClass", () => {
+    it("is false until the lock has been confirmed for the open class", () => {
+      expect(hasHeldClass()).toBe(false);
+
+      setHeldClass("class-1");
+      expect(hasHeldClass()).toBe(false);
+
+      setLockConfirmed("class-1", true);
+      expect(hasHeldClass()).toBe(true);
+
+      setLockConfirmed("class-1", false);
+      expect(hasHeldClass()).toBe(false);
+    });
+
+    it("ignores an answer for a class that is not the open one", () => {
+      setHeldClass("class-2");
+
+      setLockConfirmed("class-1", true);
+
+      expect(hasHeldClass()).toBe(false);
+    });
+
+    it("starts over when another class is opened or the class is left", () => {
+      setHeldClass("class-1");
+      setLockConfirmed("class-1", true);
+
+      setHeldClass("class-2");
+      expect(hasHeldClass()).toBe(false);
+
+      setLockConfirmed("class-2", true);
+      setHeldClass(null);
+      expect(hasHeldClass()).toBe(false);
+    });
   });
 });

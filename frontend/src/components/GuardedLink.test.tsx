@@ -2,12 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import GuardedLink, { LEAVE_CLASS_QUESTION } from "./GuardedLink";
-import { setHeldClass } from "@/lib/classLock";
-import { LEAVE_PAGE_QUESTION } from "@/lib/unsavedChanges";
-import { hasUnsavedChanges, setUnsavedChanges } from "@/lib/unsavedChanges";
+import { setHeldClass, setLockConfirmed } from "@/lib/classLock";
+import { hasUnsavedChanges, LEAVE_PAGE_QUESTION, setUnsavedChanges } from "@/lib/unsavedChanges";
 import { navigate } from "@/test/nextLink";
 
 vi.mock("next/link", () => import("@/test/nextLink"));
+
+// This device holds the lock of an open class.
+function holdClass(classId = "class-1") {
+  setHeldClass(classId);
+  setLockConfirmed(classId, true);
+}
 
 describe("GuardedLink", () => {
   afterEach(() => {
@@ -56,7 +61,7 @@ describe("GuardedLink", () => {
 
   describe("with confirmLeavingClass", () => {
     it("asks before leaving a class this device has open", async () => {
-      setHeldClass("class-1");
+      holdClass();
       const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
 
       await clickLink(true);
@@ -66,7 +71,7 @@ describe("GuardedLink", () => {
     });
 
     it("stays on the class when the question is declined", async () => {
-      setHeldClass("class-1");
+      holdClass();
       vi.spyOn(window, "confirm").mockReturnValue(false);
 
       await clickLink(true);
@@ -75,7 +80,7 @@ describe("GuardedLink", () => {
     });
 
     it("asks only once when there is also an unsaved time", async () => {
-      setHeldClass("class-1");
+      holdClass();
       setUnsavedChanges(true);
       const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
 
@@ -93,15 +98,25 @@ describe("GuardedLink", () => {
       expect(confirm).not.toHaveBeenCalled();
       expect(navigate).toHaveBeenCalledWith("/secretary");
     });
-  });
 
-  it("does not ask about an open class unless asked to", async () => {
-    setHeldClass("class-1");
-    const confirm = vi.spyOn(window, "confirm");
+    it("does not ask when this device is open on a class but does not hold its lock", async () => {
+      setHeldClass("class-1"); // e.g. another device has the class
+      const confirm = vi.spyOn(window, "confirm");
 
-    await clickLink();
+      await clickLink(true);
 
-    expect(confirm).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith("/secretary");
+      expect(confirm).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith("/secretary");
+    });
+
+    it("does not ask about an open class unless asked to", async () => {
+      holdClass();
+      const confirm = vi.spyOn(window, "confirm");
+
+      await clickLink();
+
+      expect(confirm).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith("/secretary");
+    });
   });
 });

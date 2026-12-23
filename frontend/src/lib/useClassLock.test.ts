@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { ApiError, apiFetch, CLASS_LOCKED_EVENT } from "@/lib/api";
-import { RELEASED_KEY } from "@/lib/classLock";
+import { hasHeldClass, RELEASED_KEY } from "@/lib/classLock";
 import { HEARTBEAT_MS, RECLAIM_DELAY_MS, useClassLock } from "@/lib/useClassLock";
 
 vi.mock("@/lib/api", async () => {
@@ -82,6 +82,41 @@ describe("useClassLock", () => {
 
     expect(result.current.state).toEqual({ status: "held" });
     expect(sent()).toEqual(["PUT false", "DELETE", "PUT false"]);
+  });
+
+  describe("hasHeldClass", () => {
+    it("is true only while this device holds the lock", async () => {
+      let answer = () => {};
+      vi.mocked(apiFetch).mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+      const view = await renderLock();
+      expect(hasHeldClass()).toBe(false); // not answered yet
+
+      answer();
+      await passTime(0);
+      expect(hasHeldClass()).toBe(true);
+
+      view.unmount();
+      expect(hasHeldClass()).toBe(false);
+    });
+
+    it("is false while another device has the class", async () => {
+      vi.mocked(apiFetch).mockRejectedValueOnce(takenBy("bo"));
+      await renderLock();
+
+      expect(hasHeldClass()).toBe(false);
+    });
+
+    it("turns false when the class is taken from this device, and true again when taken back", async () => {
+      const { result } = await renderLock();
+      expect(hasHeldClass()).toBe(true);
+      vi.mocked(apiFetch).mockRejectedValueOnce(takenBy("bo"));
+      await passTime(HEARTBEAT_MS);
+      expect(hasHeldClass()).toBe(false);
+
+      await act(async () => void (await result.current.takeOver()));
+
+      expect(hasHeldClass()).toBe(true);
+    });
   });
 
   it("keeps asking for a class that was busy, and gets in once it is free", async () => {
