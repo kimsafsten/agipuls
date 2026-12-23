@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import AwardSettingsFields, { awardsFrom, UNSET_CHOICES, type AwardChoices } from "@/components/AwardSettingsFields";
 import ClassAwards from "@/components/ClassAwards";
@@ -19,6 +19,39 @@ const DRAFT_STATUS = 0;
 // Before publishing the start numbers follow the order, the same way the server numbers them.
 function numberInOrder(list: StartListDto): StartListDto {
   return { ...list, entries: list.entries.map((entry, index) => ({ ...entry, startNumber: index + 1 })) };
+}
+
+// What decides whether the buttons can be used, for writing out why one can't. A class without entries needs
+// no start order, so it is never held back for lack of one: it can be drawn and published.
+type ButtonState = {
+  isLoaded: boolean;
+  canEdit: boolean;
+  isDrawn: boolean;
+  hasGeneratedStartOrder: boolean;
+  hasValidAwards: boolean;
+};
+
+const ALREADY_PUBLISHED = "Startlistan är redan publicerad.";
+
+// Why the start order can't be drawn, or null when it can (or while the list is loading).
+function generateBlockedReason(state: ButtonState): string | null {
+  if (!state.isLoaded) return null;
+  if (!state.canEdit) return ALREADY_PUBLISHED;
+  if (state.isDrawn) return "Startordningen är redan lottad.";
+  return null;
+}
+
+// Why the start list can't be published, or null when it can (or while the list is loading).
+function publishBlockedReason(state: ButtonState): string | null {
+  if (!state.isLoaded) return null;
+  if (!state.canEdit) return ALREADY_PUBLISHED;
+  if (!state.hasGeneratedStartOrder) {
+    return state.isDrawn
+      ? "Flytta en hund i listan så får alla ett startnummer."
+      : "Lotta startordningen innan du publicerar startlistan.";
+  }
+  if (!state.hasValidAwards) return "Fyll i ett antal mellan 0 och 1000 för pris och rosett, eller avböj.";
+  return null;
 }
 
 // onClassMayHaveChanged tells the page around the list that the class may have changed, so it can update what it
@@ -62,6 +95,24 @@ export default function StartList({
   const canGenerate = canEdit && !isDrawn && !isSubmitting;
   // Not while a move is being saved: published first, the move would no longer change the numbers.
   const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting && !moving;
+  // Why a button can't be used is written out under the buttons, not only in a tooltip: a tablet has no
+  // pointer to hover with. A reason that applies to both buttons is written once. Nothing is written while
+  // a request is under way: the buttons are only disabled for a moment then.
+  const buttonState: ButtonState = {
+    isLoaded: data !== undefined,
+    canEdit,
+    isDrawn,
+    hasGeneratedStartOrder,
+    hasValidAwards: awards !== null,
+  };
+  const generateReason = generateBlockedReason(buttonState);
+  const publishReason = publishBlockedReason(buttonState);
+  const reasons = [...new Set([generateReason, publishReason].filter((reason) => reason !== null))];
+  const reasonIdPrefix = useId();
+  // A disabled button can't be focused, so its reason is tied to it for screen readers to read out.
+  function reasonIdFor(reason: string | null) {
+    return reason === null ? undefined : `${reasonIdPrefix}-${reasons.indexOf(reason)}`;
+  }
 
   async function handleGenerate() {
     // The draw can't be redone, so it is asked about first.
@@ -138,7 +189,7 @@ export default function StartList({
         <button
           onClick={handleGenerate}
           disabled={!canGenerate}
-          title={!canEdit ? "Startlistan är redan publicerad" : isDrawn ? "Startordningen är redan lottad" : undefined}
+          aria-describedby={reasonIdFor(generateReason)}
           className={`${COMPACT_BUTTON_CLASS} bg-purple text-white`}
         >
           Lotta startordning
@@ -146,22 +197,17 @@ export default function StartList({
         <button
           onClick={handlePublish}
           disabled={!canPublish}
-          title={
-            !canEdit
-              ? "Startlistan är redan publicerad"
-              : !hasGeneratedStartOrder
-                ? isDrawn
-                  ? "Flytta en hund i listan så får alla ett startnummer"
-                  : "Lotta startordningen innan du publicerar startlistan"
-                : awards === null
-                  ? "Fyll i ett antal mellan 0 och 1000 för pris och rosett, eller avböj"
-                  : undefined
-          }
+          aria-describedby={reasonIdFor(publishReason)}
           className={`${COMPACT_BUTTON_CLASS} bg-navy text-white`}
         >
           Publicera startlista
         </button>
       </div>
+      {reasons.map((reason) => (
+        <p key={reason} id={reasonIdFor(reason)} className="mt-2 text-sm text-gray-700">
+          {reason}
+        </p>
+      ))}
 
       {canEdit && (
         <div className="mt-3">
