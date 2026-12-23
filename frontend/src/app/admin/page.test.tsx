@@ -59,4 +59,25 @@ describe("AdminHome", () => {
     expect(link).toHaveAttribute("href", "/admin/competitions/1");
     expect(screen.getByText(/malmö/i)).toBeInTheDocument();
   });
+
+  it("makes the whole row one link, at least 44 px high", async () => {
+    vi.mocked(apiFetch).mockResolvedValue([
+      { id: "1", name: "Club Championship", location: "Malmö", date: "2027-05-01", contactEmail: "a@b.com" },
+    ]);
+
+    renderAdminHome();
+
+    const link = await screen.findByRole("link", { name: /club championship/i });
+    expect(link).toHaveClass("min-h-11");
+    expect(link).toHaveTextContent(/malmö/i);
+    expect(link).toHaveTextContent(/2027/);
+  });
+
+  it("makes the new-competition button at least 44 px high", () => {
+    vi.mocked(apiFetch).mockReturnValue(new Promise(() => {}));
+
+    renderAdminHome();
+
+    expect(screen.getByRole("link", { name: /ny tävling/i })).toHaveClass("min-h-11");
+  });
 });
