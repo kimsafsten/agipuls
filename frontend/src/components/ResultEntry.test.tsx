@@ -636,6 +636,16 @@ describe("ResultEntry", () => {
       expect(screen.getByText("0 kvar att köra")).toBeInTheDocument();
     });
 
+    it("leaves a struck dog out of the number in its label", async () => {
+      // Buster is struck and has no result, Rex has run, so nobody is left to run.
+      mockApi(makeData({ firstStruck: true, second: { timeSeconds: 30 } }));
+
+      renderResultEntry();
+
+      expect(await screen.findByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
+      expect(screen.getByText("0 kvar att köra")).toBeInTheDocument();
+    });
+
     it("counts down in its label when a run is disqualified", async () => {
       mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
       const user = userEvent.setup();
