@@ -190,4 +190,82 @@ public partial class CompetitionsControllerTests
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
+
+    [Theory]
+    [InlineData("Name", 100, true)]
+    [InlineData("Name", 101, false)]
+    [InlineData("Location", 100, true)]
+    [InlineData("Location", 101, false)]
+    public async Task CreateAndUpdate_LimitTheLengthOfNameAndLocation(string field, int length, bool accepted)
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+        var request = field == "Name"
+            ? ValidRequest() with { Name = new string('a', length) }
+            : ValidRequest() with { Location = new string('a', length) };
+
+        var created = await controller.Create(request);
+        var existing = await controller.Create(ValidRequest());
+        var updated = await controller.Update(GetCreatedDto(existing).Id, request);
+
+        Assert.Equal(accepted, created.Result is CreatedAtActionResult);
+        Assert.Equal(accepted, updated.Result is null);
+        Assert.Equal(accepted ? 2 : 1, await db.Competitions.CountAsync());
+    }
+
+    [Fact]
+    public async Task Create_CountsSpacesAroundTheNameTowardsTheLimit()
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+
+        var result = await controller.Create(ValidRequest() with { Name = "Club" + new string(' ', 200) });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(0, await db.Competitions.CountAsync());
+    }
+
+    [Theory]
+    [InlineData("admin@example.com", true)]
+    [InlineData("a@b.se", true)]
+    [InlineData("no-at-sign", false)]
+    [InlineData("a@localhost", false)]
+    [InlineData("Name <a@b.se>", false)]
+    [InlineData(" a@b.se", false)]
+    [InlineData("a@b.se ", false)]
+    [InlineData("a@b.se, c@d.se", false)]
+    [InlineData("åsa@exempel.se", true)]
+    [InlineData("anna@räksmörgås.se", true)]
+    [InlineData("a.b+c@sub.example.co.uk", true)]
+    [InlineData("x@b.se?subject=hi", false)] // would prefill a subject in the mailto: link
+    [InlineData("x?bcc=evil%40x.se@b.se", false)] // would add a recipient
+    [InlineData("a@b.se.", false)]
+    [InlineData("\"a b\"@x.se", false)]
+    [InlineData("a@b..se", false)]
+    public async Task CreateAndUpdate_RequireAnEmailAddressAsContact(string email, bool accepted)
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+        var existing = await controller.Create(ValidRequest());
+
+        var created = await controller.Create(ValidRequest() with { ContactEmail = email });
+        var updated = await controller.Update(GetCreatedDto(existing).Id, ValidRequest() with { ContactEmail = email });
+
+        Assert.Equal(accepted, created.Result is CreatedAtActionResult);
+        Assert.Equal(accepted, updated.Result is null);
+    }
+
+    [Theory]
+    [InlineData(242, true)] // 254 characters with the host
+    [InlineData(243, false)]
+    public async Task Create_LimitsTheContactEmailToTheLongestAddress(int localPartLength, bool accepted)
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+
+        var result = await controller.Create(
+            ValidRequest() with { ContactEmail = new string('a', localPartLength) + "@example.com" });
+
+        Assert.Equal(accepted, result.Result is CreatedAtActionResult);
+    }
 }

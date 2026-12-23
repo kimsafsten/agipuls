@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CLASS_TYPES, CLASS_LEVELS, ANNAT_LEVEL } from "@/lib/classEnums";
+import { INPUT_LIMITS } from "@/lib/inputLimits";
 
 export type RuleSetDto = { id: string; name: string; isDefault: boolean };
 
@@ -94,6 +95,7 @@ export default function ClassGroupForm({
           <span className="block text-sm font-medium">Eget nivånamn</span>
           <input
             className="mt-1 w-full rounded border px-3 py-2"
+            maxLength={INPUT_LIMITS.customLevelName}
             value={customLevelName}
             onChange={(e) => setCustomLevelName(e.target.value)}
           />
@@ -119,6 +121,7 @@ export default function ClassGroupForm({
         <span className="block text-sm font-medium">Domare (valfritt)</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.judgeName}
           value={judgeName}
           onChange={(e) => setJudgeName(e.target.value)}
         />

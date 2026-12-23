@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ApiError } from "@/lib/api";
 import { classGroupLabel, SIZE_CATEGORIES } from "@/lib/classEnums";
+import { EARLIEST_BIRTH_DATE, INPUT_LIMITS } from "@/lib/inputLimits";
 
 export type ClassOptionDto = {
   id: string;
@@ -152,6 +153,7 @@ export default function AddEntryForm({
         <span className="block text-sm font-medium">Förarens namn</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.handlerName}
           value={handlerName}
           onChange={(e) => setHandlerName(e.target.value)}
         />
@@ -162,6 +164,7 @@ export default function AddEntryForm({
         <input
           type="email"
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.email}
           value={handlerEmail}
           onChange={(e) => setHandlerEmail(e.target.value)}
         />
@@ -171,6 +174,7 @@ export default function AddEntryForm({
         <span className="block text-sm font-medium">Hundens namn</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.dogName}
           value={dogName}
           onChange={(e) => setDogName(e.target.value)}
         />
@@ -180,6 +184,7 @@ export default function AddEntryForm({
         <span className="block text-sm font-medium">Ras (valfritt)</span>
         <input
           className="mt-1 w-full rounded border px-3 py-2"
+          maxLength={INPUT_LIMITS.breed}
           value={dogBreed}
           onChange={(e) => setDogBreed(e.target.value)}
         />
@@ -190,6 +195,7 @@ export default function AddEntryForm({
         <input
           type="date"
           className="mt-1 w-full rounded border px-3 py-2"
+          min={EARLIEST_BIRTH_DATE}
           value={dateOfBirth}
           onChange={(e) => setDateOfBirth(e.target.value)}
         />

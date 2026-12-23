@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using AgiPuls.Api.Spreadsheets;
+using AgiPuls.Api.Validation;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -285,6 +286,21 @@ namespace AgiPuls.Api.Controllers
                 return false;
             }
 
+            if (request.DateOfBirth < InputLimits.EarliestBirthDate)
+            {
+                error = "DateOfBirth is too early.";
+                return false;
+            }
+
+            error = InputLimits.TooLong(request.HandlerName.Trim(), InputLimits.HandlerName, "HandlerName")
+                ?? InputLimits.TooLong(request.HandlerEmail.Trim(), InputLimits.Email, "HandlerEmail")
+                ?? InputLimits.TooLong(request.DogName.Trim(), InputLimits.DogName, "DogName")
+                ?? InputLimits.TooLong(request.DogBreed ?? "", InputLimits.Breed, "DogBreed");
+            if (error is not null)
+            {
+                return false;
+            }
+
             if (request.ClassIds is null || request.ClassIds.Count == 0)
             {
                 error = "At least one ClassId is required.";
@@ -489,8 +505,18 @@ namespace AgiPuls.Api.Controllers
                 return (null, "Missing class.");
             }
 
+            var breed = Text("Hundens ras (valfri)");
+            var lengthError = InputLimits.TooLong(handlerName, InputLimits.HandlerName, "HandlerName")
+                ?? InputLimits.TooLong(email, InputLimits.Email, "HandlerEmail")
+                ?? InputLimits.TooLong(dogName, InputLimits.DogName, "DogName")
+                ?? InputLimits.TooLong(breed, InputLimits.Breed, "DogBreed");
+            if (lengthError is not null)
+            {
+                return (null, lengthError);
+            }
+
             var registration = new DogRegistration(
-                handlerName, email, dogName, Text("Hundens ras (valfri)"), dateOfBirth, onlyBirthYear);
+                handlerName, email, dogName, breed, dateOfBirth, onlyBirthYear);
 
             return (new ImportRow(registration, size, classTokens), null);
         }
@@ -546,17 +572,19 @@ namespace AgiPuls.Api.Controllers
             if (cell.DataType == XLDataType.DateTime)
             {
                 date = DateOnly.FromDateTime(cell.GetDateTime());
-                return true;
+                return date >= InputLimits.EarliestBirthDate;
             }
 
             var text = cell.GetString().Trim();
 
             if (DateOnly.TryParseExact(text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
             {
-                return true;
+                return date >= InputLimits.EarliestBirthDate;
             }
 
-            if (text.Length == 4 && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var year))
+            if (text.Length == 4
+                && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+                && year >= InputLimits.EarliestBirthDate.Year)
             {
                 date = new DateOnly(year, 1, 1);
                 onlyYear = true;

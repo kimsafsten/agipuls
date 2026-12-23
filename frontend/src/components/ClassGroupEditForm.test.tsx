@@ -206,4 +206,20 @@ describe("ClassGroupEditForm", () => {
 
     expect(await screen.findByText(/kunde inte spara/i)).toBeInTheDocument();
   });
+
+  it("limits how long the custom level name and the judge name can be", () => {
+    render(
+      <ClassGroupEditForm
+        ruleSets={ruleSets}
+        showCustomLevelName
+        ruleSetLocked={false}
+        initialValues={{ ruleSetId: "rs-1", judgeName: "", customLevelName: "Veteran" }}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText("Eget nivånamn")).toHaveAttribute("maxlength", "50");
+    expect(screen.getByLabelText("Domare (valfritt)")).toHaveAttribute("maxlength", "100");
+  });
 });
