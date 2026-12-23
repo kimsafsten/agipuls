@@ -92,6 +92,25 @@ key as full access to the server.
 Database migrations are applied by the API when it starts. If a migration fails
 the API does not start, and the check turns the deployment red.
 
+## Email
+
+The API sends email through the server's own relay, `relay.hostup.se`, on port 587
+with TLS. The relay needs no user name or password and is included with the VPS
+(15,000 emails a month for the whole account). Set `SMTP_HOST` and `SMTP_FROM` in
+`deploy/.env`, then recreate the API with `docker compose up -d`. With `SMTP_HOST`
+empty the API sends no email, which is also how it runs on a developer's machine.
+
+The relay stops email from a domain that has not been set up. On the domain in
+`SMTP_FROM` (`agipuls.se`) add these DNS records:
+
+| Type | Name       | Value                                                                  |
+|------|------------|------------------------------------------------------------------------|
+| TXT  | `_hostup`  | Copy it from the **E-postutskick** card under the VPS's **Inställningar** |
+| TXT  | `@`        | `v=spf1 include:spf.hostup.se ~all`                                    |
+
+If the domain later gets other SPF senders, put their `include:` in the same SPF
+record: a domain may have only one.
+
 ## Backups and restore
 
 Neon's Free plan can only restore 6 hours back. `backup.sh` therefore runs on the

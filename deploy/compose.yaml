@@ -12,6 +12,9 @@ services:
       Jwt__Key: ${JWT_KEY:?Set JWT_KEY in deploy/.env}
       # Needed to register a new organizer. Left empty, registration is closed.
       Registration__InviteCode: ${REGISTRATION_INVITE_CODE:-}
+      # The server's own mail relay. Left empty, no email is sent.
+      Smtp__Host: ${SMTP_HOST:-}
+      Smtp__From: ${SMTP_FROM:-}
     # No published ports: the shared Caddy reaches the app over "proxy".
     networks:
       default:
