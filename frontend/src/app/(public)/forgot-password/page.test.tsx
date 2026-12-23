@@ -40,6 +40,7 @@ describe("ForgotPasswordPage", () => {
     await submit(user);
 
     expect(await screen.findByRole("status")).toHaveTextContent(/om adressen hör till ett konto/i);
+    expect(screen.getByRole("status")).toHaveTextContent(/be om en ny länk efter två minuter/i);
     expect(screen.queryByRole("button", { name: /skicka länk/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /tillbaka till inloggningen/i })).toHaveAttribute("href", "/login");
   });

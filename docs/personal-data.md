@@ -21,7 +21,7 @@ Decided on 2026-12-21 (issues #129 and #197). This is not legal advice.
 | Judge's name | Start lists, results | Everyone | With the competition |
 | Competition's contact email | Questions about the competition | Everyone | With the competition |
 | Organizer's name, email, password hash | Signing in, and emailing a link to reset a forgotten password | The organizer | While the account is used |
-| Password reset link: a hash of its token, when it expires and when it was used | Resetting a forgotten password | Nobody | Replaced when the organizer asks for a new link, and deleted with the account |
+| Password reset link: a hash of its token, when it was made, when it expires and when it was used | Resetting a forgotten password | Nobody | Replaced when the organizer asks for a new link. Used and expired links are deleted the next time anyone asks for one. Deleted with the account |
 | Secretary's username, password hash | Signing in | The organizer | While the account is used |
 
 The imported spreadsheet itself is not saved.

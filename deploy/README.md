@@ -98,7 +98,9 @@ The API sends email through the server's own relay, `relay.hostup.se`, on port 5
 with TLS. The relay needs no user name or password and is included with the VPS
 (15,000 emails a month for the whole account). Set `SMTP_HOST` and `SMTP_FROM` in
 `deploy/.env`, then recreate the API with `docker compose up -d`. With `SMTP_HOST`
-empty the API sends no email, which is also how it runs on a developer's machine.
+empty the API sends no email, which is also how it runs on a developer's machine. Outside development the API
+then logs a warning at the start, since "Glömt lösenord?" would say that a link was sent when none was.
+`App__PublicUrl` in `compose.yaml` must stay set: the API refuses to start without it.
 
 The relay stops email from a domain that has not been set up. On the domain in
 `SMTP_FROM` (`agipuls.se`) add these DNS records:

@@ -93,6 +93,7 @@ public class PasswordResetServiceTests
         Assert.NotEqual(token, stored.TokenHash);
         Assert.Equal(PasswordResetService.Hash(token), stored.TokenHash);
         Assert.Equal(fixture.Organizer.Id, stored.OrganizerId);
+        Assert.Equal(fixture.Clock.Now, stored.CreatedAt);
         Assert.Equal(fixture.Clock.Now + PasswordResetService.Lifetime, stored.ExpiresAt);
     }
 
@@ -192,6 +193,70 @@ public class PasswordResetServiceTests
         fixture.Emails.Failure = null;
         await fixture.Service.IssueAsync(Email);
         Assert.Single(fixture.Emails.Sent);
+    }
+
+    [Fact]
+    public async Task A_failed_send_keeps_the_link_that_was_valid_before()
+    {
+        using var fixture = new Fixture();
+        var oldToken = await RequestLinkAsync(fixture);
+        fixture.Clock.Now += PasswordResetService.MinTimeBetweenEmails + TimeSpan.FromSeconds(1);
+        fixture.Emails.Failure = new InvalidOperationException("The mail server is down.");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.IssueAsync(Email));
+
+        // The person may still have the first email.
+        Assert.Equal(ResetOutcome.Done, (await fixture.Service.ResetAsync(oldToken, NewPassword)).Outcome);
+    }
+
+    [Fact]
+    public async Task Used_and_expired_links_of_any_account_are_removed_when_a_new_link_is_made()
+    {
+        using var fixture = new Fixture();
+        var other = new Organizer { Name = "Other club", Email = "other@example.com", PasswordHash = "" };
+        fixture.Db.Organizers.Add(other);
+        var now = fixture.Clock.Now;
+        fixture.Db.PasswordResetTokens.AddRange(
+            new PasswordResetToken
+            {
+                OrganizerId = other.Id, TokenHash = "expired", CreatedAt = now.AddHours(-2), ExpiresAt = now.AddHours(-1),
+            },
+            new PasswordResetToken
+            {
+                OrganizerId = other.Id, TokenHash = "used", CreatedAt = now.AddMinutes(-10),
+                ExpiresAt = now.AddMinutes(50), UsedAt = now.AddMinutes(-5),
+            },
+            new PasswordResetToken
+            {
+                OrganizerId = other.Id, TokenHash = "still-good", CreatedAt = now.AddMinutes(-10), ExpiresAt = now.AddMinutes(50),
+            });
+        await fixture.Db.SaveChangesAsync();
+
+        await fixture.Service.IssueAsync(Email);
+
+        var left = await fixture.Db.PasswordResetTokens.Select(t => t.TokenHash).ToListAsync();
+        Assert.Equal(2, left.Count);
+        Assert.Contains("still-good", left);
+        Assert.DoesNotContain("expired", left);
+        Assert.DoesNotContain("used", left);
+    }
+
+    [Fact]
+    public async Task The_time_between_emails_is_counted_from_when_the_link_was_made()
+    {
+        using var fixture = new Fixture();
+        var now = fixture.Clock.Now;
+
+        // A link that was made a minute ago but lives for a day: its expiry says nothing about its age.
+        fixture.Db.PasswordResetTokens.Add(new PasswordResetToken
+        {
+            OrganizerId = fixture.Organizer.Id, TokenHash = "recent", CreatedAt = now.AddMinutes(-1), ExpiresAt = now.AddDays(1),
+        });
+        await fixture.Db.SaveChangesAsync();
+
+        await fixture.Service.IssueAsync(Email);
+
+        Assert.Empty(fixture.Emails.Sent);
     }
 
     [Theory]

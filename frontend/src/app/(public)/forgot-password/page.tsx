@@ -41,7 +41,8 @@ export default function ForgotPasswordPage() {
         <h1 className="font-heading text-2xl font-extrabold text-navy">Kolla din e-post</h1>
         <p role="status" className="text-sm">
           Om adressen hör till ett konto har vi skickat en länk för att välja ett nytt lösenord. Det kan ta några
-          minuter, och mejlet kan ha hamnat i skräpposten. Länken fungerar en gång och gäller i en timme.
+          minuter, och mejlet kan ha hamnat i skräpposten. Länken fungerar en gång och gäller i en timme. Om inget
+          kommer kan du be om en ny länk efter två minuter.
         </p>
         <p className="text-sm">
           <Link href="/login" className="underline">

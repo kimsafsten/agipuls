@@ -22,4 +22,14 @@ public static class EmailSetup
 
         return services.AddSingleton<IEmailSender, SmtpEmailSender>();
     }
+
+    // No host is right on a developer's machine. Anywhere else it means that "Glömt lösenord?" says an
+    // email was sent when none was, so it is said once at the start.
+    public static void WarnIfNoMailServer(IConfiguration configuration, IHostEnvironment environment, ILogger logger)
+    {
+        if (!environment.IsDevelopment() && string.IsNullOrWhiteSpace(configuration[$"{EmailOptions.SectionName}:Host"]))
+        {
+            logger.LogWarning("Smtp:Host is not set, so no email is sent. Password reset links will not arrive.");
+        }
+    }
 }

@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -39,6 +40,39 @@ describe("ResetPasswordPage", () => {
     vi.mocked(apiFetch).mockResolvedValueOnce(undefined);
     const user = userEvent.setup();
     render(<ResetPasswordPage />);
+
+    await fillIn(user);
+    await save(user);
+
+    expect(apiFetch).toHaveBeenCalledWith("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token: "abc-123_XYZ", password: NEW_PASSWORD }),
+    });
+  });
+
+  it("takes the token out of the address bar once it has been read, and still sends it", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(undefined);
+    const user = userEvent.setup();
+    render(<ResetPasswordPage />);
+
+    await fillIn(user);
+    expect(window.location.hash).toBe("");
+    await save(user);
+
+    expect(apiFetch).toHaveBeenCalledWith("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token: "abc-123_XYZ", password: NEW_PASSWORD }),
+    });
+  });
+
+  it("keeps the token when the page is rendered twice, as React does in development", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(undefined);
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <ResetPasswordPage />
+      </StrictMode>,
+    );
 
     await fillIn(user);
     await save(user);

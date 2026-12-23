@@ -47,11 +47,7 @@ public class PasswordResetService(
     // nothing about which it was: the caller answers the same either way.
     public async Task IssueAsync(string address, CancellationToken cancellationToken = default)
     {
-        var publicUrl = configuration["App:PublicUrl"]?.Trim().TrimEnd('/');
-        if (!Uri.TryCreate(publicUrl, UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("http" or "https"))
-        {
-            throw new InvalidOperationException("App:PublicUrl must be set to the address of the site.");
-        }
+        var publicUrl = PublicUrlFrom(configuration);
 
         var normalized = address.Trim().ToLowerInvariant();
         if (normalized.Length == 0 || normalized.Length > MaxEmailLength)
@@ -70,8 +66,7 @@ public class PasswordResetService(
             .Where(t => t.OrganizerId == organizer.Id)
             .ToListAsync(cancellationToken);
 
-        // A token has no creation time of its own: it is made Lifetime before it expires.
-        if (earlier.Any(t => t.ExpiresAt - Lifetime > now - MinTimeBetweenEmails))
+        if (earlier.Any(t => t.CreatedAt > now - MinTimeBetweenEmails))
         {
             return;
         }
@@ -81,11 +76,10 @@ public class PasswordResetService(
         {
             OrganizerId = organizer.Id,
             TokenHash = Hash(token),
+            CreatedAt = now,
             ExpiresAt = now + Lifetime,
         };
 
-        // Only the newest link works, and old rows do not pile up.
-        db.PasswordResetTokens.RemoveRange(earlier);
         db.PasswordResetTokens.Add(record);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -97,11 +91,33 @@ public class PasswordResetService(
         }
         catch
         {
-            // A link nobody received would only block the next try.
+            // A link nobody received would only block the next try. The earlier link is kept: the person
+            // may still have its email.
             db.PasswordResetTokens.Remove(record);
             await db.SaveChangesAsync(CancellationToken.None);
             throw;
         }
+
+        // The new link is out, so only now do the old ones go: the organizer's earlier links, so that only the
+        // newest works, and everybody's used or expired ones, so that old rows do not pile up.
+        var stale = await db.PasswordResetTokens
+            .Where(t => t.Id != record.Id && (t.OrganizerId == organizer.Id || t.UsedAt != null || t.ExpiresAt <= now))
+            .ToListAsync(cancellationToken);
+        db.PasswordResetTokens.RemoveRange(stale);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    // The address of the site, which the links in the emails start with. Also checked when the API starts,
+    // so that a missing setting is not found out when someone has forgotten their password.
+    public static string PublicUrlFrom(IConfiguration configuration)
+    {
+        var publicUrl = configuration["App:PublicUrl"]?.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(publicUrl, UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("http" or "https"))
+        {
+            throw new InvalidOperationException("App:PublicUrl must be set to the address of the site.");
+        }
+
+        return publicUrl!;
     }
 
     // Sets the new password if the token is good. A token works once. Two requests with the same token at

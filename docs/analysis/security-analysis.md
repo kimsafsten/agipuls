@@ -211,7 +211,7 @@ What remains:
 Added after the analysis, and checked against the same list:
 
 - The link holds 32 random bytes. Only a SHA-256 hash is stored, so a copy of the database cannot reset a password.
-  A link works once and for an hour, and asking for a new one replaces the old.
+  A link works once and for an hour, and asking for a new one replaces the old once the new email is sent.
 - The token sits after a `#` in the link, so it is never sent to a server and does not end up in the proxy's logs or
   a `Referer` header.
 - Asking for a link answers 204 whatever the address, and does no work before answering: a background worker looks the

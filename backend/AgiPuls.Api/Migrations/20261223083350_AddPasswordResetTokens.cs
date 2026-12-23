@@ -25,6 +25,7 @@ public partial class _20261223083350_AddPasswordResetTokens : Migration
                 Id = table.Column<Guid>(type: "uuid", nullable: false),
                 OrganizerId = table.Column<Guid>(type: "uuid", nullable: false),
                 TokenHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 UsedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
             },

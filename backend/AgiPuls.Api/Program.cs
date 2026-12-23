@@ -82,7 +82,7 @@ builder.Services.AddRateLimiting();
 builder.Services.AddSingleton<LoginAttemptTracker>();
 builder.Services.AddSingleton(typeof(IPasswordHasher<>), typeof(PasswordHasher<>));
 builder.Services.AddEmail(builder.Configuration);
-builder.Services.AddPasswordReset();
+builder.Services.AddPasswordReset(builder.Configuration);
 
 // The API runs behind a reverse proxy (Render), so without this every request would appear to come
 // from the proxy's address and share one rate-limit bucket. Only X-Forwarded-For is read. The proxy
@@ -95,6 +95,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 var app = builder.Build();
+
+EmailSetup.WarnIfNoMailServer(app.Configuration, app.Environment, app.Logger);
 
 using (var scope = app.Services.CreateScope())
 {

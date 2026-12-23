@@ -1,7 +1,9 @@
 using AgiPuls.Api.Email;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using MimeKit;
 
 namespace AgiPuls.Api.Tests;
@@ -58,12 +60,57 @@ public class EmailSetupTests
         Assert.Equal(587, new EmailOptions().Port);
     }
 
-    [Fact]
-    public async Task The_noop_sender_completes_without_throwing()
+    private sealed class CapturingLogger<T> : ILogger<T>
     {
-        var sender = new NoopEmailSender(NullLogger<NoopEmailSender>.Instance);
+        public List<(LogLevel Level, string Text)> Entries { get; } = [];
 
-        await sender.SendAsync(new EmailMessage("someone@example.com", "Subject", "Body"));
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
+    }
+
+    private sealed class FakeEnvironment(string name) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+        public string ApplicationName { get; set; } = "AgiPuls.Api";
+        public string ContentRootPath { get; set; } = "";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    [Theory]
+    [InlineData("Production", null, true)]
+    [InlineData("Production", "", true)]
+    [InlineData("Production", "relay.example.com", false)]
+    [InlineData("Development", null, false)]
+    public void A_missing_mail_server_is_warned_about_except_on_a_developers_machine(
+        string environment, string? host, bool warns)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(host is null ? [] : [new("Smtp:Host", host)])
+            .Build();
+        var logger = new CapturingLogger<EmailOptions>();
+
+        EmailSetup.WarnIfNoMailServer(configuration, new FakeEnvironment(environment), logger);
+
+        Assert.Equal(warns, logger.Entries.Any(e => e.Level == LogLevel.Warning));
+    }
+
+    [Fact]
+    public async Task The_noop_sender_only_warns_and_leaves_the_address_and_the_text_out_of_the_log()
+    {
+        var logger = new CapturingLogger<NoopEmailSender>();
+        var sender = new NoopEmailSender(logger);
+
+        await sender.SendAsync(new EmailMessage("someone@example.com", "Subject", "Body with a link"));
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.DoesNotContain("someone@example.com", entry.Text);
+        Assert.DoesNotContain("Body with a link", entry.Text);
     }
 
     [Fact]

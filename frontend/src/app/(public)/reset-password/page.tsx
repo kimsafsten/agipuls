@@ -33,8 +33,14 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     // The token only exists in the browser, so it can only be read once the page has loaded.
+    const found = readToken();
+    // In development React runs this twice, and the second run no longer finds the token in the address.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setToken(readToken());
+    setToken((current) => found || current || "");
+    if (found) {
+      // A link that works should not stay in the address bar and the history of the browser.
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
