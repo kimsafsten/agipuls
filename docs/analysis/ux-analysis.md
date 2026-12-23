@@ -79,8 +79,8 @@ Screen sizes were emulated in a Chromium browser. No real phone or tablet was us
 
 ## Already tracked
 
-An organizer who has forgotten their password cannot get back in (#101). It needs email, which the system does
-not send today.
+An organizer who has forgotten their password could not get back in (#101). Fixed: "Glömt lösenord?" on the login page
+emails a link for choosing a new one. A secretary still asks the admin, who resets it under settings.
 
 ## Not planned
 
