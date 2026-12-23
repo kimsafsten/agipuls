@@ -60,7 +60,7 @@ export default function SizeStartLists<
               >
                 <span className="flex flex-wrap items-center gap-2">
                   <span>
-                    {sizeLabel} · <span className="text-gray-700">{isEmpty ? "Inga ekipage" : `${c.entryCount} ekipage`}</span>
+                    {sizeLabel} · <span className={isEmpty ? undefined : "text-gray-700"}>{isEmpty ? "Inga ekipage" : `${c.entryCount} ekipage`}</span>
                   </span>
                   {/* The space keeps the status a separate word in the name of the button. */}{" "}
                   <ClassStatusBadge status={c.status} />

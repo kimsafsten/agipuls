@@ -89,6 +89,17 @@ describe("CompetitionResultsPage", () => {
     expect(await screen.findByText(/Inga resultat än/)).toBeInTheDocument();
   });
 
+  // A class that has started but has no entries is left out too (#173), so "started" alone is not the whole rule.
+  it("says that a class needs entries as well as a start to show up", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([]));
+
+    renderPage();
+
+    expect(
+      await screen.findByText("Inga resultat än. En klass visas här när den har startat och har anmälda."),
+    ).toBeInTheDocument();
+  });
+
   describe("polling", () => {
     beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
     afterEach(() => vi.useRealTimers());

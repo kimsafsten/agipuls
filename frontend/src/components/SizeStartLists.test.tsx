@@ -70,6 +70,9 @@ describe("SizeStartLists", () => {
     expect(empty).toHaveClass("text-gray-600");
     expect(empty).not.toHaveClass("text-navy");
     expect(within(rows[0]).getByRole("button")).toHaveClass("text-navy");
+    // The count is muted along with the row, not left darker than the size label next to it.
+    expect(within(rows[2]).getByText("Inga ekipage")).not.toHaveClass("text-gray-700");
+    expect(within(rows[0]).getByText("12 ekipage")).toHaveClass("text-gray-700");
 
     await user.click(empty);
     expect(screen.getByText("stub-start-list c3")).toBeInTheDocument();

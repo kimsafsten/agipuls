@@ -58,7 +58,7 @@ public class PublicControllerTests
 
     private static void AddEntry(
         AgiPulsDbContext db, Class classEntity, int? startNumber, string dogName, Result result,
-        string? handlerName = null, int? runningOrder = null)
+        string? handlerName = null, int? runningOrder = null, bool isStruck = false)
     {
         var handler = new Handler { Name = handlerName ?? $"{dogName}s förare", Email = "secret@example.com" };
         var dog = new Dog
@@ -68,7 +68,7 @@ public class PublicControllerTests
             DateOfBirth = new DateOnly(2022, 1, 1),
             HandlerId = handler.Id,
         };
-        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = startNumber, RunningOrder = runningOrder ?? startNumber };
+        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = startNumber, RunningOrder = runningOrder ?? startNumber, IsStruck = isStruck };
         result.EntryId = entry.Id;
 
         db.Handlers.Add(handler);
@@ -418,9 +418,7 @@ public class PublicControllerTests
         using var db = CreateDb();
         var competition = AddCompetition(db, "Club Championship", Today);
         var classEntity = AddClass(db, competition, ClassStatus.Finished);
-        AddEntry(db, classEntity, 1, "Rex", new Result());
-        await db.SaveChangesAsync();
-        db.Entries.Single().IsStruck = true;
+        AddEntry(db, classEntity, 1, "Rex", new Result(), isStruck: true);
         await db.SaveChangesAsync();
 
         var response = await CreateController(db).GetCompetition(competition.Id);

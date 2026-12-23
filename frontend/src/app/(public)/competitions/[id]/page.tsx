@@ -23,6 +23,7 @@ const finishedButtonClass = `${buttonClass} border-green-700 bg-green-50 font-me
 
 // A class without entries has no results to show, and the results page leaves it out, so the row links to
 // nothing there and says nothing about "Pågår" or "Avslutad". It stays in the list: it is still on offer.
+// This is the same rule as the filter in PublicController.GetCompetition: keep the two in step.
 function hasResults(c: PublicEntryClassDto): boolean {
   return (c.status === CLASS_STATUS.Started || c.status === CLASS_STATUS.Finished) && c.entryCount > 0;
 }
