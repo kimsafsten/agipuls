@@ -1,6 +1,6 @@
-import { StrictMode } from "react";
+import { Activity, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ResetPasswordPage from "./page";
 import { apiFetch, ApiError, NetworkError } from "@/lib/api";
@@ -34,6 +34,119 @@ describe("ResetPasswordPage", () => {
     window.location.hash = "";
     localStorage.clear();
     vi.mocked(apiFetch).mockReset();
+  });
+
+  it("does not keep the typed passwords when the user leaves the page and comes back", async () => {
+    // With cacheComponents, Next.js hides a page the user leaves and keeps its state, as Activity does.
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    await fillIn(user);
+
+    rerender(
+      <Activity mode="hidden">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+
+    expect(await screen.findByLabelText(/^nytt lösenord/i)).toHaveValue("");
+    expect(screen.getByLabelText(/upprepa lösenord/i)).toHaveValue("");
+  });
+
+  it("keeps the token when the user comes back, so the form still works", async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce(undefined);
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    await fillIn(user);
+
+    rerender(
+      <Activity mode="hidden">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    rerender(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    await fillIn(user);
+    await save(user);
+
+    expect(apiFetch).toHaveBeenCalledWith("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token: "abc-123_XYZ", password: NEW_PASSWORD }),
+    });
+  });
+
+  it("shows the form for a new link opened after the old one had stopped working", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(410, "The link is not valid, or it has expired."));
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    await fillIn(user);
+    await save(user);
+    expect(await screen.findByRole("heading", { name: /länken fungerar inte/i })).toBeInTheDocument();
+
+    rerender(
+      <Activity mode="hidden">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    window.location.hash = "#token=a-new-token";
+    rerender(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+
+    expect(await screen.findByLabelText(/^nytt lösenord/i)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /länken fungerar inte/i })).not.toBeInTheDocument();
+  });
+
+  it("does not show the answer to a request sent before the user left the page, but still ends the session", async () => {
+    setSession("old-token", "Admin");
+    let answer!: () => void;
+    vi.mocked(apiFetch).mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    await fillIn(user);
+    await save(user);
+
+    rerender(
+      <Activity mode="hidden">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+    await act(async () => answer());
+    rerender(
+      <Activity mode="visible">
+        <ResetPasswordPage />
+      </Activity>,
+    );
+
+    expect(await screen.findByLabelText(/^nytt lösenord/i)).toHaveValue("");
+    expect(screen.getByRole("button", { name: /spara lösenord/i })).toBeEnabled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(getToken()).toBeNull();
   });
 
   it("sends the token from the link and the new password", async () => {

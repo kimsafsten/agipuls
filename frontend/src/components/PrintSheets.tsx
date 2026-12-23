@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 import { classLabel } from "@/components/AddEntryForm";
+import AwardMark from "@/components/AwardMark";
+import AwardRules from "@/components/AwardRules";
 import { faultBreakdown } from "@/components/ResultTable";
-import RosetteIcon from "@/components/RosetteIcon";
 import Struck from "@/components/Struck";
-import TrophyIcon from "@/components/TrophyIcon";
-import { describeAward } from "@/lib/awards";
 import { formatDate } from "@/lib/formatDate";
 import { formatSeconds } from "@/lib/parseDecimal";
 import { SCORE_STATE, type PublicClassResultsDto } from "@/lib/publicResults";
@@ -144,15 +143,6 @@ export function SecretaryFormSheet({ list }: SheetProps) {
   );
 }
 
-function AwardMark({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <span>
-      {icon}
-      <span className="sr-only">{label}</span>
-    </span>
-  );
-}
-
 export function ResultSheet({
   list,
   results: { classInfo, entries },
@@ -170,20 +160,7 @@ export function ResultSheet({
             Banlängd: {courseLength} m
             {timeTaken && referenceTime !== null && <> · Referenstid: {formatSeconds(referenceTime)} s</>}
           </p>
-          {(prize.rule !== null || rosette.rule !== null) && (
-            <p className="mt-2 flex gap-4 text-sm">
-              {prize.rule !== null && (
-                <span className="flex items-center gap-1">
-                  <TrophyIcon /> Pris: {describeAward(prize)}
-                </span>
-              )}
-              {rosette.rule !== null && (
-                <span className="flex items-center gap-1">
-                  <RosetteIcon /> Rosett: {describeAward(rosette)}
-                </span>
-              )}
-            </p>
-          )}
+          <AwardRules prize={prize} rosette={rosette} className="mt-2 text-sm" />
         </>
       }
       columns={
@@ -203,8 +180,8 @@ export function ResultSheet({
           <td className="py-1 pr-4 font-medium">{entry.placement ?? "–"}</td>
           <td className="py-1 pr-4">
             <span className="flex gap-1">
-              {entry.hasPrize && <AwardMark icon={<TrophyIcon />} label="Pris" />}
-              {entry.hasRosette && <AwardMark icon={<RosetteIcon />} label="Rosett" />}
+              {entry.hasPrize && <AwardMark kind="prize" />}
+              {entry.hasRosette && <AwardMark kind="rosette" />}
             </span>
           </td>
           <td className="py-1 pr-4">

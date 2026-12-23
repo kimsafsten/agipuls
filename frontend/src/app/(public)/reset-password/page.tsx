@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { clearSession } from "@/lib/auth";
@@ -28,8 +28,10 @@ export default function ResetPasswordPage() {
   const [repeatPassword, setRepeatPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [linkInvalid, setLinkInvalid] = useState(false);
-  const [done, setDone] = useState(false);
+  // How the link ended up. It belongs to that token only, so a new link in the address starts over.
+  const [outcome, setOutcome] = useState<{ token: string; kind: "done" | "invalid" } | null>(null);
+  // Counts how many times the page has been left, so an answer that arrives after that is not shown.
+  const visit = useRef(0);
 
   useEffect(() => {
     // The token only exists in the browser, so it can only be read once the page has loaded.
@@ -41,6 +43,16 @@ export default function ResetPasswordPage() {
       // A link that works should not stay in the address bar and the history of the browser.
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
+
+    // Next.js hides a page the user leaves and keeps its state (cacheComponents). The token stays, as the
+    // address no longer holds it, but a typed password should not wait there for the next visit.
+    return () => {
+      visit.current += 1;
+      setPassword("");
+      setRepeatPassword("");
+      setError(null);
+      setSubmitting(false);
+    };
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -57,6 +69,8 @@ export default function ResetPasswordPage() {
     }
 
     setSubmitting(true);
+    const startedVisit = visit.current;
+    const stillHere = () => startedVisit === visit.current;
     try {
       await apiFetch("/api/auth/reset-password", {
         method: "POST",
@@ -64,10 +78,11 @@ export default function ResetPasswordPage() {
       });
       // Any session on this device ended with the old password.
       clearSession();
-      setDone(true);
+      if (stillHere()) setOutcome({ token: token ?? "", kind: "done" });
     } catch (err) {
+      if (!stillHere()) return;
       if (err instanceof ApiError && err.status === 410) {
-        setLinkInvalid(true);
+        setOutcome({ token: token ?? "", kind: "invalid" });
       } else {
         setError(errorMessageFor(err));
       }
@@ -80,7 +95,9 @@ export default function ResetPasswordPage() {
     return null;
   }
 
-  if (done) {
+  const finished = outcome?.token === token ? outcome.kind : null;
+
+  if (finished === "done") {
     return (
       <div className="mx-auto mt-8 max-w-sm space-y-4">
         <h1 className="font-heading text-2xl font-extrabold text-navy">Lösenordet är sparat</h1>
@@ -94,7 +111,7 @@ export default function ResetPasswordPage() {
     );
   }
 
-  if (token === "" || linkInvalid) {
+  if (token === "" || finished === "invalid") {
     return (
       <div className="mx-auto mt-8 max-w-sm space-y-4">
         <h1 className="font-heading text-2xl font-extrabold text-navy">Länken fungerar inte</h1>

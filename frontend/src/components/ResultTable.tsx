@@ -1,3 +1,4 @@
+import AwardMark, { AWARD_COLOUR } from "@/components/AwardMark";
 import { formatSeconds } from "@/lib/parseDecimal";
 import { SCORE_STATE, type PublicResultEntryDto } from "@/lib/publicResults";
 
@@ -97,7 +98,20 @@ export default function ResultTable({
           const tone = rowTone(entry, isLatest, running);
           return (
             <tr key={entry.entryId} data-tone={tone} className={`border-b align-top ${TONE_CLASS[tone]}`}>
-              <td className="py-2 pr-3 pl-1 font-heading text-lg font-extrabold">{entry.placement ?? "–"}</td>
+              <td className="py-2 pr-3 pl-1">
+                <span className="block font-heading text-lg font-extrabold">{entry.placement ?? "–"}</span>
+                {(entry.hasPrize || entry.hasRosette) && (
+                  <span className="mt-1 flex gap-1">
+                    {entry.hasPrize ? (
+                      <AwardMark kind="prize" className={`h-5 w-5 ${AWARD_COLOUR.prize}`} />
+                    ) : (
+                      // Keeps the rosettes of the column in line when a dog only gets a rosette.
+                      <span aria-hidden="true" className="h-5 w-5" />
+                    )}
+                    {entry.hasRosette && <AwardMark kind="rosette" className={`h-5 w-5 ${AWARD_COLOUR.rosette}`} />}
+                  </span>
+                )}
+              </td>
               <th scope="row" className="py-2 pr-3 font-normal">
                 {isLatest && (
                   <span className="mb-1 inline-block rounded-full bg-purple px-2 py-0.5 text-xs font-bold text-white">
