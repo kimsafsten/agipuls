@@ -208,6 +208,37 @@ describe("CompetitionPage", () => {
     expect(results[0]).toHaveAttribute("href", "/competitions/comp-1/results/class-2");
   });
 
+  // The results page leaves out a class without entries, so its row has no Resultat button and no status.
+  it.each([
+    [STARTED, "Pågår"],
+    [FINISHED, "Avslutad"],
+  ])("still lists a class with no entries and status %i, without Resultat and without %s", async (status, text) => {
+    vi.mocked(apiFetch).mockResolvedValue(competitionWith([classWith({ status, entryCount: 0 })]));
+
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: "Startlista för Blåbär A M" })).toBeInTheDocument();
+    expect(screen.getByText("0 anmälda")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Resultat/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(text))).not.toBeInTheDocument();
+    expect(screen.queryByText("S = startlista · R = resultat")).not.toBeInTheDocument();
+  });
+
+  it("lists every class while nobody has entered yet, so that it shows what is on offer", async () => {
+    vi.mocked(apiFetch).mockResolvedValue(
+      competitionWith([
+        classWith({ id: "a", sizeCategory: 0, entryCount: 0 }),
+        classWith({ id: "b", sizeCategory: 2, entryCount: 0 }),
+      ]),
+    );
+
+    renderPage();
+
+    const headings = await screen.findAllByRole("heading", { level: 3 });
+    expect(headings.map((h) => h.textContent)).toEqual(["XS · Extra small", "M · Medium"]);
+    expect(screen.getAllByText("0 anmälda")).toHaveLength(2);
+  });
+
   it("writes S and R as the visible short forms where a row has both buttons, and the full words elsewhere", async () => {
     vi.mocked(apiFetch).mockResolvedValue(
       competitionWith([

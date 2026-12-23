@@ -89,6 +89,18 @@ describe("StartList", () => {
     expect(await screen.findByText(/inga anmälningar/i)).toBeInTheDocument();
   });
 
+  // The secretariat has to be able to close out an empty class, so it must not be blocked or explained away (#173).
+  it("lets a class with no entries be drawn and published, with no reason given", async () => {
+    mockApi({ withEntries: false });
+
+    renderStartList();
+
+    const publish = await screen.findByRole("button", { name: "Publicera startlista" });
+    expect(publish).toBeEnabled();
+    expect(publish).not.toHaveAttribute("aria-describedby");
+    expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeEnabled();
+  });
+
   it("renders the entries ordered by start number", async () => {
     mockApi();
 
@@ -471,12 +483,16 @@ describe("StartList prizes and rosettes", () => {
   }
 
   const group = (name: string) => within(screen.getByRole("group", { name }));
+  // The choices of a draft are folded away behind a button, as they are after publishing.
+  const openAwards = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(await screen.findByRole("button", { name: /^(Ange|Ändra) priser och rosetter$/ }));
 
   it("offers the five choices for both, with declining preselected", async () => {
     mockAwards();
+    const user = userEvent.setup();
     renderStartList();
 
-    await screen.findByRole("group", { name: "Rosett" });
+    await openAwards(user);
     for (const name of ["Rosett", "Pris"]) {
       const radios = group(name).getAllByRole("radio");
       expect(radios.map((r) => r.closest("label")?.textContent)).toEqual([
@@ -498,13 +514,91 @@ describe("StartList prizes and rosettes", () => {
     expect(await screen.findByRole("button", { name: "Publicera startlista" })).toBeEnabled();
   });
 
+  it("folds the choices of a draft away behind one line, as after publishing", async () => {
+    mockAwards({ rosette: top3Clear });
+    renderStartList();
+
+    expect(await screen.findByText("Rosett: Topp 3, bara felfria")).toBeInTheDocument();
+    expect(screen.getByText("Pris: Ej angivet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ändra priser och rosetter" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Rosett" })).not.toBeInTheDocument();
+  });
+
+  it("says the choices are not set yet while declining is the default", async () => {
+    mockAwards();
+    renderStartList();
+
+    expect(await screen.findByText("Rosett: Ej angivet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ange priser och rosetter" })).toBeInTheDocument();
+  });
+
+  it("folds the choices away again when done, and shows what was picked", async () => {
+    mockAwards();
+    const user = userEvent.setup();
+    renderStartList();
+
+    await openAwards(user);
+    // The first choice that is made, in the first of the two groups.
+    expect(screen.getAllByRole("radio", { checked: true })[0]).toHaveFocus();
+    await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
+    await user.click(screen.getByRole("button", { name: "Klar" }));
+
+    expect(screen.queryByRole("group", { name: "Rosett" })).not.toBeInTheDocument();
+    expect(screen.getByText("Rosett: Topp 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ändra priser och rosetter" })).toHaveFocus();
+  });
+
+  it("can't fold the choices away with a count not filled in", async () => {
+    mockAwards();
+    const user = userEvent.setup();
+    renderStartList();
+
+    await openAwards(user);
+    await user.click(group("Rosett").getByRole("radio", { name: "Antal:" }));
+    const done = screen.getByRole("button", { name: "Klar" });
+    expect(done).toBeDisabled();
+    // Why it is disabled is written out, and tied to the button for a screen reader.
+    expect(done).toHaveAccessibleDescription("Fyll i ett antal mellan 0 och 1000, eller avböj.");
+
+    await user.type(screen.getByRole("spinbutton", { name: "Antal rosetter" }), "2");
+    expect(screen.queryByText("Fyll i ett antal mellan 0 och 1000, eller avböj.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Klar" }));
+    expect(screen.getByText("Rosett: Antal: 2")).toBeInTheDocument();
+  });
+
+  it("locks the open choices while the start list is being published", async () => {
+    let resolvePublish: (value: unknown) => void = () => {};
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === "/api/classes/class-1/start-list") return { classInfo, entries };
+      if (path === PUBLISH_PATH) {
+        return new Promise((resolve) => {
+          resolvePublish = resolve;
+        });
+      }
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const user = userEvent.setup();
+    renderStartList();
+
+    await openAwards(user);
+    await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
+    await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
+
+    expect(screen.getByRole("button", { name: "Klar" })).toBeDisabled();
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+
+    resolvePublish({ classInfo: { ...classInfo, status: 1 }, entries });
+    expect(await screen.findByRole("button", { name: /priser och rosetter$/ })).toBeEnabled();
+  });
+
   it("publishes with the choices that were made", async () => {
     mockAwards();
     vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     renderStartList();
 
-    await screen.findByRole("group", { name: "Rosett" });
+    await openAwards(user);
     await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
     await user.click(group("Rosett").getByRole("checkbox", { name: "Bara felfria" }));
     await user.click(group("Pris").getByRole("radio", { name: "Antal:" }));
@@ -528,7 +622,7 @@ describe("StartList prizes and rosettes", () => {
       const user = userEvent.setup();
       renderStartList();
 
-      await screen.findByRole("group", { name: "Rosett" });
+      await openAwards(user);
       await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
       await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
 
@@ -547,7 +641,7 @@ describe("StartList prizes and rosettes", () => {
       const user = userEvent.setup();
       renderStartList();
 
-      await screen.findByRole("group", { name: "Rosett" });
+      await openAwards(user);
       await user.click(group("Rosett").getByRole("radio", { name: "Topp 3" }));
       await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
 
@@ -565,7 +659,7 @@ describe("StartList prizes and rosettes", () => {
       const user = userEvent.setup();
       renderStartList();
 
-      await screen.findByRole("group", { name: "Rosett" });
+      await openAwards(user);
       await user.click(group("Pris").getByRole("radio", { name: "Antal:" }));
       await user.type(screen.getByRole("spinbutton", { name: "Antal priser" }), "4");
       await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
@@ -580,7 +674,8 @@ describe("StartList prizes and rosettes", () => {
       const user = userEvent.setup();
       renderStartList();
 
-      await screen.findByRole("group", { name: "Pris" });
+      expect(await screen.findByText("Pris: Topp 3")).toBeInTheDocument();
+      await openAwards(user);
       expect(group("Pris").getByRole("radio", { name: "Topp 3" })).toBeChecked();
       await user.click(screen.getByRole("button", { name: "Publicera startlista" }));
 
@@ -631,7 +726,7 @@ describe("StartList prizes and rosettes", () => {
     const user = userEvent.setup();
     renderStartList();
 
-    await screen.findByRole("group", { name: "Rosett" });
+    await openAwards(user);
     await user.click(group("Rosett").getByRole("radio", { name: "Antal:" }));
 
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
@@ -648,7 +743,7 @@ describe("StartList prizes and rosettes", () => {
     const user = userEvent.setup();
     renderStartList();
 
-    await screen.findByRole("group", { name: "Rosett" });
+    await openAwards(user);
     await user.click(group("Rosett").getByRole("radio", { name: "Antal:" }));
     await user.type(screen.getByRole("spinbutton", { name: "Antal rosetter" }), "1001");
 
@@ -659,7 +754,8 @@ describe("StartList prizes and rosettes", () => {
     mockAwards();
     const user = userEvent.setup();
     renderStartList();
-    const rosette = await screen.findByRole("group", { name: "Rosett" });
+    await openAwards(user);
+    const rosette = screen.getByRole("group", { name: "Rosett" });
 
     expect(within(rosette).queryByRole("checkbox")).not.toBeInTheDocument();
     for (const [name, offered] of [["Topp 3", true], ["15 % bästa", true], ["Alla felfria", false], ["Alla i mål", false]] as const) {
@@ -672,7 +768,8 @@ describe("StartList prizes and rosettes", () => {
     mockAwards();
     const user = userEvent.setup();
     renderStartList();
-    const rosette = await screen.findByRole("group", { name: "Rosett" });
+    await openAwards(user);
+    const rosette = screen.getByRole("group", { name: "Rosett" });
 
     await user.click(within(rosette).getByRole("radio", { name: "Topp 3" }));
     await user.click(within(rosette).getByRole("checkbox", { name: "Bara felfria" }));

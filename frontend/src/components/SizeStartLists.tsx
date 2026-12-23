@@ -43,6 +43,9 @@ export default function SizeStartLists<
         const sizeLabel = SIZE_CATEGORIES.find((s) => s.value === c.sizeCategory)?.label;
         const isOpen = openIds.has(c.id);
         const panelId = `${panelIdPrefix}-${c.id}`;
+        // A size with nobody entered is set apart, not hidden: the secretariat can still open it, take a late
+        // entry and finish it (#173).
+        const isEmpty = c.entryCount === 0;
         return (
           <li key={c.id}>
             <div className="flex items-center">
@@ -51,11 +54,13 @@ export default function SizeStartLists<
                 onClick={() => toggle(c.id)}
                 aria-expanded={isOpen}
                 aria-controls={isOpen ? panelId : undefined}
-                className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 px-3 text-left text-sm text-navy hover:bg-lavender focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple"
+                className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 px-3 text-left text-sm hover:bg-lavender focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple ${
+                  isEmpty ? "text-gray-600" : "text-navy"
+                }`}
               >
                 <span className="flex flex-wrap items-center gap-2">
                   <span>
-                    {sizeLabel} · <span className="text-gray-700">{c.entryCount} ekipage</span>
+                    {sizeLabel} · <span className={isEmpty ? undefined : "text-gray-700"}>{isEmpty ? "Inga ekipage" : `${c.entryCount} ekipage`}</span>
                   </span>
                   {/* The space keeps the status a separate word in the name of the button. */}{" "}
                   <ClassStatusBadge status={c.status} />

@@ -2,8 +2,9 @@
 
 import { useId, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import AwardSettingsFields, { awardsFrom, UNSET_CHOICES, type AwardChoices } from "@/components/AwardSettingsFields";
+import { awardsFrom, UNSET_CHOICES, type AwardChoices } from "@/components/AwardSettingsFields";
 import ClassAwards from "@/components/ClassAwards";
+import DraftAwards from "@/components/DraftAwards";
 import LoadError from "@/components/LoadError";
 import Skeleton from "@/components/Skeleton";
 import SortableList from "@/components/SortableList";
@@ -211,11 +212,7 @@ export default function StartList({
         </p>
       ))}
 
-      {canEdit && (
-        <div className="mt-3">
-          <AwardSettingsFields value={awardChoices} onChange={setPickedChoices} disabled={isSubmitting} />
-        </div>
-      )}
+      {canEdit && <DraftAwards choices={awardChoices} onChange={setPickedChoices} disabled={isSubmitting} />}
       {data && !canEdit && (
         <ClassAwards
           classId={classId}

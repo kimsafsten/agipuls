@@ -58,7 +58,7 @@ public class PublicControllerTests
 
     private static void AddEntry(
         AgiPulsDbContext db, Class classEntity, int? startNumber, string dogName, Result result,
-        string? handlerName = null, int? runningOrder = null)
+        string? handlerName = null, int? runningOrder = null, bool isStruck = false)
     {
         var handler = new Handler { Name = handlerName ?? $"{dogName}s förare", Email = "secret@example.com" };
         var dog = new Dog
@@ -68,7 +68,7 @@ public class PublicControllerTests
             DateOfBirth = new DateOnly(2022, 1, 1),
             HandlerId = handler.Id,
         };
-        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = startNumber, RunningOrder = runningOrder ?? startNumber };
+        var entry = new Entry { DogId = dog.Id, ClassId = classEntity.Id, StartNumber = startNumber, RunningOrder = runningOrder ?? startNumber, IsStruck = isStruck };
         result.EntryId = entry.Id;
 
         db.Handlers.Add(handler);
@@ -385,11 +385,60 @@ public class PublicControllerTests
         AddClass(db, competition, ClassStatus.StartListPublished, SizeCategory.S);
         var started = AddClass(db, competition, ClassStatus.Started, SizeCategory.M);
         var finished = AddClass(db, competition, ClassStatus.Finished, SizeCategory.L);
+        AddEntry(db, started, 1, "Rex", new Result());
+        AddEntry(db, finished, 1, "Fly", new Result());
         await db.SaveChangesAsync();
 
         var response = await CreateController(db).GetCompetition(competition.Id);
 
         Assert.Equal([started.Id, finished.Id], response.Value!.Classes.Select(c => c.Id));
+    }
+
+    // A class without entries has no results to show, even when the secretariat has started or finished it.
+    [Theory]
+    [InlineData(ClassStatus.Started)]
+    [InlineData(ClassStatus.Finished)]
+    public async Task GetCompetition_leaves_out_a_class_without_entries(ClassStatus status)
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today);
+        AddClass(db, competition, status, SizeCategory.S);
+        var withEntry = AddClass(db, competition, status, SizeCategory.M);
+        AddEntry(db, withEntry, 1, "Rex", new Result());
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetCompetition(competition.Id);
+
+        Assert.Equal([withEntry.Id], response.Value!.Classes.Select(c => c.Id));
+    }
+
+    [Fact]
+    public async Task GetCompetition_leaves_out_a_class_where_every_entry_is_struck()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today);
+        var classEntity = AddClass(db, competition, ClassStatus.Finished);
+        AddEntry(db, classEntity, 1, "Rex", new Result(), isStruck: true);
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetCompetition(competition.Id);
+
+        Assert.Empty(response.Value!.Classes);
+    }
+
+    // A hidden class may still get an entry, so it must keep the page polling until it is finished.
+    [Fact]
+    public async Task GetCompetition_still_says_the_results_may_change_when_only_an_empty_class_is_started()
+    {
+        using var db = CreateDb();
+        var competition = AddCompetition(db, "Club Championship", Today);
+        AddClass(db, competition, ClassStatus.Started);
+        await db.SaveChangesAsync();
+
+        var response = await CreateController(db).GetCompetition(competition.Id);
+
+        Assert.Empty(response.Value!.Classes);
+        Assert.True(response.Value.ResultsMayChange);
     }
 
     // Today is 2026-12-15 in these tests.

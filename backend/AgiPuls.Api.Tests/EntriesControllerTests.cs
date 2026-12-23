@@ -878,6 +878,22 @@ public partial class EntriesControllerTests
         Assert.Equal(5, added.StartNumber);
     }
 
+    // A class published without entries stays open for late entries (#173), which are numbered from 1.
+    [Fact]
+    public async Task AddManual_InAnEmptyPublishedClass_GivesStartNumberOne()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.StartListPublished);
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        var added = await db.Entries.SingleAsync();
+        Assert.Equal(1, added.StartNumber);
+        Assert.Equal(1, added.RunningOrder);
+    }
+
     [Theory]
     [InlineData(ClassStatus.StartListPublished)]
     [InlineData(ClassStatus.Started)]
