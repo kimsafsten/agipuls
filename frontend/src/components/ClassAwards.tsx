@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import AwardSettingsFields, { awardsFrom, type AwardChoices } from "@/components/AwardSettingsFields";
 import { ApiError, apiFetch } from "@/lib/api";
 import { COMPACT_BUTTON_CLASS, TEXT_BUTTON_CLASS } from "@/lib/buttonStyles";
 import { choiceFrom, describeAward, hasSpreadableChange, sameAward, spreadQuestion, type AwardsDto } from "@/lib/awards";
 import { CLASS_STATUS } from "@/lib/classEnums";
+import { useFormFocus } from "@/lib/useFormFocus";
 
 // Who gets a prize and a rosette once the start list is published: what it is, and a way to change it.
 // levelName is the class's level as shown to people, for the question of copying to the same level.
@@ -29,20 +30,8 @@ export default function ClassAwards({
   const nothingSet = awards.prize.rule === null && awards.rosette.rule === null;
   const edited = choices && awardsFrom(choices);
   const editing = choices !== null;
-  const formRef = useRef<HTMLDivElement>(null);
-  const editButtonRef = useRef<HTMLButtonElement>(null);
-  const wasEditing = useRef(false);
-
   // The form and the button that opens it replace each other, so focus is moved along.
-  useEffect(() => {
-    if (editing) {
-      wasEditing.current = true;
-      formRef.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
-    } else if (wasEditing.current) {
-      wasEditing.current = false;
-      editButtonRef.current?.focus();
-    }
-  }, [editing]);
+  const { formRef, editButtonRef } = useFormFocus(editing);
 
   async function handleSave() {
     if (!edited) return;
