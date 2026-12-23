@@ -34,4 +34,14 @@ describe("LoadError", () => {
     finish();
     expect(await screen.findByRole("button", { name: "Försök igen" })).toHaveAttribute("aria-disabled", "false");
   });
+
+  it("says so when the message is still there after the retry", async () => {
+    render(<LoadError onRetry={() => Promise.resolve()}>Kunde inte ladda tävlingen.</LoadError>);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Det gick inte nu heller");
+
+    await userEvent.click(screen.getByRole("button", { name: "Försök igen" }));
+
+    expect(await screen.findByText(/det gick inte nu heller/i)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Kunde inte ladda tävlingen.");
+  });
 });

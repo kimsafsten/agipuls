@@ -231,7 +231,7 @@ export default function StartList({
           {actionError}
         </p>
       )}
-      {isLoading && <Skeleton rows={3} className="mt-2" />}
+      {isLoading && !error && <Skeleton rows={3} className="mt-2" />}
       {error && (
         <LoadError onRetry={() => mutate()} className="mt-2 text-sm">
           Kunde inte ladda startlistan.

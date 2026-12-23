@@ -62,7 +62,7 @@ export default function SettingsPage() {
       {/* Always there, so that screen readers notice when the text appears in it. */}
       <div role="status">{deleted && <p className="mb-4 text-sm text-gray-600">Kontot har tagits bort.</p>}</div>
 
-      {isLoading && <Skeleton rows={3} className="max-w-3xl" />}
+      {isLoading && !error && <Skeleton rows={3} className="max-w-3xl" />}
       {error && <LoadError onRetry={() => mutate()}>Kunde inte ladda sekreterarkontona.</LoadError>}
       {data && data.length === 0 && <p className="text-gray-600">Inga sekreterarkonton än.</p>}
 

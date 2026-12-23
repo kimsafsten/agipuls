@@ -55,6 +55,16 @@ describe("AdminHome", () => {
     expect(screen.queryByText(/kunde inte ladda/i)).not.toBeInTheDocument();
   });
 
+  it("shows no skeleton under the error while Försök igen waits", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new Error("boom")).mockReturnValue(new Promise(() => {}));
+
+    renderAdminHome();
+    await userEvent.click(await screen.findByRole("button", { name: "Försök igen" }));
+
+    expect(screen.getByRole("button", { name: "Försöker igen…" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("shows an empty state when there are no competitions", async () => {
     vi.mocked(apiFetch).mockResolvedValue([]);
 

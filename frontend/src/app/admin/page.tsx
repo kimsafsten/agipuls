@@ -21,7 +21,7 @@ export default function AdminHome() {
         </Link>
       </div>
 
-      {isLoading && <Skeleton rows={4} className="mt-6" />}
+      {isLoading && !error && <Skeleton rows={4} className="mt-6" />}
       {error && (
         <LoadError onRetry={() => mutate()} className="mt-6">
           Kunde inte ladda tävlingar.

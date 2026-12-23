@@ -25,7 +25,7 @@ export default function SecretaryHome() {
     <div className="mx-auto max-w-5xl">
       <h1 className="font-heading text-3xl font-extrabold text-navy">Välj tävling</h1>
 
-      {competitions.isLoading && <Skeleton rows={3} className="mt-6" />}
+      {competitions.isLoading && !competitions.error && <Skeleton rows={3} className="mt-6" />}
       {competitions.error && (
         <LoadError onRetry={() => competitions.mutate()} className="mt-6">
           Kunde inte ladda tävlingar.
@@ -57,7 +57,7 @@ export default function SecretaryHome() {
             Välj klass
           </h2>
 
-          {classes.isLoading && <Skeleton rows={3} className="mt-4" />}
+          {classes.isLoading && !classes.error && <Skeleton rows={3} className="mt-4" />}
           {classes.error && (
             <LoadError onRetry={() => classes.mutate()} className="mt-4">
               Kunde inte ladda klasser.

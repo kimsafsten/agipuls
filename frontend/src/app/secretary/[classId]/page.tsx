@@ -30,7 +30,8 @@ export default function SecretaryClassPage() {
     if (held) void mutate();
   }, [held, mutate]);
 
-  if (isLoading) return <Skeleton heading rows={3} />;
+  // Not while there is an error: it stays up while SWR retries, so the retry button keeps its focus.
+  if (isLoading && !error) return <Skeleton heading rows={3} />;
   // Only when there is nothing to show. A refetch that fails while the class is on screen keeps what
   // is there, so that a typed time isn't lost; the connection notice says what is wrong.
   if (!data) {
