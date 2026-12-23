@@ -8,6 +8,7 @@ import type { PublicCompetitionDto } from "@/lib/publicResults";
 
 // One competition as a link, shared with the start page and the admin list. By default it goes to
 // /competitions/{id}{pathSuffix}; pass href for a page that is somewhere else, such as the admin's.
+// href replaces the whole default link, so pathSuffix is ignored when it is given.
 export function CompetitionListItem({
   competition,
   pathSuffix = "",
