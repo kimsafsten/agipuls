@@ -316,6 +316,75 @@ describe("StartList", () => {
     expect(await screen.findByRole("button", { name: "Lotta startordning" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
   });
+
+  describe("the reason publishing is disabled", () => {
+    // Written out under the buttons and tied to the publish button, so that it can be read on a tablet,
+    // where there is no tooltip, and by a screen reader, which can't focus a disabled button.
+    it("is written out when the start order has not been drawn", async () => {
+      mockApi({ generated: false });
+
+      renderStartList();
+
+      const publish = await screen.findByRole("button", { name: "Publicera startlista" });
+      expect(screen.getByText("Lotta startordningen innan du publicerar startlistan.")).toBeInTheDocument();
+      expect(publish).toHaveAccessibleDescription("Lotta startordningen innan du publicerar startlistan.");
+      expect(publish).not.toHaveAttribute("title");
+    });
+
+    it("is written out when the start order is drawn but an entry lacks a start number", async () => {
+      vi.mocked(apiFetch).mockResolvedValue({
+        classInfo,
+        entries: [entries[0], { ...entries[1], startNumber: null }],
+      });
+
+      renderStartList();
+
+      expect(await screen.findByRole("button", { name: "Publicera startlista" })).toHaveAccessibleDescription(
+        "Flytta en hund i listan så får alla ett startnummer.",
+      );
+    });
+
+    it("is written out, without reading as an error, once the start list is published", async () => {
+      mockApi({ status: 1 });
+
+      renderStartList();
+
+      const publish = await screen.findByRole("button", { name: "Publicera startlista" });
+      expect(publish).toHaveAccessibleDescription("Startlistan är redan publicerad.");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("is not shown when the start list can be published", async () => {
+      mockApi();
+
+      renderStartList();
+
+      const publish = await screen.findByRole("button", { name: "Publicera startlista" });
+      expect(publish).toBeEnabled();
+      expect(publish).not.toHaveAttribute("aria-describedby");
+      expect(screen.queryByText(/startlistan är redan publicerad|innan du publicerar|alla ett startnummer/i)).not.toBeInTheDocument();
+    });
+
+    it("is not shown for a class without entries, which can be drawn and published", async () => {
+      mockApi({ withEntries: false });
+
+      renderStartList();
+
+      const publish = await screen.findByRole("button", { name: "Publicera startlista" });
+      expect(publish).toBeEnabled();
+      expect(publish).not.toHaveAttribute("aria-describedby");
+      expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeEnabled();
+    });
+
+    it("is not shown while the start list is loading", () => {
+      vi.mocked(apiFetch).mockReturnValue(new Promise(() => {}));
+
+      renderStartList();
+
+      expect(screen.getByRole("button", { name: "Publicera startlista" })).not.toHaveAttribute("aria-describedby");
+      expect(screen.queryByText("Startlistan är redan publicerad.")).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe("StartList prizes and rosettes", () => {
@@ -520,8 +589,12 @@ describe("StartList prizes and rosettes", () => {
     await user.click(group("Rosett").getByRole("radio", { name: "Antal:" }));
 
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toHaveAccessibleDescription(
+      "Fyll i ett antal mellan 0 och 1000 för pris och rosett, eller avböj.",
+    );
     await user.type(screen.getByRole("spinbutton", { name: "Antal rosetter" }), "0");
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).not.toHaveAttribute("aria-describedby");
   });
 
   it("can't publish with a count above the limit", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import AwardSettingsFields, { awardsFrom, UNSET_CHOICES, type AwardChoices } from "@/components/AwardSettingsFields";
 import ClassAwards from "@/components/ClassAwards";
@@ -62,6 +62,21 @@ export default function StartList({
   const canGenerate = canEdit && !isDrawn && !isSubmitting;
   // Not while a move is being saved: published first, the move would no longer change the numbers.
   const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting && !moving;
+  // Why the start list can't be published, or null when it can (or while it is loading, or only because a
+  // request is under way). Written out under the buttons, not only in a tooltip: a tablet has no pointer to
+  // hover with. A class without entries needs no start order, so it has no reason here: it can be published.
+  const publishBlockedReason = !data
+    ? null
+    : !canEdit
+      ? "Startlistan är redan publicerad."
+      : !hasGeneratedStartOrder && isDrawn
+        ? "Flytta en hund i listan så får alla ett startnummer."
+        : !hasGeneratedStartOrder
+          ? "Lotta startordningen innan du publicerar startlistan."
+          : awards === null
+            ? "Fyll i ett antal mellan 0 och 1000 för pris och rosett, eller avböj."
+            : null;
+  const publishReasonId = useId();
 
   async function handleGenerate() {
     // The draw can't be redone, so it is asked about first.
@@ -143,22 +158,18 @@ export default function StartList({
         <button
           onClick={handlePublish}
           disabled={!canPublish}
-          title={
-            !canEdit
-              ? "Startlistan är redan publicerad"
-              : !hasGeneratedStartOrder
-                ? isDrawn
-                  ? "Flytta en hund i listan så får alla ett startnummer"
-                  : "Lotta startordningen innan du publicerar startlistan"
-                : awards === null
-                  ? "Fyll i ett antal mellan 0 och 1000 för pris och rosett, eller avböj"
-                  : undefined
-          }
+          // A disabled button can't be focused, so the reason is tied to it for screen readers to read out.
+          aria-describedby={publishBlockedReason ? publishReasonId : undefined}
           className={`${COMPACT_BUTTON_CLASS} bg-navy text-white`}
         >
           Publicera startlista
         </button>
       </div>
+      {publishBlockedReason && (
+        <p id={publishReasonId} className="mt-2 text-sm text-gray-700">
+          {publishBlockedReason}
+        </p>
+      )}
 
       {canEdit && (
         <div className="mt-3">
