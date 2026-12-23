@@ -89,7 +89,8 @@ describe("a competition day", () => {
     cy.contains("li", "Blåbär A").within(() => {
       cy.contains("Domare: Dana Domare · Officiella regler").should("be.visible");
       // A new class gets all five sizes.
-      cy.get('button:contains("Startlista")').should("have.length", 5);
+      // Until a start order is drawn the row says "Deltagare".
+      cy.get('button:contains("Deltagare")').should("have.length", 5);
     });
   });
 
@@ -122,8 +123,8 @@ describe("a competition day", () => {
   it("lets the organizer draw and publish the start list, which the public then sees", () => {
     logInAsOrganizer();
     cy.contains("a", competitionName).click();
-    // Anchored, since "XL · Startlista" contains the same text.
-    cy.contains("button", /^L · Startlista/).click();
+    // Anchored, since "XL · Deltagare" contains the same text.
+    cy.contains("button", /^L · .*Deltagare/).click();
 
     // The draw asks for confirmation first, which Cypress answers with OK.
     cy.contains("button", "Lotta startordning").click();

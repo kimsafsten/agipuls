@@ -198,6 +198,28 @@ public partial class ClassesControllerTests
     }
 
     [Fact]
+    public async Task List_SaysWhichSizesHaveBeenDrawn_ThatIsHaveAnEntryWithAStartNumber()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = await CreateGroupAsync(controller, competitionId, ruleSetId);
+        var xs = created.Single(c => c.SizeCategory == SizeCategory.XS);
+        var s = created.Single(c => c.SizeCategory == SizeCategory.S);
+        await AddEntryAsync(db, xs.Id, startNumber: 1);
+        await AddEntryAsync(db, xs.Id, startNumber: 2);
+        // Entered but not drawn, so a size with entries is not drawn by that alone.
+        await AddEntryAsync(db, s.Id);
+
+        var result = await controller.List(competitionId);
+
+        var drawn = result.Value!.ToDictionary(c => c.SizeCategory, c => c.IsDrawn);
+        Assert.True(drawn[SizeCategory.XS]);
+        Assert.All(drawn.Where(c => c.Key != SizeCategory.XS), c => Assert.False(c.Value));
+    }
+
+    [Fact]
     public async Task List_DoesNotCountTheEntriesOfAnotherCompetition()
     {
         using var db = CreateDb();
