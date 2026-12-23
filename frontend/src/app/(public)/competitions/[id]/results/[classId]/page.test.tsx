@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import ClassResultsPage from "./page";
 import { ApiError, apiFetch } from "@/lib/api";
+import { AWARD_RULE, UNSET_AWARD, type AwardSettingDto } from "@/lib/awards";
 import { RESULTS_POLL_INTERVAL_MS, type PublicUpNextEntryDto } from "@/lib/publicResults";
 
 const params = vi.hoisted(() => ({ classId: "class-1" }));
@@ -45,12 +46,16 @@ function results({
   resultsMayChange,
   upNext = [],
   latestEntryId = null,
+  prize = UNSET_AWARD,
+  rosette = UNSET_AWARD,
 }: {
   status?: number;
   timeTaken?: boolean;
   resultsMayChange?: boolean;
   upNext?: PublicUpNextEntryDto[];
   latestEntryId?: string | null;
+  prize?: AwardSettingDto;
+  rosette?: AwardSettingDto;
 } = {}) {
   return {
     upNext,
@@ -68,14 +73,19 @@ function results({
       competitionName: "Klubbmästerskap",
       timeTaken,
       resultsMayChange: resultsMayChange ?? status === 2,
+      prize,
+      rosette,
     },
     entries: [
       {
         entryId: "e1", startNumber: 2, dogName: "Rex", dogBreed: "Border Collie", handlerName: "Anna Andersson",
         state: 0, placement: 1, timeSeconds: timeTaken ? 36.75 : null, courseFaultPoints: 5, timeFaults: timeTaken ? 1.25 : 0,
-        totalFaults: timeTaken ? 6.25 : 5,
+        totalFaults: timeTaken ? 6.25 : 5, hasPrize: false, hasRosette: false,
       },
-      { entryId: "e2", startNumber: 1, dogName: "Buster", dogBreed: "", handlerName: "Erik Eriksson", state: 1, ...noScore },
+      {
+        entryId: "e2", startNumber: 1, dogName: "Buster", dogBreed: "", handlerName: "Erik Eriksson", state: 1, ...noScore,
+        hasPrize: false, hasRosette: false,
+      },
     ],
   };
 }
@@ -260,6 +270,85 @@ describe("ClassResultsPage", () => {
 
       expect(await screen.findByRole("row", { name: /Rex/ })).toHaveAttribute("data-tone", "plain");
       expect(screen.getByRole("row", { name: /Buster/ })).toHaveAttribute("data-tone", "disqualified");
+    });
+  });
+
+  describe("prizes and rosettes", () => {
+    const top3: AwardSettingDto = { rule: AWARD_RULE.Top3, count: null, clearOnly: false };
+    const allFinished: AwardSettingDto = { rule: AWARD_RULE.AllFinished, count: null, clearOnly: false };
+
+    function withAwards(awards: { hasPrize: boolean; hasRosette: boolean }, options = {}) {
+      const data = results({ status: 3, prize: top3, rosette: allFinished, ...options });
+      data.entries[0] = { ...data.entries[0], ...awards };
+      return data;
+    }
+
+    it("marks a dog that gets a prize and a rosette with a label for each", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(withAwards({ hasPrize: true, hasRosette: true }));
+
+      renderPage();
+
+      const row = await screen.findByRole("row", { name: /Rex/ });
+      expect(within(row).getByText("Pris")).toBeInTheDocument();
+      expect(within(row).getByText("Rosett")).toBeInTheDocument();
+    });
+
+    it("marks only the award the dog gets", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(withAwards({ hasPrize: false, hasRosette: true }));
+
+      renderPage();
+
+      const row = await screen.findByRole("row", { name: /Rex/ });
+      expect(within(row).getByText("Rosett")).toBeInTheDocument();
+      expect(within(row).queryByText("Pris")).not.toBeInTheDocument();
+    });
+
+    it("marks no dog that gets nothing", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(withAwards({ hasPrize: true, hasRosette: true }));
+
+      renderPage();
+
+      const row = await screen.findByRole("row", { name: /Buster/ });
+      expect(within(row).queryByText("Pris")).not.toBeInTheDocument();
+      expect(within(row).queryByText("Rosett")).not.toBeInTheDocument();
+    });
+
+    it("says who gets what once the class is finished", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(withAwards({ hasPrize: false, hasRosette: false }));
+
+      renderPage();
+
+      expect(await screen.findByText("Pris: Topp 3")).toBeInTheDocument();
+      expect(screen.getByText("Rosett: Alla i mål")).toBeInTheDocument();
+    });
+
+    it("leaves the rules out while the class is running, since nothing is given yet", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 2, prize: top3, rosette: allFinished }));
+
+      renderPage();
+
+      await screen.findByRole("table");
+      expect(screen.queryByText(/Pris:/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Rosett:/)).not.toBeInTheDocument();
+    });
+
+    it("shows only the rule that is set", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 3, prize: top3 }));
+
+      renderPage();
+
+      expect(await screen.findByText("Pris: Topp 3")).toBeInTheDocument();
+      expect(screen.queryByText(/Rosett:/)).not.toBeInTheDocument();
+    });
+
+    it("shows no rule line when the class gives no awards", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(results({ status: 3 }));
+
+      renderPage();
+
+      await screen.findByRole("table");
+      expect(screen.queryByText(/Pris:/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Rosett:/)).not.toBeInTheDocument();
     });
   });
 

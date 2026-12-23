@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { classLabel } from "@/components/AddEntryForm";
+import AwardRules from "@/components/AwardRules";
 import { faultBreakdown } from "@/components/ResultTable";
 import RosetteIcon from "@/components/RosetteIcon";
 import Struck from "@/components/Struck";
 import TrophyIcon from "@/components/TrophyIcon";
-import { describeAward } from "@/lib/awards";
 import { formatSeconds } from "@/lib/parseDecimal";
 import { SCORE_STATE, type PublicClassResultsDto } from "@/lib/publicResults";
 import type { CompetitionStartListDto, StartListEntryDto } from "@/lib/startList";
@@ -161,20 +161,7 @@ export function ResultSheet({
             Banlängd: {courseLength} m
             {timeTaken && referenceTime !== null && <> · Referenstid: {formatSeconds(referenceTime)} s</>}
           </p>
-          {(prize.rule !== null || rosette.rule !== null) && (
-            <p className="mt-2 flex gap-4 text-sm">
-              {prize.rule !== null && (
-                <span className="flex items-center gap-1">
-                  <TrophyIcon /> Pris: {describeAward(prize)}
-                </span>
-              )}
-              {rosette.rule !== null && (
-                <span className="flex items-center gap-1">
-                  <RosetteIcon /> Rosett: {describeAward(rosette)}
-                </span>
-              )}
-            </p>
-          )}
+          <AwardRules prize={prize} rosette={rosette} className="mt-2 text-sm" />
         </>
       }
       columns={

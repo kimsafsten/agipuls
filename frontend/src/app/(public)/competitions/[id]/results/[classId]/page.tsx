@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import AwardRules from "@/components/AwardRules";
 import ClassSwitcher from "@/components/ClassSwitcher";
 import LockIcon from "@/components/LockIcon";
 import ResultTable from "@/components/ResultTable";
@@ -74,6 +75,11 @@ export default function ClassResultsPage() {
             <> · Referenstid {formatSeconds(classInfo.referenceTime)} s</>
           )}
         </p>
+      )}
+
+      {/* The awards follow the final result, so the rules are only of use once the class is finished. */}
+      {classInfo.status === CLASS_STATUS.Finished && (
+        <AwardRules prize={classInfo.prize} rosette={classInfo.rosette} className="mt-1 text-gray-700" />
       )}
 
       {/* Data already shown stays up if a later refresh fails, but is marked as possibly old. */}
