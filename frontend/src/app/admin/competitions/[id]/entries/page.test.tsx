@@ -360,7 +360,7 @@ describe("EntriesPage", () => {
       const method = options.method ?? "GET";
       if (path === "/api/competitions/comp-1/entries" && method === "GET") return entries;
       if (path === "/api/competitions/comp-1/classes" && method === "GET") return classes;
-      if (path === "/api/competitions/comp-1/import" && method === "POST") throw new ApiError(400, "Only .xlsx files are supported.");
+      if (path === "/api/competitions/comp-1/import" && method === "POST") throw new ApiError(400, "The file could not be read as a valid .xlsx spreadsheet.");
       throw new Error(`Unexpected request: ${method} ${path}`);
     });
     const user = userEvent.setup();
@@ -381,6 +381,22 @@ describe("EntriesPage", () => {
       "Filen innehåller för mycket data. Kopiera anmälningarna till en ny fil och importera den.",
     ],
     ["The spreadsheet has more than 2000 rows.", "Filen har fler än 2000 rader. Dela upp den i flera filer."],
+    [
+      "Missing required column: 'Klasser'.",
+      'Kolumnen "Klasser" saknas på första raden. Kontrollera rubrikerna i filen.',
+    ],
+    [
+      "Missing required column: 'Hundens ras (valfri)'.",
+      'Kolumnen "Hundens ras (valfri)" saknas på första raden. Kontrollera rubrikerna i filen.',
+    ],
+    ["A file is required.", "Ingen fil valdes, eller så är filen tom."],
+    ["The spreadsheet is empty.", "Filen är tom. Första raden ska innehålla kolumnrubrikerna."],
+    ["The spreadsheet has no worksheets.", "Filen är tom. Första raden ska innehålla kolumnrubrikerna."],
+    ["The file is too large. Maximum allowed size is 1 MB.", "Filen är för stor. Den får vara högst 1 MB."],
+    [
+      "Only .xlsx files are supported.",
+      "Bara .xlsx-filer kan importeras. Spara filen som Excel-arbetsbok (.xlsx).",
+    ],
   ])("says why the file was refused: %s", async (answer, message) => {
     vi.mocked(apiFetch).mockImplementation(async (path: string, options?: RequestInit) => {
       if (path === "/api/competitions/comp-1/import" && options?.method === "POST") {

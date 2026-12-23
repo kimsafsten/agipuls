@@ -89,17 +89,36 @@ const MAX_IMPORT_FILE_BYTES = 1024 * 1024;
 const FILE_TOO_LARGE_MESSAGE = "Filen är för stor. Den får vara högst 1 MB.";
 const IMPORT_FAILED_MESSAGE = "Kunde inte importera anmälningslistan. Kontrollera att filen är en giltig .xlsx-fil.";
 
+const EMPTY_FILE_MESSAGE = "Filen är tom. Första raden ska innehålla kolumnrubrikerna.";
+
+// The import endpoint's answers that are always the same, in Swedish.
+const IMPORT_ANSWERS = new Map<string, string>([
+  ["A file is required.", "Ingen fil valdes, eller så är filen tom."],
+  ["The file is too large. Maximum allowed size is 1 MB.", FILE_TOO_LARGE_MESSAGE],
+  ["Only .xlsx files are supported.", "Bara .xlsx-filer kan importeras. Spara filen som Excel-arbetsbok (.xlsx)."],
+  [
+    "The spreadsheet holds too much data.",
+    "Filen innehåller för mycket data. Kopiera anmälningarna till en ny fil och importera den.",
+  ],
+  ["The spreadsheet is empty.", EMPTY_FILE_MESSAGE],
+  ["The spreadsheet has no worksheets.", EMPTY_FILE_MESSAGE],
+]);
+
 // Why the import endpoint refused a file, in Swedish.
 function importErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return IMPORT_FAILED_MESSAGE;
 
-  if (error.message === "The spreadsheet holds too much data.") {
-    return "Filen innehåller för mycket data. Kopiera anmälningarna till en ny fil och importera den.";
-  }
+  const known = IMPORT_ANSWERS.get(error.message);
+  if (known) return known;
 
   const tooManyRows = /^The spreadsheet has more than (\d+) rows\.$/.exec(error.message);
   if (tooManyRows) {
     return `Filen har fler än ${tooManyRows[1]} rader. Dela upp den i flera filer.`;
+  }
+
+  const missingColumn = /^Missing required column: '(.+)'\.$/.exec(error.message);
+  if (missingColumn) {
+    return `Kolumnen "${missingColumn[1]}" saknas på första raden. Kontrollera rubrikerna i filen.`;
   }
 
   return IMPORT_FAILED_MESSAGE;
