@@ -26,19 +26,24 @@ export function entryClass(entry: EntryDto) {
   };
 }
 
+function normalize(text: string): string {
+  return text.normalize("NFC").toLowerCase();
+}
+
 // Every word of the query has to be found in the dog, the handler, the email or the class,
 // whatever the letter case. Plain lower-casing, so that å, ä and ö stay different from a and o.
+// Normalized first, so that an å written as a and a ring above matches the single character å.
 // The class text is passed in, since it is built by a component.
 export function filterEntries(
   entries: EntryDto[],
   query: string,
   classText: (entry: EntryDto) => string,
 ): EntryDto[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = normalize(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return entries;
 
   return entries.filter((entry) => {
-    const text = [entry.dogName, entry.handlerName, entry.handlerEmail, classText(entry)].join(" ").toLowerCase();
+    const text = normalize([entry.dogName, entry.handlerName, entry.handlerEmail, classText(entry)].join(" "));
     return words.every((word) => text.includes(word));
   });
 }

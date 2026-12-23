@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -92,6 +92,25 @@ function countMessage(shown: number, total: number, struck: number, searching: b
   return `${count}, varav ${struck === 1 ? "1 struken" : `${struck} strukna`}`;
 }
 
+// How long the count has to stay the same before it changes on screen and is announced.
+const COUNT_DELAY_MS = 400;
+
+// Waits for the typing to pause, so that a screen reader doesn't read out the count after every letter.
+function CountStatus({ message }: { message: string }) {
+  const [shown, setShown] = useState(message);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(message), COUNT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  return (
+    <p role="status" className="mt-2 text-sm text-gray-700">
+      {shown}
+    </p>
+  );
+}
+
 // The same limit as the API has. Checked here too, since the API may refuse a much larger upload
 // without saying why.
 const MAX_IMPORT_FILE_BYTES = 1024 * 1024;
@@ -159,6 +178,8 @@ export default function EntriesPage() {
       body: JSON.stringify(values),
     });
     await mutate();
+    // The new entry would be hidden if it doesn't match the search, and nothing else says it was added.
+    setQuery("");
   }
 
   async function handleDone(created: EntryDto[], action: EntryAction) {
@@ -344,9 +365,7 @@ export default function EntriesPage() {
             />
           </label>
           {/* Always in the page, so that screen readers announce the count as the search narrows. */}
-          <p role="status" className="mt-2 text-sm text-gray-700">
-            {countMessage(rows.length, entries.length, struckCount, searching)}
-          </p>
+          <CountStatus message={countMessage(rows.length, entries.length, struckCount, searching)} />
         </div>
       )}
       {entries.length > 0 && rows.length === 0 && (

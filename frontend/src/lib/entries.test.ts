@@ -58,6 +58,13 @@ describe("filterEntries", () => {
     expect(ids(filterEntries(all, "bjorn", classText))).toEqual([]);
   });
 
+  it("matches an ö written as o and a diaeresis against the single character, in either direction", () => {
+    const decomposed = entry("e4", { dogName: "Bjo\u0308rn" });
+    expect(ids(filterEntries([decomposed], "bj\u00f6rn", classText))).toEqual(["e4"]);
+    expect(ids(filterEntries([bjorn], "bjo\u0308rn", classText))).toEqual(["e2"]);
+    expect(ids(filterEntries([decomposed], "bjorn", classText))).toEqual([]);
+  });
+
   it("finds an entry whose handler is anonymized by its dog", () => {
     expect(ids(filterEntries(all, "saga", classText))).toEqual(["e3"]);
   });

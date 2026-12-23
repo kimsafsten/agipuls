@@ -495,7 +495,7 @@ describe("EntriesPage search", () => {
 
     expect(screen.getByText("Buster")).toBeInTheDocument();
     expect(screen.queryByText("Rex")).not.toBeInTheDocument();
-    expect(screen.getByText("Visar 1 av 2 anmälningar")).toBeInTheDocument();
+    expect(await screen.findByText("Visar 1 av 2 anmälningar")).toBeInTheDocument();
   });
 
   it("finds an entry by words from different fields", async () => {
@@ -529,7 +529,7 @@ describe("EntriesPage search", () => {
     await user.type(field, "finns inte");
 
     expect(screen.getByText(/Ingen anmälan matchar sökningen/)).toBeInTheDocument();
-    expect(screen.getByText("Visar 0 av 2 anmälningar")).toBeInTheDocument();
+    expect(await screen.findByText("Visar 0 av 2 anmälningar")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Rensa sökningen" }));
 
@@ -546,11 +546,26 @@ describe("EntriesPage search", () => {
 
     expect(await screen.findByText("2 anmälningar, varav 1 struken")).toBeInTheDocument();
     await user.type(screen.getByLabelText(searchLabel), "rex");
-    expect(screen.getByText("Visar 1 av 2 anmälningar, varav 1 struken")).toBeInTheDocument();
+    expect(await screen.findByText("Visar 1 av 2 anmälningar, varav 1 struken")).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText(searchLabel));
     await user.type(screen.getByLabelText(searchLabel), "buster");
-    expect(screen.getByText("Visar 1 av 2 anmälningar")).toBeInTheDocument();
+    expect(await screen.findByText("Visar 1 av 2 anmälningar")).toBeInTheDocument();
+  });
+
+  it("clears the search after an entry is added, so that the new entry can't be hidden by it", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(await screen.findByLabelText(searchLabel), "buster");
+    expect(screen.queryByText("Rex")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "+ Lägg till anmälan" }));
+    await user.click(await screen.findByText("stub-add-entry"));
+
+    await waitFor(() => expect(screen.getByLabelText(searchLabel)).toHaveValue(""));
+    expect(screen.getByText("Rex")).toBeInTheDocument();
   });
 
   it("says 'strukna' for several struck entries", async () => {
@@ -619,7 +634,7 @@ describe("EntriesPage moving an entry", () => {
 
     expect(screen.getByText("Rex")).toBeInTheDocument();
     expect(screen.getByLabelText(/ny klass/i)).toHaveValue("c2");
-    expect(screen.getByText("Visar 2 av 2 anmälningar")).toBeInTheDocument();
+    expect(await screen.findByText("Visar 2 av 2 anmälningar")).toBeInTheDocument();
   });
 
   it("duplicates an entry and says where the dog was added", async () => {
