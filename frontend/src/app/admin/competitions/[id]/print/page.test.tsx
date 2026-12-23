@@ -33,6 +33,9 @@ const classInfo = {
   status: 1,
   competitionId: "comp-1",
   competitionName: "Club Championship",
+  competitionDate: "2026-12-24",
+  courseLength: null,
+  referenceTime: null,
   prize: { rule: null, count: null, clearOnly: false },
   rosette: { rule: null, count: null, clearOnly: false },
 };
@@ -126,13 +129,24 @@ describe("PrintCompetitionPage", () => {
     ]);
   });
 
-  it("shows the competition and the judge on a list", async () => {
+  it("shows the competition, its date and the judge on a list", async () => {
     mockLists();
 
     renderPage();
 
     await screen.findByRole("heading", { name: /startlista ·/i });
-    expect(tableOf(/startlista ·/i)).toHaveTextContent("Club Championship · Domare: Kim Säfsten");
+    expect(tableOf(/startlista ·/i)).toHaveTextContent(
+      "Club Championship · torsdag 24 december 2026 · Domare: Kim Säfsten",
+    );
+  });
+
+  it("shows the date on the secretary form too", async () => {
+    mockLists();
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: /sekretariatslista ·/i });
+    expect(tableOf(/sekretariatslista ·/i)).toHaveTextContent("torsdag 24 december 2026");
   });
 
   it("orders both lists by start number, not by running order", async () => {
@@ -181,6 +195,27 @@ describe("PrintCompetitionPage", () => {
     expect(tableOf(/startlista ·/i)).not.toHaveTextContent(/banlängd|referenstid/i);
   });
 
+  it("fills in the course length and reference time on the secretary form when they are known", async () => {
+    mockLists([{ ...published, classInfo: { ...classInfo, courseLength: 150, referenceTime: 40 } }]);
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: /sekretariatslista ·/i });
+    expect(tableOf(/sekretariatslista ·/i)).toHaveTextContent("Banlängd (meter): 150");
+    expect(tableOf(/sekretariatslista ·/i)).toHaveTextContent("Referenstid (sekunder): 40,00");
+    expect(tableOf(/startlista ·/i)).not.toHaveTextContent(/banlängd|referenstid/i);
+  });
+
+  it("fills in only what is known on the secretary form", async () => {
+    mockLists([{ ...published, classInfo: { ...classInfo, courseLength: 150 } }]);
+
+    renderPage();
+
+    await screen.findByRole("heading", { name: /sekretariatslista ·/i });
+    expect(tableOf(/sekretariatslista ·/i)).toHaveTextContent("Banlängd (meter): 150");
+    expect(tableOf(/sekretariatslista ·/i)).not.toHaveTextContent(/Referenstid \(sekunder\): \d/);
+  });
+
   it("prints only the selected kind of list", async () => {
     mockLists();
     const user = userEvent.setup();
@@ -222,7 +257,7 @@ describe("PrintCompetitionPage", () => {
     expect(screen.queryByText("Alfa")).not.toBeInTheDocument();
   });
 
-  it("includes classes that have started or finished", async () => {
+  it("includes classes that have started, but leaves out finished ones until they are chosen", async () => {
     mockLists([
       { ...published, classId: "class-4", classInfo: { ...classInfo, sizeCategory: 0, status: 2 } },
       { ...published, classId: "class-5", classInfo: { ...classInfo, sizeCategory: 1, status: 3 } },
@@ -231,12 +266,7 @@ describe("PrintCompetitionPage", () => {
     renderPage();
 
     await screen.findByRole("heading", { name: "Startlista · Blåbär A XS" });
-    expect(sheetHeadings()).toEqual([
-      "Startlista · Blåbär A XS",
-      "Startlista · Blåbär A S",
-      "Sekretariatslista · Blåbär A XS",
-      "Sekretariatslista · Blåbär A S",
-    ]);
+    expect(sheetHeadings()).toEqual(["Startlista · Blåbär A XS", "Sekretariatslista · Blåbär A XS"]);
   });
 
   it("leaves out classes without entries", async () => {
@@ -267,6 +297,88 @@ describe("PrintCompetitionPage", () => {
       "href",
       "/admin/competitions/comp-1",
     );
+  });
+
+  describe("choice of classes", () => {
+    const startedClass = { ...published, classId: "class-7", classInfo: { ...classInfo, sizeCategory: 1, status: 2 } };
+    const finishedClass = { ...published, classId: "class-8", classInfo: { ...classInfo, sizeCategory: 0, status: 3 } };
+    const classChoice = () => screen.getByRole("group", { name: "Vilka klasser ska skrivas ut?" });
+
+    it("has the classes that are not finished chosen at first, and the finished ones not", async () => {
+      mockLists([published, startedClass, finishedClass]);
+
+      renderPage();
+
+      await screen.findAllByRole("heading", { name: /startlista ·/i });
+      const choice = within(classChoice());
+      expect(choice.getByRole("checkbox", { name: "Blåbär A M" })).toBeChecked();
+      expect(choice.getByRole("checkbox", { name: "Blåbär A S" })).toBeChecked();
+      expect(choice.getByRole("checkbox", { name: "Blåbär A XS" })).not.toBeChecked();
+      expect(choice.getByText("Avslutad")).toBeInTheDocument();
+      expect(sheetHeadings()).toEqual([
+        "Startlista · Blåbär A M",
+        "Startlista · Blåbär A S",
+        "Sekretariatslista · Blåbär A M",
+        "Sekretariatslista · Blåbär A S",
+      ]);
+    });
+
+    it("prints a finished class once it is chosen", async () => {
+      mockLists([published, finishedClass]);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(within(await screen.findByRole("group", { name: "Vilka klasser ska skrivas ut?" })).getByRole("checkbox", { name: "Blåbär A XS" }));
+
+      expect(sheetHeadings()).toEqual([
+        "Startlista · Blåbär A M",
+        "Startlista · Blåbär A XS",
+        "Sekretariatslista · Blåbär A M",
+        "Sekretariatslista · Blåbär A XS",
+      ]);
+    });
+
+    it("leaves a class out of both kinds of list when it is unchecked", async () => {
+      mockLists([published, startedClass]);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(within(await screen.findByRole("group", { name: "Vilka klasser ska skrivas ut?" })).getByRole("checkbox", { name: "Blåbär A S" }));
+
+      expect(sheetHeadings()).toEqual(["Startlista · Blåbär A M", "Sekretariatslista · Blåbär A M"]);
+    });
+
+    it("disables printing when no class is chosen", async () => {
+      mockLists();
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(within(await screen.findByRole("group", { name: "Vilka klasser ska skrivas ut?" })).getByRole("checkbox", { name: "Blåbär A M" }));
+
+      expect(sheetHeadings()).toEqual([]);
+      expect(screen.getByRole("button", { name: "Skriv ut" })).toBeDisabled();
+    });
+
+    it("is not shown when only result lists are printed", async () => {
+      mockFinished();
+      const user = userEvent.setup();
+      renderPage();
+
+      await screen.findByRole("group", { name: "Vilka klasser ska skrivas ut?" });
+      await user.click(screen.getByRole("checkbox", { name: "Resultatlistor" }));
+
+      expect(screen.queryByRole("group", { name: "Vilka klasser ska skrivas ut?" })).not.toBeInTheDocument();
+    });
+
+    it("doesn't limit the result lists", async () => {
+      mockFinished();
+      const user = userEvent.setup();
+      renderPage();
+      await pickFinishedClass(user);
+
+      expect(await screen.findByRole("heading", { name: /resultatlista ·/i })).toBeInTheDocument();
+      expect(printButton()).toBeEnabled();
+    });
   });
 
   const prizeFor2 = { rule: 4, count: 2, clearOnly: false };

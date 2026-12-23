@@ -19,6 +19,9 @@ namespace AgiPuls.Api.Controllers
             ClassStatus Status,
             Guid CompetitionId,
             string CompetitionName,
+            DateOnly CompetitionDate,
+            int? CourseLength,
+            decimal? ReferenceTime,
             AwardSetting Prize,
             AwardSetting Rosette);
 
@@ -236,6 +239,7 @@ namespace AgiPuls.Api.Controllers
         private static ClassInfoDto ToClassInfoDto(Class classEntity) => new(
             classEntity.Type, classEntity.Level, classEntity.CustomLevelName, classEntity.SizeCategory,
             classEntity.JudgeName, classEntity.Status, classEntity.CompetitionId, classEntity.Competition!.Name,
+            classEntity.Competition.Date, classEntity.CourseLength, classEntity.ReferenceTime,
             classEntity.Prize, classEntity.Rosette);
 
         // In running order; the start numbers shown are the original ones.

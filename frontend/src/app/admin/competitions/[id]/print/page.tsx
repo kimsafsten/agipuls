@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import ClassPrintPicker, { isChosen } from "@/components/ClassPrintPicker";
 import LoadError from "@/components/LoadError";
 import { ResultSheet, SecretaryFormSheet, StartListSheet } from "@/components/PrintSheets";
 import ResultPrintPicker from "@/components/ResultPrintPicker";
@@ -30,6 +31,9 @@ export default function PrintCompetitionPage() {
   const [secretaryFormsChoice, setIncludeSecretaryForms] = useState<boolean | null>(null);
   const includeStartLists = startListsChoice ?? !includeResults;
   const includeSecretaryForms = secretaryFormsChoice ?? !includeResults;
+  // Which classes the start lists and secretary lists are for. Classes not mentioned here follow
+  // isChosen, so that ones that turn up in a later fetch get the right default too.
+  const [classChoice, setClassChoice] = useState<Record<string, boolean>>({});
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const selectedIds = includeResults ? Object.keys(picked).filter((classId) => picked[classId]) : [];
   // One request per class, but all or nothing, so a print never holds just some of them.
@@ -65,7 +69,9 @@ export default function PrintCompetitionPage() {
   const finished = published.filter((list) => list.classInfo.status === CLASS_STATUS.Finished);
   const selected = finished.filter((list) => selectedIds.includes(list.classId));
   const resultsPending = selected.length > 0 && !results;
-  const nothingSelected = !includeStartLists && !includeSecretaryForms && selected.length === 0;
+  const chosen = published.filter((list) => isChosen(list, classChoice));
+  const wantsLists = includeStartLists || includeSecretaryForms;
+  const nothingSelected = !(wantsLists && chosen.length > 0) && selected.length === 0;
 
   return (
     <div>
@@ -111,6 +117,14 @@ export default function PrintCompetitionPage() {
           </label>
         </fieldset>
 
+        {wantsLists && published.length > 0 && (
+          <ClassPrintPicker
+            classes={published}
+            choice={classChoice}
+            onChange={(classId, isPicked) => setClassChoice((all) => ({ ...all, [classId]: isPicked }))}
+          />
+        )}
+
         {finished.length === 0 && (
           <p className="text-gray-600">Resultatlistor kan skrivas ut när en klass är avslutad.</p>
         )}
@@ -145,8 +159,8 @@ export default function PrintCompetitionPage() {
 
       {/* Only the sheets are in here, so that the first one doesn't start with a page break. */}
       <div>
-        {includeStartLists && published.map((list) => <StartListSheet key={list.classId} list={list} />)}
-        {includeSecretaryForms && published.map((list) => <SecretaryFormSheet key={list.classId} list={list} />)}
+        {includeStartLists && chosen.map((list) => <StartListSheet key={list.classId} list={list} />)}
+        {includeSecretaryForms && chosen.map((list) => <SecretaryFormSheet key={list.classId} list={list} />)}
         {results &&
           selected.map((list) => <ResultSheet key={list.classId} list={list} results={results[list.classId]} />)}
       </div>
