@@ -4,18 +4,24 @@ import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
 import GuardedLink from "@/components/GuardedLink";
+import LoadError from "@/components/LoadError";
 import ResultEntry from "@/components/ResultEntry";
+import Skeleton from "@/components/Skeleton";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import type { ClassResultsDto } from "@/lib/secretary";
 
 export default function CorrectResultsPage() {
   const { id, classId } = useParams<{ id: string; classId: string }>();
-  const { data, error } = useSWR<ClassResultsDto>(`/api/classes/${classId}/results`, apiFetch);
+  const { data, error, mutate } = useSWR<ClassResultsDto>(`/api/classes/${classId}/results`, apiFetch);
 
   // A failed refetch keeps the page, so that a typed time isn't lost.
   if (!data) {
-    return error ? <p className="text-red-700">Kunde inte ladda klassen.</p> : <p>Laddar…</p>;
+    return error ? (
+      <LoadError onRetry={() => mutate()}>Kunde inte ladda klassen.</LoadError>
+    ) : (
+      <Skeleton heading rows={3} />
+    );
   }
 
   const { classInfo } = data;

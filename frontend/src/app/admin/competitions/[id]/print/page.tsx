@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import LoadError from "@/components/LoadError";
 import { ResultSheet, SecretaryFormSheet, StartListSheet } from "@/components/PrintSheets";
 import ResultPrintPicker from "@/components/ResultPrintPicker";
+import Skeleton from "@/components/Skeleton";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import type { PublicClassResultsDto } from "@/lib/publicResults";
@@ -20,7 +22,7 @@ function byStartNumber(list: CompetitionStartListDto): CompetitionStartListDto {
 
 export default function PrintCompetitionPage() {
   const { id } = useParams<{ id: string }>();
-  const { data, error } = useSWR<CompetitionStartListDto[]>(`/api/competitions/${id}/start-lists`, apiFetch);
+  const { data, error, mutate } = useSWR<CompetitionStartListDto[]>(`/api/competitions/${id}/start-lists`, apiFetch);
   const [includeResults, setIncludeResults] = useState(false);
   // null until the box is clicked. Until then it follows the result lists: those are printed after
   // the competition, when the other lists are no longer needed.
@@ -31,7 +33,11 @@ export default function PrintCompetitionPage() {
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const selectedIds = includeResults ? Object.keys(picked).filter((classId) => picked[classId]) : [];
   // One request per class, but all or nothing, so a print never holds just some of them.
-  const { data: results, error: resultsError } = useSWR(
+  const {
+    data: results,
+    error: resultsError,
+    mutate: mutateResults,
+  } = useSWR(
     selectedIds.length > 0 ? ["print-results", ...selectedIds] : null,
     async () =>
       Object.fromEntries(
@@ -46,7 +52,11 @@ export default function PrintCompetitionPage() {
 
   // Lists already on screen stay printable even if a later refetch fails.
   if (!data) {
-    return error ? <p className="text-red-700">Kunde inte ladda startlistorna.</p> : <p>Laddar…</p>;
+    return error ? (
+      <LoadError onRetry={() => mutate()}>Kunde inte ladda startlistorna.</LoadError>
+    ) : (
+      <Skeleton heading rows={4} />
+    );
   }
 
   const withEntries = data.filter((list) => list.entries.length > 0);
@@ -111,11 +121,9 @@ export default function PrintCompetitionPage() {
             onChange={(classId, isPicked) => setPicked((all) => ({ ...all, [classId]: isPicked }))}
           />
         )}
-        {resultsPending && !resultsError && <p>Laddar resultaten…</p>}
+        {resultsPending && !resultsError && <Skeleton rows={2} label="Laddar resultaten…" />}
         {resultsPending && resultsError && (
-          <p role="alert" className="text-red-700">
-            Kunde inte ladda resultaten.
-          </p>
+          <LoadError onRetry={() => mutateResults()}>Kunde inte ladda resultaten.</LoadError>
         )}
 
         <button

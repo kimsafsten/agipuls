@@ -4,6 +4,8 @@ import { useId, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import AwardSettingsFields, { awardsFrom, UNSET_CHOICES, type AwardChoices } from "@/components/AwardSettingsFields";
 import ClassAwards from "@/components/ClassAwards";
+import LoadError from "@/components/LoadError";
+import Skeleton from "@/components/Skeleton";
 import SortableList from "@/components/SortableList";
 import Struck from "@/components/Struck";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -229,8 +231,12 @@ export default function StartList({
           {actionError}
         </p>
       )}
-      {isLoading && <p className="mt-2 text-sm">Laddar…</p>}
-      {error && <p className="mt-2 text-sm text-red-700">Kunde inte ladda startlistan.</p>}
+      {isLoading && <Skeleton rows={3} className="mt-2" />}
+      {error && (
+        <LoadError onRetry={() => mutate()} className="mt-2 text-sm">
+          Kunde inte ladda startlistan.
+        </LoadError>
+      )}
       {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
 
       {canReorder && (

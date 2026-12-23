@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import LoadError from "@/components/LoadError";
 import LockIcon from "@/components/LockIcon";
+import Skeleton from "@/components/Skeleton";
 import { apiFetch } from "@/lib/api";
 import { CLASS_STATUS, CLASS_STATUSES, SIZE_CATEGORIES, classGroupLabel } from "@/lib/classEnums";
 import FormattedDate from "@/components/FormattedDate";
@@ -123,15 +125,15 @@ function groupBySize(classes: PublicEntryClassDto[]) {
 
 export default function CompetitionPage() {
   const { id } = useParams<{ id: string }>();
-  const { data, error } = useSWR<PublicCompetitionEntryClassesDto>(
+  const { data, error, mutate } = useSWR<PublicCompetitionEntryClassesDto>(
     `/api/public/competitions/${id}/classes`,
     apiFetch,
     publicSwrOptions,
   );
 
   // The error is checked first, so that it stays up while SWR retries.
-  if (!data && error) return <p className="text-red-700">Kunde inte ladda tävlingen.</p>;
-  if (!data) return <p>Laddar…</p>;
+  if (!data && error) return <LoadError onRetry={() => mutate()}>Kunde inte ladda tävlingen.</LoadError>;
+  if (!data) return <Skeleton heading rows={4} />;
 
   const { competition, classes } = data;
 

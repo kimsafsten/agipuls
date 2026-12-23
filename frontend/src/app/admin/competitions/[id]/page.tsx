@@ -8,6 +8,8 @@ import CompetitionHeader from "@/components/CompetitionHeader";
 import { CompetitionDto, CompetitionFormValues } from "@/components/CompetitionForm";
 import ClassGroupForm, { CreateClassGroupValues, RuleSetDto } from "@/components/ClassGroupForm";
 import ClassGroupEditForm, { EditClassGroupValues } from "@/components/ClassGroupEditForm";
+import LoadError from "@/components/LoadError";
+import Skeleton from "@/components/Skeleton";
 import SizeStartLists from "@/components/SizeStartLists";
 import TrashIcon from "@/components/TrashIcon";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -55,7 +57,11 @@ export default function EditCompetitionPage() {
     error: classesError,
     mutate: mutateClasses,
   } = useSWR<ClassDto[]>(`/api/competitions/${id}/classes`, apiFetch);
-  const { data: ruleSets, error: ruleSetsError } = useSWR<RuleSetDto[]>("/api/rulesets", apiFetch);
+  const {
+    data: ruleSets,
+    error: ruleSetsError,
+    mutate: mutateRuleSets,
+  } = useSWR<RuleSetDto[]>("/api/rulesets", apiFetch);
 
   async function handleSubmit(values: CompetitionFormValues) {
     await apiFetch(`/api/competitions/${id}`, {
@@ -166,7 +172,11 @@ export default function EditCompetitionPage() {
 
   // A page already on screen stays, even if a later refetch fails.
   if (!data) {
-    return error ? <p className="text-red-700">Kunde inte ladda tävlingen.</p> : <p>Laddar…</p>;
+    return error ? (
+      <LoadError onRetry={() => mutateCompetition()}>Kunde inte ladda tävlingen.</LoadError>
+    ) : (
+      <Skeleton heading rows={4} />
+    );
   }
 
   const ruleSetName = (ruleSetId: string) => ruleSets?.find((r) => r.id === ruleSetId)?.name ?? ruleSetId;
@@ -214,17 +224,20 @@ export default function EditCompetitionPage() {
 
       {/* The classes are fetched apart from the competition, so they can be out of date on their own. */}
       {classesError && (
-        <p role="alert" className="mb-4 max-w-2xl rounded border border-red-700 bg-red-50 px-4 py-2 text-red-700">
+        <LoadError
+          onRetry={() => mutateClasses()}
+          className="mb-4 max-w-2xl rounded border border-red-700 bg-red-50 px-4 py-2"
+        >
           {classes
             ? "Klasserna kunde inte uppdateras och kan vara inaktuella."
             : "Kunde inte ladda klasserna. Listan nedan kan vara ofullständig."}
-        </p>
+        </LoadError>
       )}
 
       {showAddClassForm && !ruleSets && ruleSetsError && (
-        <p role="alert" className="mb-4 text-red-700">
+        <LoadError onRetry={() => mutateRuleSets()} className="mb-4">
           Kunde inte ladda regelverken, så klassen kan inte läggas till just nu.
-        </p>
+        </LoadError>
       )}
 
       {showAddClassForm && ruleSets && (

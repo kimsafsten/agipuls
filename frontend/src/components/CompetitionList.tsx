@@ -4,6 +4,8 @@ import Link from "next/link";
 import useSWR from "swr";
 import { apiFetch } from "@/lib/api";
 import FormattedDate from "@/components/FormattedDate";
+import LoadError from "@/components/LoadError";
+import Skeleton from "@/components/Skeleton";
 import type { PublicCompetitionDto } from "@/lib/publicResults";
 
 // One competition as a link, shared with the start page and the admin list. By default it goes to
@@ -47,12 +49,16 @@ export default function CompetitionList({
   emptyText: string;
   errorText: string;
 }) {
-  const { data, error, isLoading } = useSWR<PublicCompetitionDto[]>(url, apiFetch);
+  const { data, error, isLoading, mutate } = useSWR<PublicCompetitionDto[]>(url, apiFetch);
 
   return (
     <>
-      {isLoading && !error && <p className="mt-6">Laddar…</p>}
-      {error && !data && <p className="mt-6 text-red-700">{errorText}</p>}
+      {isLoading && !error && <Skeleton rows={4} className="mt-6" />}
+      {error && !data && (
+        <LoadError onRetry={() => mutate()} className="mt-6">
+          {errorText}
+        </LoadError>
+      )}
       {data?.length === 0 && <p className="mt-6 text-gray-700">{emptyText}</p>}
 
       <ul className="mt-6 space-y-2">

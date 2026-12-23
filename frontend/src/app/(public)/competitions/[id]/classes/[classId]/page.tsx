@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
 import { classLabel } from "@/components/AddEntryForm";
+import LoadError from "@/components/LoadError";
+import Skeleton from "@/components/Skeleton";
 import Struck from "@/components/Struck";
 import { ApiError, apiFetch } from "@/lib/api";
 import { publicSwrOptions, type PublicStartListDto } from "@/lib/publicResults";
 
 export default function ClassStartListPage() {
   const { classId } = useParams<{ classId: string }>();
-  const { data, error } = useSWR<PublicStartListDto>(
+  const { data, error, mutate } = useSWR<PublicStartListDto>(
     `/api/public/classes/${classId}/start-list`,
     apiFetch,
     publicSwrOptions,
@@ -18,15 +20,11 @@ export default function ClassStartListPage() {
 
   // The error is checked first, so that it stays up while SWR retries.
   if (!data && error) {
-    return (
-      <p className="text-red-700">
-        {error instanceof ApiError && error.status === 404
-          ? "Klassen finns inte."
-          : "Kunde inte ladda anmälda."}
-      </p>
-    );
+    // Trying again does not bring back a class that is gone.
+    if (error instanceof ApiError && error.status === 404) return <p className="text-red-700">Klassen finns inte.</p>;
+    return <LoadError onRetry={() => mutate()}>Kunde inte ladda anmälda.</LoadError>;
   }
-  if (!data) return <p>Laddar…</p>;
+  if (!data) return <Skeleton heading rows={4} />;
 
   const { classInfo, startListPublished, entries } = data;
   const label = classLabel({ id: classId, ...classInfo });
