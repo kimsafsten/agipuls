@@ -5,6 +5,7 @@ import useSWR from "swr";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import AddEntryForm, { AddEntryValues, classLabel } from "@/components/AddEntryForm";
+import ImportHelp, { IMPORT_TEMPLATE_FILE_NAME, IMPORT_TEMPLATE_PATH } from "@/components/ImportHelp";
 import LoadError from "@/components/LoadError";
 import MoveEntryForm, { EntryAction, MoveClassDto } from "@/components/MoveEntryForm";
 import Skeleton from "@/components/Skeleton";
@@ -319,7 +320,17 @@ export default function EntriesPage() {
             onChange={handleImport}
           />
         </label>
+
+        <a
+          href={IMPORT_TEMPLATE_PATH}
+          download={IMPORT_TEMPLATE_FILE_NAME}
+          className="inline-flex min-h-11 items-center text-sm text-purple hover:underline"
+        >
+          Ladda ner mall (.xlsx)
+        </a>
       </div>
+
+      <ImportHelp />
 
       {showAddForm && (
         <div className="mb-6">

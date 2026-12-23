@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The template the entries page offers for download. A missing file stops the build, not just one test. -->
+    <Content Include="..\..\frontend\public\anmalningsmall.xlsx" Link="anmalningsmall.xlsx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\AgiPuls.Api\AgiPuls.Api.csproj" />
   </ItemGroup>
 
