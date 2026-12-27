@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 
 // A small "i" button that explains something that is not worth room on the screen all the time. With a mouse
@@ -43,29 +43,46 @@ export default function InfoHint({
     };
   }, [open]);
 
-  // Hover and focus only open it with a mouse. On a touch screen a tap focuses the button too, which would
-  // open it just before the click closes it again.
+  // How the latest press arrived. A finger works with a tap whatever the device says about hovering: an iPad
+  // with a trackpad counts as one that can hover, but a tap on it gives a pointerenter and a pointerleave at once.
+  const pointerType = useRef<string | null>(null);
+  const byTouch = () => pointerType.current === "touch";
+
+  // Hover and focus open it with a mouse and the keyboard. A tap is handled by the click below: it also focuses
+  // the button in some browsers, which would open it just before the click closes it again.
   const hoverHandlers = canHover
     ? {
-        onPointerEnter: () => setOpen(true),
-        onPointerLeave: () => setOpen(false),
-        onFocus: () => setOpen(true),
+        onPointerEnter: (event: ReactPointerEvent) => event.pointerType !== "touch" && setOpen(true),
+        onPointerLeave: (event: ReactPointerEvent) => event.pointerType !== "touch" && setOpen(false),
+        onFocus: () => !byTouch() && setOpen(true),
         // Not while the focus moves within it, from the button to the text.
         onBlur: (event: FocusEvent) => {
+          pointerType.current = null;
           if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
         },
       }
     : {};
 
+  function handleClick() {
+    // With a mouse the hover has already opened it, and a click should not close it again.
+    if (!canHover || byTouch()) setOpen((value) => !value);
+    pointerType.current = null;
+  }
+
   return (
-    <span ref={wrapperRef} className={`relative inline-flex ${className}`} {...hoverHandlers}>
+    <span
+      ref={wrapperRef}
+      className={`relative inline-flex ${className}`}
+      onPointerDown={(event) => {
+        pointerType.current = event.pointerType;
+      }}
+      {...hoverHandlers}
+    >
       <button
         type="button"
         aria-label={label}
         aria-describedby={textId}
-        aria-expanded={open}
-        // Only a tap toggles it; with a mouse it follows the hover and the focus.
-        onClick={canHover ? undefined : () => setOpen((value) => !value)}
+        onClick={handleClick}
         className="inline-flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-purple"
       >
         <span

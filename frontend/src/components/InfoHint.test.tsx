@@ -38,7 +38,6 @@ describe("InfoHint", () => {
     const { trigger, text } = renderHint();
 
     expect(trigger).toHaveAccessibleDescription("Flyttar hunden ett steg.");
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(text()).not.toBeVisible();
   });
 
@@ -60,7 +59,6 @@ describe("InfoHint", () => {
 
       await user.hover(trigger);
       expect(text()).toBeVisible();
-      expect(trigger).toHaveAttribute("aria-expanded", "true");
 
       await user.unhover(trigger);
       expect(text()).not.toBeVisible();
@@ -111,6 +109,34 @@ describe("InfoHint", () => {
     });
   });
 
+  describe("with a finger on a device that says it can hover, like an iPad with a trackpad", () => {
+    const tap = (user: ReturnType<typeof userEvent.setup>, target: Element) =>
+      user.pointer({ keys: "[TouchA]", target });
+
+    it("opens on a tap and closes on the next one", async () => {
+      mockInput(true);
+      const user = userEvent.setup();
+      const { trigger, text } = renderHint();
+
+      await tap(user, trigger);
+      expect(text()).toBeVisible();
+
+      await tap(user, trigger);
+      expect(text()).not.toBeVisible();
+    });
+
+    it("closes on a tap outside it", async () => {
+      mockInput(true);
+      const user = userEvent.setup();
+      const { trigger, text } = renderHint();
+
+      await tap(user, trigger);
+      await tap(user, screen.getByRole("button", { name: "Utanför" }));
+
+      expect(text()).not.toBeVisible();
+    });
+  });
+
   describe("on a touch screen", () => {
     it("opens on a tap and closes on the next one", async () => {
       mockInput(false);
@@ -119,7 +145,6 @@ describe("InfoHint", () => {
 
       await user.click(trigger);
       expect(text()).toBeVisible();
-      expect(trigger).toHaveAttribute("aria-expanded", "true");
 
       await user.click(trigger);
       expect(text()).not.toBeVisible();

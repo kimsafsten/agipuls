@@ -238,7 +238,7 @@ describe("StartList", () => {
         body: JSON.stringify({ prize: UNSET, rosette: UNSET, applyToSameLevel: false }),
       }),
     );
-    expect(await screen.findByText(/ändra löpordningen/i)).toBeInTheDocument();
+    expect(await screen.findByText("Startnumren ändras inte.")).toBeVisible();
   });
 
   it("tells the page once the start list is published", async () => {
@@ -333,7 +333,7 @@ describe("StartList", () => {
     expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
 
     resolvePublish({ classInfo: { ...classInfo, status: 1 }, entries });
-    expect(await screen.findByText(/ändra löpordningen/i)).toBeInTheDocument();
+    expect(await screen.findByText("Startnumren ändras inte.")).toBeVisible();
   });
 
   it("disables generate and publish once the class is no longer a draft", async () => {
@@ -442,6 +442,24 @@ describe("StartList", () => {
       }
       expect(screen.queryByText("Startlistan är redan publicerad.")).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("StartList reorder hint", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it("keeps what happens to the start numbers on the screen and the how-to in a hint", async () => {
+    mockApi({ status: 0 });
+    renderStartList();
+
+    expect(await screen.findByText("Startnumren följer ordningen tills startlistan publiceras.")).toBeVisible();
+    const how = screen.getByText("Dra i handtaget eller använd pilarna för att ändra startordningen.");
+    expect(how).not.toBeVisible();
+    expect(screen.getByRole("button", { name: "Förklaring: ändra ordning" })).toHaveAccessibleDescription(
+      how.textContent ?? "",
+    );
   });
 });
 

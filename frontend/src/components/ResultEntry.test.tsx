@@ -1415,6 +1415,20 @@ describe("ResultEntry running order", () => {
     return rows.map((row) => row.textContent ?? "");
   }
 
+  it("explains the handle and the arrows in a hint, which opens on hover", async () => {
+    mockMove(makeData());
+    const user = userEvent.setup();
+    renderResultEntry();
+    const text = "Dra i handtaget eller använd pilarna för att ändra löpordningen. Hundar som redan gått går inte att flytta.";
+
+    const hint = await screen.findByRole("button", { name: "Förklaring: ändra ordning" });
+    expect(hint).toHaveAccessibleDescription(text);
+    expect(screen.getByText(text)).not.toBeVisible();
+
+    await user.hover(hint);
+    expect(screen.getByText(text)).toBeVisible();
+  });
+
   it("moves an entry that has not run with the button", async () => {
     mockMove(makeData());
     const user = userEvent.setup();
