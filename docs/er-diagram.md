@@ -2,7 +2,7 @@
 
 The database schema of AgiPuls, as it is in `backend/AgiPuls.Api/Models` and `AgiPulsDbContext.cs`. It is kept as text so that it can be changed in the same pull request as the model. GitHub draws it from the Mermaid block below.
 
-Every primary key is a UUID that the application creates, never an auto-incrementing integer. A column marked "nullable" can be empty; every other column is required. Enums are stored as their numbers.
+Every primary key is a UUID that the application creates, never an auto-incrementing integer. A column marked "nullable" can be empty; every other column is required. Enums are stored as their numbers. The type names in the diagram (`uuid`, `enum`, `bytes`) are informal: `enum` is an integer in the database and `bytes` is a `byte[]`.
 
 ```mermaid
 erDiagram
@@ -132,7 +132,7 @@ erDiagram
 
 ## Notes
 
-**Deletion.** These foreign keys cascade: Organizer to Secretary, PasswordResetToken and Competition; Competition to Class; Class to Entry and ClassLock; Entry to Result; Secretary to ClassLock. These do not: Class to RuleSet, Dog to Handler and Entry to Dog, so deleting an entry never deletes its dog or handler. The API still refuses to delete a competition or class while it has entries, struck ones included.
+**Deletion.** These foreign keys cascade: Organizer to Secretary, PasswordResetToken and Competition; Competition to Class; Class to Entry and ClassLock; Entry to Result; Secretary to ClassLock. These do not: Class to RuleSet, Dog to Handler and Entry to Dog, so the database never deletes a dog or handler because an entry goes. A competition or class can be deleted once every entry in it is struck; an active entry blocks it. The API then removes the struck entries with their results, and the dogs and handlers that no other entry needs (`RemoveStruckEntriesAsync`).
 
 **Unique indexes.**
 
