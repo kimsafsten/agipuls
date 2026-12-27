@@ -18,9 +18,9 @@ makes no cross-origin requests.
 | `agipuls.caddy`      | The block for the shared Caddyfile                              |
 | `remote-deploy.sh`   | What runs on the server at each deploy                          |
 | `.env.example`       | Template for `.env`, which holds the secrets                    |
-| `backup.sh`          | Saves a dump of the database, run by cron                       |
+| `backup.sh`          | Saves an encrypted dump and copies it off the server, by cron   |
 | `backup.env.example` | Template for the settings file of the two backup scripts        |
-| `restore-test.sh`    | Restores the newest dump and compares it with the live database |
+| `restore-test.sh`    | Decrypts and restores the newest dump, compares with live data  |
 
 The images are built on the server from `backend/Dockerfile` and
 `frontend/Dockerfile`.
@@ -116,25 +116,73 @@ record: a domain may have only one.
 ## Backups and restore
 
 Neon's Free plan can only restore 6 hours back. `backup.sh` therefore runs on the
-server every 6 hours and keeps about 30 days of dumps in `~/backups/agipuls`,
-outside both Neon and this repository. The dumps contain personal data.
+server every 6 hours. It encrypts each dump with a public key, keeps about 30 days of
+them in `~/backups/agipuls`, and copies them to a private Cloudflare R2 bucket
+outside both the server and Neon. A rule on the bucket deletes files 30 days after
+they were uploaded. The dumps contain personal data, which is why they are encrypted.
+
+Only the public key (`age1...`) is on the server, so someone who gets into the
+server or the bucket cannot read the backups. The private key is on your own
+computer and in your password manager. **Without the private key no backup can be
+restored.** Keep a second copy of it somewhere else, never in this repository.
 
 A restored dump brings back data that has since been erased by hand, see
 [docs/erasure-requests.md](../docs/erasure-requests.md).
 
 ### Setup, once
 
-1. Create the folder and the settings file:
+1. On your own computer, make the key pair with [age](https://github.com/FiloSottile/age).
+   On Windows, `winget install FiloSottile.age`, then:
 
    ```bash
+   age-keygen -o agipuls-backup.key
+   ```
+
+   The command prints `Public key: age1...`. Save the file in your password manager,
+   and a second copy somewhere else. Then delete it from the computer if you wish.
+2. In Cloudflare, create a private R2 bucket in the EU. Under **Settings > Object
+   lifecycle rules**, add a rule that deletes objects 30 days after upload. Create an
+   API token with **Object Read & Write**, limited to that bucket.
+3. On the server, install age, and create the folder and the settings files:
+
+   ```bash
+   sudo apt install age
    mkdir -p ~/backups/agipuls && chmod 700 ~/backups/agipuls
    cp ~/apps/agipuls/deploy/backup.env.example ~/backups/agipuls/backup.env
    chmod 600 ~/backups/agipuls/backup.env
+   install -m 600 /dev/null ~/backups/agipuls/rclone.conf
    ```
 
-2. Fill in `backup.env` from Neon's **Connect** dialog, with **Connection
-   pooling** turned off.
-3. Add this line with `crontab -e`:
+4. Fill in `backup.env` from Neon's **Connect** dialog, with **Connection
+   pooling** turned off. Set `AGE_RECIPIENT` to the public key and `OFFSITE_PATH`
+   to the bucket.
+5. Put this in `rclone.conf`, with the values from the API token. The endpoint ends
+   with `.r2.cloudflarestorage.com` and has no bucket name:
+
+   ```ini
+   [agipuls-offsite]
+   type = s3
+   provider = Cloudflare
+   access_key_id = <Access Key ID>
+   secret_access_key = <Secret Access Key>
+   endpoint = <endpoint>
+   acl = private
+   no_check_bucket = true
+   ```
+
+   Edit the file in an editor and do not paste it into the terminal, since the
+   keys would end up in the shell history.
+6. Run the first backup, and check that the file is in the bucket:
+
+   ```bash
+   bash ~/apps/agipuls/deploy/backup.sh
+   docker run --rm -v ~/backups/agipuls/rclone.conf:/config/rclone/rclone.conf:ro rclone/rclone ls agipuls-offsite:<bucket>
+   ```
+
+7. Delete the unencrypted `agipuls-*.dump` files that earlier versions of
+   `backup.sh` left in `~/backups/agipuls`. The script warns about them in the log
+   for as long as they exist.
+8. Add this line with `crontab -e`:
 
    ```text
    0 */6 * * * bash $HOME/apps/agipuls/deploy/backup.sh >> $HOME/backups/agipuls/backup.log 2>&1
@@ -149,14 +197,22 @@ tail -n 3 ~/backups/agipuls/backup.log
 ```
 
 The last line should say `Saved` and be less than 6 hours old. A backup that
-failed ends with `FAILED`.
+failed ends with `FAILED`, and the line above it says why. A failed copy to the
+bucket is tried again by the next run, as long as the file is less than 7 days old.
 
-To restore the newest dump into a temporary database and compare it with the
-live one, run this right after a backup, while nobody uses the app:
+To decrypt the newest dump, restore it into a temporary database and compare it
+with the live one, run this right after a backup, while nobody uses the app. Copy the
+private key to the server first, and delete it again afterwards:
 
 ```bash
-bash ~/apps/agipuls/deploy/backup.sh && bash ~/apps/agipuls/deploy/restore-test.sh
+scp agipuls-backup.key <user>@<server>:~/agipuls-backup.key
+ssh <user>@<server>
+bash ~/apps/agipuls/deploy/backup.sh && bash ~/apps/agipuls/deploy/restore-test.sh ~/agipuls-backup.key
+rm ~/agipuls-backup.key
 ```
+
+Add `--offsite` after the key to fetch the newest dump from the bucket instead of
+using the one on the server, which tests the copy as well.
 
 ### Restore after data loss
 
@@ -172,18 +228,19 @@ console. Otherwise restore a dump:
    ```
 3. Copy `backup.env` to `restore.env` in the same folder, and change it to point
    to the new database.
-4. Restore the newest dump taken before the mistake. The time in the file name
-   is UTC, and everything entered after it is lost:
+4. Copy the private key to the server. Restore the newest dump taken before the
+   mistake. The time in the file name is UTC, and everything entered after it is
+   lost:
 
    ```bash
    cd ~/backups/agipuls
-   docker run --rm -i --env-file restore.env postgres:17-alpine \
-     sh -c 'pg_restore -d "$PGDATABASE" --no-owner --no-privileges --single-transaction' \
-     < agipuls-<timestamp>.dump
+   age --decrypt --identity ~/agipuls-backup.key agipuls-<timestamp>.dump.age \
+     | docker run --rm -i --env-file restore.env postgres:17-alpine \
+       sh -c 'pg_restore -d "$PGDATABASE" --no-owner --no-privileges --single-transaction'
    ```
 
-   If the restore fails, nothing is kept, so it can be run again.
-
+   If the restore fails, nothing is kept, so it can be run again. Delete the
+   private key from the server afterwards.
 5. Point `DB_CONNECTION_STRING` in `deploy/.env` to the new database and start
    the API:
 
@@ -192,4 +249,13 @@ console. Otherwise restore a dump:
    ```
 
 6. Replace `backup.env` with `restore.env`, so that backups follow the new
-   database.
+   database. Keep `AGE_RECIPIENT` and `OFFSITE_PATH` in it.
+
+If the server itself is lost, download the newest file from the bucket in the
+Cloudflare dashboard, and decrypt and restore it from your own computer in the same
+way, with `age` and `pg_restore` from PostgreSQL 17.
+
+### Changing the key
+
+Make a new key pair, put its public key in `AGE_RECIPIENT`, and keep the old private
+key until the last dump made with it is 30 days old.
