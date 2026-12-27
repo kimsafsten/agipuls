@@ -201,6 +201,24 @@ public class StartListControllerTests
         Assert.Empty(dto.Entries);
     }
 
+    // Drawing an empty class numbers nothing, so it never counts as drawn and can be drawn again harmlessly (#278).
+    [Fact]
+    public async Task Generate_WithNoEntriesTwice_IsHarmless()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedClassAsync(db, competitionId);
+        var controller = CreateController(db, organizerId);
+
+        await controller.Generate(classId);
+        var second = await controller.Generate(classId);
+
+        Assert.Empty(Assert.IsType<StartListController.StartListDto>(second.Value).Entries);
+        Assert.Empty(db.Entries);
+        Assert.Equal(ClassStatus.Draft, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
+    }
+
     [Theory]
     [InlineData(ClassStatus.StartListPublished)]
     [InlineData(ClassStatus.Started)]

@@ -708,6 +708,23 @@ public partial class EntriesControllerTests
         Assert.NotEmpty(result.RowVersion);
     }
 
+    // A started class without entries is left off the public results (#173); its first late entry puts it there (#278).
+    [Fact]
+    public async Task AddManual_ToAnEmptyStartedClass_PutsTheClassOnThePublicResults()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var competitionId = await SeedCompetitionAsync(db, organizerId);
+        var classId = await SeedMediumClassAsync(db, competitionId, ClassStatus.Started);
+        var publicController = new PublicController(db, TimeProvider.System);
+        Assert.Empty((await publicController.GetCompetition(competitionId)).Value!.Classes);
+
+        await CreateController(db, organizerId).AddManual(competitionId, LateEntry(classId));
+
+        var listed = Assert.Single((await publicController.GetCompetition(competitionId)).Value!.Classes);
+        Assert.Equal(classId, listed.Id);
+    }
+
     [Theory]
     [InlineData(ClassStatus.Draft)]
     [InlineData(ClassStatus.StartListPublished)]
