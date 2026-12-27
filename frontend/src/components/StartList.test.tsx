@@ -216,6 +216,8 @@ describe("StartList", () => {
     );
     expect(await screen.findByText("Startlistan är redan publicerad.", { selector: "p" })).toBeInTheDocument();
     expect(onClassMayHaveChanged).toHaveBeenCalledTimes(2);
+    // Published, so "can be published" no longer holds.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("tells the page when the start order has been drawn", async () => {

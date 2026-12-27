@@ -78,9 +78,8 @@ describe("SizeStartLists", () => {
     expect(screen.getByText("stub-start-list c3")).toBeInTheDocument();
   });
 
-  // Drawing an empty class numbers nothing, so it stays "Deltagare" and open to the start list, where it is
-  // drawn and published (#278).
-  it("opens an empty draft size, which stays Deltagare, to the start list where it is drawn and published", async () => {
+  // Drawing an empty class numbers nothing, so it stays "Deltagare" and open to the start list (#278).
+  it("opens an empty draft size, which is called Deltagare, to its start list", async () => {
     const user = userEvent.setup();
     render(<SizeStartLists sizes={[{ id: "c1", sizeCategory: 0, status: 0, entryCount: 0, isDrawn: false }]} />);
 

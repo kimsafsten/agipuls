@@ -215,7 +215,10 @@ describe("SecretaryClassPage", () => {
     await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
 
     expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
-    expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start", expect.objectContaining({ method: "POST" }));
+    expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start", {
+      method: "POST",
+      body: JSON.stringify({ courseLength: 120, referenceTime: 35.5 }),
+    });
     expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/finish", { method: "POST" });
   });
 

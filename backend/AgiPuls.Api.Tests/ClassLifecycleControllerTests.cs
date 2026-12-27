@@ -399,6 +399,7 @@ public class ClassLifecycleControllerTests
         var controller = CreateController(db, organizerId);
 
         Assert.IsType<ConflictObjectResult>((await controller.Finish(classId)).Result);
+        Assert.Equal(ClassStatus.Started, (await db.Classes.SingleAsync(c => c.Id == classId)).Status);
 
         await controller.ConfirmReferenceTime(classId, new(35.5m));
         var result = await controller.Finish(classId);

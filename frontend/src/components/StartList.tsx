@@ -36,6 +36,7 @@ type ButtonState = {
 };
 
 const ALREADY_PUBLISHED = "Startlistan är redan publicerad.";
+const DREW_NOTHING = "Lottningen är klar. Det fanns inga anmälningar att lotta, så klassen kan publiceras som den är.";
 
 // Why the start order can't be drawn, or null when it can (or while the list is loading).
 function generateBlockedReason(state: ButtonState): string | null {
@@ -99,6 +100,8 @@ export default function StartList({
   );
   const hasGeneratedStartOrder = data?.entries.every((entry) => entry.isStruck || entry.startNumber !== null) ?? false;
   const canGenerate = canEdit && !isDrawn && !isSubmitting;
+  // Only while the class can still be published and is still empty: a late entry or the publish makes it untrue.
+  const showDrewNothing = drewNothing && canEdit && data?.entries.length === 0;
   // Not while a move is being saved: published first, the move would no longer change the numbers.
   const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting && !moving;
   // Why a button can't be used is written out under the buttons, not only in a tooltip: a tablet has no
@@ -241,8 +244,8 @@ export default function StartList({
       )}
       {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
       {/* Always there, so that screen readers announce what appears in it. */}
-      <p role="status" className={drewNothing && data?.entries.length === 0 ? "mt-2 text-sm font-medium text-green-800" : undefined}>
-        {drewNothing && data?.entries.length === 0 && "Lottningen är klar. Det fanns inga anmälningar att lotta, så klassen kan publiceras som den är."}
+      <p role="status" className={showDrewNothing ? "mt-2 text-sm font-medium text-green-800" : undefined}>
+        {showDrewNothing && DREW_NOTHING}
       </p>
 
       {/* With nobody entered there is nothing to move. A late entry brings the hint back. */}
