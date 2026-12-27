@@ -248,14 +248,16 @@ code. It holds:
 
 - A change reaches `main` only through a pull request. No approval is required, since there is one developer.
 - The checks `Backend tests`, `Frontend build` and `End-to-end tests` must pass. These are the jobs the deploy waits
-  for. `SonarCloud analysis` is not required, since it is skipped on Dependabot's pull requests and would block them.
+  for. `SonarCloud analysis` is not required: it is not a test of the app, and SonarCloud is to be dropped, since its
+  free plan only covers public repositories.
 - Force pushes and deletion of `main` are blocked.
 - There is no list of exceptions, so the rules apply to the repository's admin too.
 
 What remains:
 
 - A branch does not have to be up to date with `main` before it is merged, so two pull requests that pass alone can
-  still break each other on `main`. The deploy then runs the checks again and stops if they fail.
+  still break each other on `main`. The deploy then runs the checks again and does not go ahead if they fail, but the
+  change that broke the combination stays on `main` until someone fixes it.
 - The rules can be switched off by anyone with admin rights, and that is how a hotfix has to be pushed in an
   emergency.
 
