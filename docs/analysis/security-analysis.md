@@ -276,6 +276,24 @@ What remains:
 - The checks are matched by name only, so any app that can post a commit status with one of these names would satisfy
   the rule. Only the repository's owner and installed apps can do that, which is acceptable with one developer.
 
+#### H10: reporting a vulnerability
+
+Private vulnerability reporting is turned on in the repository settings (Settings, Code security). A finder opens the
+Security tab and chooses "Report a vulnerability", and only the owner sees the report. `SECURITY.md` in the root of the
+repository is shown there as the security policy. It asks for a private report, names the email address
+`agility4evigt@gmail.com` as the way in for someone without a GitHub account, promises a reply within a week, and lists
+what is in scope (the site, the API and the repository) and what is not (the server and its other sites, the hosting
+accounts, denial of service, social engineering, weaknesses already listed in this report). It also says that research
+done in good faith under those rules will not be acted against.
+
+What remains:
+
+- A report reaches one person, and there is no on-call service, so the reply time is a promise made in good faith. The
+  setting is on the repository, so it is lost if the repository is moved or recreated.
+- The email address is a personal inbox that is also used for privacy requests (`docs/personal-data.md`).
+- There is no `security.txt` on `agipuls.se`, so someone who looks at the site and not at the repository is not told
+  how to report.
+
 #### Password reset (#101)
 
 Added after the analysis, and checked against the same list:
@@ -316,7 +334,7 @@ What remains:
 | H7. The deploy does not ask for newer base images (`--pull`), and nothing rebuilds them between merges | `remote-deploy.sh` | #201 |
 | H8. A new controller is open to anyone unless it is given `[Authorize]`. A fallback policy would make closed the default | `Program.cs` | #202 |
 | H9. Fixed. The database backups were unencrypted and lay only on the same server as the app, so a break-in there, or a lost disk, gave away or lost every backup. Now each dump is encrypted with a public key, and only that key is on the server. A copy goes to a private bucket outside the server, and a rule there deletes it after 30 days | `backup.sh`, `restore-test.sh`, `deploy/README.md` | #203 |
-| H10. There is no `SECURITY.md`, and private vulnerability reporting is off, so a finder has no private way to report | GitHub settings | #204 |
+| H10. Fixed. There was no `SECURITY.md`, and private vulnerability reporting was off, so a finder had no private way to report. Now reporting is on, and `SECURITY.md` says how to report, what to expect and what is in scope. See below | `SECURITY.md`, GitHub settings | #204 |
 
 ## Already tracked
 
