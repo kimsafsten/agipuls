@@ -241,6 +241,24 @@ What remains:
 - The base images have floating tags, so Dependabot does not propose patches to them (#201).
 - CI does not build the Docker images, so a new base image version is first built by the deploy.
 
+#### H4: protecting `main`
+
+A repository ruleset named "Protect main" applies to `main`. It is set in the repository settings, so it is not in the
+code. It holds:
+
+- A change reaches `main` only through a pull request. No approval is required, since there is one developer.
+- The checks `Backend tests`, `Frontend build` and `End-to-end tests` must pass. These are the jobs the deploy waits
+  for. `SonarCloud analysis` is not required, since it is skipped on Dependabot's pull requests and would block them.
+- Force pushes and deletion of `main` are blocked.
+- There is no list of exceptions, so the rules apply to the repository's admin too.
+
+What remains:
+
+- A branch does not have to be up to date with `main` before it is merged, so two pull requests that pass alone can
+  still break each other on `main`. The deploy then runs the checks again and stops if they fail.
+- The rules can be switched off by anyone with admin rights, and that is how a hotfix has to be pushed in an
+  emergency.
+
 #### Password reset (#101)
 
 Added after the analysis, and checked against the same list:
@@ -275,7 +293,7 @@ What remains:
 | S4. Fixed. Signing in with a name that does not exist was answered in about 5 ms, and with an existing account in about 53 ms, since only an existing account had a password hash to check. A caller could tell which accounts exist, which made S1 easier. Now an unknown name is checked against a dummy hash, so it costs the same. See below | `AuthController.cs` | #193 |
 | S5. Fixed. Only sign-in and registration were rate limited. The public pages, which anyone can call, had no limit, and a client could tell the response cache to step aside with a request header, so one client could send every request on to the database of a small server. Now an address may make 600 requests a minute to the public pages, and the cache ignores those request headers. See below | `PublicController.cs`, `RateLimitPolicies.cs`, `Program.cs` | #194 |
 | S6. Fixed. What an organizer types was not limited. A competition name of 1 MB was accepted and then served on the public list. The contact email was not checked to be an email address, and goes into a public `mailto:` link. A class could be made with a type or level that does not exist. A birth year of `0000` in an import answered 500. Now every text has a maximum length, the contact email has to be an address, type and level are checked, and no birth date before 1900 is accepted. See below | `CompetitionsController.cs`, `ClassesController.cs`, `EntriesController.cs`, `InputLimits.cs` | #195 |
-| H4. `main` has no branch protection, and a push to it deploys to production | GitHub settings | #198 |
+| H4. Fixed. `main` had no branch protection, and a push to it deploys to production. Now a ruleset requires a pull request and passing checks, and blocks force pushes and deletion, for everyone. See below | GitHub settings | #198 |
 | H5. CI installs the newest SonarScanner at every run, and that job holds `SONAR_TOKEN` | `ci.yml` | #199 |
 | H6. The earlier hosting is still around: `agipuls.vercel.app` answers, production CORS still allows it, and the paused API on Render may still hold the database password | `appsettings.Production.json`, Vercel, Render | #200 |
 | H7. The deploy does not ask for newer base images (`--pull`), and nothing rebuilds them between merges | `remote-deploy.sh` | #201 |
