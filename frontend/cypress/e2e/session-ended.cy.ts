@@ -4,10 +4,9 @@
 // Program.cs stops calling it. Every test makes its own secretary, so the tests do not depend on each
 // other or on competition-day.cy.ts.
 
-const API_URL = "http://localhost:5134";
+import { ORGANIZER_EMAIL } from "../seedAccounts";
 
-// Seed:OrganizerEmail in appsettings.Development.json.
-const ORGANIZER_EMAIL = "admin@example.com";
+const API_URL = "http://localhost:5134";
 
 function bearer(token: string) {
   return { Authorization: `Bearer ${token}` };
@@ -24,6 +23,9 @@ function logInAsOrganizer() {
   return cy.env(["organizerPassword"]).then((env) => logIn(ORGANIZER_EMAIL, env.organizerPassword));
 }
 
+// Every account a test creates, so that afterEach can delete it even when the test fails halfway.
+const createdSecretaryIds: string[] = [];
+
 // A new account with a random name and password, so that the test can run again against the same database.
 function createSecretary(organizerToken: string) {
   const username = `e2e-${crypto.randomUUID().slice(0, 8)}`;
@@ -35,7 +37,11 @@ function createSecretary(organizerToken: string) {
       headers: bearer(organizerToken),
       body: { username, password },
     })
-    .then((response) => ({ id: response.body.id as string, username, password }));
+    .then((response) => {
+      const id = response.body.id as string;
+      createdSecretaryIds.push(id);
+      return { id, username, password };
+    });
 }
 
 function signInNewSecretary() {
@@ -61,15 +67,27 @@ function secretaryStatus(token: string) {
     .its("status");
 }
 
-function deleteSecretary(organizerToken: string, id: string) {
+function deleteSecretary(organizerToken: string, id: string, failOnStatusCode = true) {
   return cy.request({
     method: "DELETE",
     url: `${API_URL}/api/secretaries/${id}`,
     headers: bearer(organizerToken),
+    failOnStatusCode,
   });
 }
 
 describe("a secretary's session", () => {
+  // Cypress stops a test at its first failed command, so the clean-up cannot be the last line of the
+  // test. An account that the test already deleted answers 404, which is fine here.
+  afterEach(() => {
+    const ids = createdSecretaryIds.splice(0);
+    if (ids.length > 0) {
+      logInAsOrganizer().then((organizerToken) => {
+        ids.forEach((id) => deleteSecretary(organizerToken, id, false));
+      });
+    }
+  });
+
   it("ends when the organizer resets the password", () => {
     signInNewSecretary().then(({ organizerToken, secretary, secretaryToken }) => {
       secretaryStatus(secretaryToken).should("eq", 200);
@@ -90,8 +108,6 @@ describe("a secretary's session", () => {
       logIn(secretary.username, newPassword).then((newToken) => {
         secretaryStatus(newToken).should("eq", 200);
       });
-
-      deleteSecretary(organizerToken, secretary.id);
     });
   });
 
@@ -117,8 +133,6 @@ describe("a secretary's session", () => {
         .should("eq", 200);
 
       secretaryStatus(secretaryToken).should("eq", 200);
-
-      deleteSecretary(organizerToken, secretary.id);
     });
   });
 });
