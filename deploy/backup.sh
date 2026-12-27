@@ -3,6 +3,11 @@
 set -euo pipefail
 umask 077
 
+# The age release from deploy/README.md lives in ~/bin, which cron and a shell opened
+# before ~/bin was made do not look in. It goes first, so it wins over an older age
+# from the package manager.
+PATH="$HOME/bin:$PATH"
+
 dir="$HOME/backups/agipuls"
 file="agipuls-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
 
@@ -27,6 +32,11 @@ case "$recipient" in
   age1*) ;;
   *) die "AGE_RECIPIENT in backup.env must be a public key, starting with age1." ;;
 esac
+# Encrypts a few bytes to the key, so that a key this age cannot use stops the
+# script here. A post-quantum key (age1pq1...) needs a newer age than the one in
+# most package managers, see deploy/README.md.
+echo check | age --recipient "$recipient" > /dev/null \
+  || die "age cannot encrypt to AGE_RECIPIENT. Check the key and that age is version 1.4.0 or newer."
 [ -n "$offsite" ] || die "OFFSITE_PATH is not set in backup.env."
 [ -f "$dir/rclone.conf" ] || die "$dir/rclone.conf is missing."
 

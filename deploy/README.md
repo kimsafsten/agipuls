@@ -143,10 +143,20 @@ A restored dump brings back data that has since been erased by hand, see
 2. In Cloudflare, create a private R2 bucket in the EU. Under **Settings > Object
    lifecycle rules**, add a rule that deletes objects 30 days after upload. Create an
    API token with **Object Read & Write**, limited to that bucket.
-3. On the server, install age, and create the folder and the settings files:
+3. On the server, install age and create the folder and the settings files. Use the
+   release from GitHub, not the package from `apt`: `age-keygen` makes post-quantum
+   keys (`age1pq1...`, about 2000 characters) by default, and the packaged age is too
+   old to encrypt to them. The commands assume an x86-64 server. On an ARM server
+   (`uname -m` prints `aarch64`), use `linux-arm64` instead of `linux-amd64` in the
+   file name, and `2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436`
+   as the checksum.
 
    ```bash
-   sudo apt install age
+   mkdir -p ~/bin
+   curl -fsSL -o /tmp/age.tar.gz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+   echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  /tmp/age.tar.gz" | sha256sum -c -
+   tar -xzf /tmp/age.tar.gz -C ~/bin --strip-components=1 age/age && rm /tmp/age.tar.gz
+   ~/bin/age --version
    mkdir -p ~/backups/agipuls && chmod 700 ~/backups/agipuls
    cp ~/apps/agipuls/deploy/backup.env.example ~/backups/agipuls/backup.env
    chmod 600 ~/backups/agipuls/backup.env
@@ -234,7 +244,7 @@ console. Otherwise restore a dump:
 
    ```bash
    cd ~/backups/agipuls
-   age --decrypt --identity ~/agipuls-backup.key agipuls-<timestamp>.dump.age \
+   ~/bin/age --decrypt --identity ~/agipuls-backup.key agipuls-<timestamp>.dump.age \
      | docker run --rm -i --env-file restore.env postgres:17-alpine \
        sh -c 'pg_restore -d "$PGDATABASE" --no-owner --no-privileges --single-transaction'
    ```
