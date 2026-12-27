@@ -198,6 +198,26 @@ public partial class ClassesControllerTests
     }
 
     [Fact]
+    public async Task List_CountsTheStruckEntriesApart()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = await CreateGroupAsync(controller, competitionId, ruleSetId);
+        var xs = created.Single(c => c.SizeCategory == SizeCategory.XS);
+        await AddEntryAsync(db, xs.Id);
+        await AddEntryAsync(db, xs.Id, isStruck: true);
+        await AddEntryAsync(db, xs.Id, isStruck: true);
+
+        var result = await controller.List(competitionId);
+
+        var counts = result.Value!.ToDictionary(c => c.SizeCategory, c => c.StruckEntryCount);
+        Assert.Equal(2, counts[SizeCategory.XS]);
+        Assert.All(counts.Where(c => c.Key != SizeCategory.XS), c => Assert.Equal(0, c.Value));
+    }
+
+    [Fact]
     public async Task List_SaysWhichSizesHaveBeenDrawn_ThatIsHaveAnEntryWithAStartNumber()
     {
         using var db = CreateDb();

@@ -85,7 +85,7 @@ const competition = {
 };
 
 const classes = [
-  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0, entryCount: 0, isDrawn: false },
+  { id: "c1", type: 0, level: 0, customLevelName: "", sizeCategory: 0, ruleSetId: "rs-1", judgeName: "Kim", status: 0, entryCount: 0, struckEntryCount: 0, isDrawn: false },
 ];
 
 const ruleSets = [{ id: "rs-1", name: "Standard 2024" }];
@@ -586,7 +586,7 @@ describe("EditCompetitionPage", () => {
       expect(push).not.toHaveBeenCalled();
     });
 
-    it("explains that a competition with entries cannot be deleted and stays on the page", async () => {
+    it("explains that a competition with active entries cannot be deleted and stays on the page", async () => {
       mockApi();
       failWith(409, (path, method) => path === "/api/competitions/comp-1" && method === "DELETE");
       confirmSpy.mockReturnValue(true);
@@ -595,8 +595,107 @@ describe("EditCompetitionPage", () => {
 
       await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(/har anmälningar/i);
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/har aktiva anmälningar/i);
+      expect(alert).toHaveTextContent(/stryk dem först/i);
+      // Struck entries can't be removed, so the page must not ask for that.
+      expect(alert).not.toHaveTextContent(/ta först bort/i);
       expect(push).not.toHaveBeenCalled();
+    });
+
+    it("says that the competition can be deleted once every entry is struck and refunded", async () => {
+      mockApi();
+      renderPage();
+
+      expect(
+        await screen.findByText("Går att ta bort när alla anmälningar är strukna och återbetalade. Det går inte att ångra."),
+      ).toBeInTheDocument();
+    });
+
+    describe("with struck entries", () => {
+      // Two classes with 3 + 2 struck entries, so the competition's number is the sum.
+      const withStruck = [
+        { ...classes[0], id: "s1", sizeCategory: 0, struckEntryCount: 3 },
+        { ...classes[0], id: "s2", sizeCategory: 1, struckEntryCount: 2 },
+        { ...classes[0], id: "s3", sizeCategory: 2, struckEntryCount: 0 },
+      ];
+      const refundQuestion = "Har alla fått pengarna tillbaka?";
+
+      it("asks whether every struck entry of the competition is refunded, and deletes it on yes", async () => {
+        mockApi(withStruck);
+        confirmSpy.mockReturnValue(true);
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
+
+        const question = confirmSpy.mock.calls[0][0] as string;
+        expect(question).toContain('Ta bort tävlingen "Club Championship" och 1 klass? Det går inte att ångra.');
+        expect(question).toContain("Tävlingen har 5 strukna anmälningar.");
+        expect(question).toContain(refundQuestion);
+        expect(apiFetch).toHaveBeenCalledWith("/api/competitions/comp-1", { method: "DELETE" });
+      });
+
+      it("keeps the competition when the refunds are not confirmed", async () => {
+        mockApi(withStruck);
+        confirmSpy.mockReturnValue(false);
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
+
+        expect(deleteCalls()).toHaveLength(0);
+        expect(push).not.toHaveBeenCalled();
+      });
+
+      it("uses the singular for one struck entry", async () => {
+        mockApi([{ ...classes[0], struckEntryCount: 1 }]);
+        confirmSpy.mockReturnValue(false);
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(await screen.findByRole("button", { name: "Ta bort tävling" }));
+
+        expect(confirmSpy.mock.calls[0][0]).toContain("Tävlingen har 1 struken anmälan.");
+      });
+
+      it("asks the same of a class group, counting all its sizes", async () => {
+        mockApi(withStruck);
+        confirmSpy.mockReturnValue(true);
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(await screen.findByRole("button", { name: "Ta bort klassen Blåbär A" }));
+
+        const question = confirmSpy.mock.calls[0][0] as string;
+        expect(question).toContain("Ta bort klassen Blåbär A med alla storlekar? Det går inte att ångra.");
+        expect(question).toContain("Klassen har 5 strukna anmälningar.");
+        expect(question).toContain(refundQuestion);
+      });
+
+      it("asks the same of a single size, with only its own entries", async () => {
+        mockApi(withStruck);
+        confirmSpy.mockReturnValue(true);
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(await screen.findByRole("button", { name: "Ta bort S i Blåbär A" }));
+
+        const question = confirmSpy.mock.calls[0][0] as string;
+        expect(question).toContain("Storleken har 2 strukna anmälningar.");
+        expect(question).toContain(refundQuestion);
+      });
+
+      it("does not ask about refunds for a size without struck entries", async () => {
+        mockApi(withStruck);
+        confirmSpy.mockReturnValue(true);
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(await screen.findByRole("button", { name: "Ta bort M i Blåbär A" }));
+
+        expect(confirmSpy).toHaveBeenCalledWith("Ta bort storleken M i klassen Blåbär A? Det går inte att ångra.");
+      });
     });
 
     it("deletes a whole class group by the ids of all its sizes", async () => {
@@ -666,7 +765,7 @@ describe("EditCompetitionPage", () => {
       expect(screen.queryByRole("button", { name: /^S · .*deltagare/i })).not.toBeInTheDocument();
     });
 
-    it("explains that a size with entries cannot be deleted", async () => {
+    it("explains that a size with active entries cannot be deleted", async () => {
       mockApi(allSizes);
       failWith(409, (path, method) => path === "/api/classes/size-2" && method === "DELETE");
       confirmSpy.mockReturnValue(true);
@@ -675,7 +774,23 @@ describe("EditCompetitionPage", () => {
 
       await user.click(await screen.findByRole("button", { name: "Ta bort M i Blåbär A" }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(/har anmälningar/i);
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/har aktiva anmälningar/i);
+      expect(alert).not.toHaveTextContent(/ta först bort/i);
+    });
+
+    it("explains that a class with active entries cannot be deleted", async () => {
+      mockApi(allSizes);
+      failWith(409, (path, method) => path.startsWith("/api/competitions/comp-1/classes/group?") && method === "DELETE");
+      confirmSpy.mockReturnValue(true);
+      const user = userEvent.setup();
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Ta bort klassen Blåbär A" }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(/har aktiva anmälningar/i);
+      expect(alert).toHaveTextContent(/stryk dem först/i);
     });
   });
 

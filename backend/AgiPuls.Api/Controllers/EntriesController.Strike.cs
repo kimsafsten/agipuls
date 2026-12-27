@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgiPuls.Api.Controllers
 {
-    // An entry is never deleted: the handler's email and the class are what the organizer needs to
+    // An entry is never deleted on its own: the handler's email and the class are what the organizer needs to
     // refund the fee. Taking an entry out of a class strikes it instead, and a strike can be undone.
     public partial class EntriesController
     {
