@@ -31,4 +31,38 @@ describe("SortableList", () => {
 
     expect(screen.getByRole("listitem").style.transform).toBe("translate3d(0px, -40px, 0px)");
   });
+
+  it("explains the handle and the buttons in one hint above the list, when given a text", () => {
+    render(
+      <SortableList
+        items={["Buster", "Rex"]}
+        getId={(dog) => dog}
+        getLabel={(dog) => dog}
+        reorderable
+        onMove={() => {}}
+        renderItem={(dog) => dog}
+        hint="Dra i handtaget."
+      />,
+    );
+
+    expect(screen.getAllByRole("button", { name: /^Förklaring/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Förklaring: ändra ordning" })).toHaveAccessibleDescription(
+      "Dra i handtaget.",
+    );
+  });
+
+  it("has no hint without a text", () => {
+    render(
+      <SortableList
+        items={["Buster"]}
+        getId={(dog) => dog}
+        getLabel={(dog) => dog}
+        reorderable
+        onMove={() => {}}
+        renderItem={(dog) => dog}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /^Förklaring/ })).not.toBeInTheDocument();
+  });
 });

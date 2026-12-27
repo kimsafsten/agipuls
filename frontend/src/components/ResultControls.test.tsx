@@ -367,6 +367,29 @@ describe("ResultControls", () => {
     expect(button("Spara tid")).toBeEnabled();
   });
 
+  it("keeps the reason out of sight until its hint is opened", async () => {
+    const user = userEvent.setup();
+    renderControls({ entry: makeEntry({ isCompleted: true, timeSeconds: 32.5 }) });
+    const reason = "Hunden har ett resultat och kan inte markeras som ej ankommen.";
+
+    expect(screen.getByText(reason)).not.toBeVisible();
+
+    await user.hover(button("Förklaring: varför går det inte att markera ej ankommen"));
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
+  it("shows the reason for the disabled result controls in a hint on the status line", async () => {
+    const user = userEvent.setup();
+    renderControls({ entry: makeEntry({ attendanceStatus: 1 }) });
+    const reason = "Markera hunden som ankommen för att ändra resultatet.";
+
+    expect(screen.getByText(reason)).not.toBeVisible();
+    expect(button("Diskvalificera")).toHaveAccessibleDescription(reason);
+
+    await user.hover(button("Förklaring: varför går det inte att ändra"));
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
   it.each([
     ["disqualified", 0],
     ["disqualified by refusals", 3],

@@ -443,6 +443,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
           // Touch-sized buttons take room, so only the selected dog has them.
           hideMoveButtons={(entry) => entry.entryId !== selected?.entryId}
           touch
+          hint="Dra i handtaget eller använd pilarna på den valda hunden för att ändra ordningen. Hundar som redan har kört kan inte flyttas."
           renderAbove={
             isWide
               ? undefined

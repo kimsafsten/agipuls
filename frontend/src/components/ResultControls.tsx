@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import InfoHint from "@/components/InfoHint";
 import Struck from "@/components/Struck";
 import TimeForm from "@/components/TimeForm";
 import { formatSeconds } from "@/lib/parseDecimal";
@@ -123,6 +124,12 @@ export default function ResultControls({
   // disqualified or didn't come, where the number says nothing, nor for a struck entry, which has no score.
   const totalFaults = entry.score && !notArrived && !result.isDisqualified ? entry.score.totalFaults : null;
   const attendanceLabel = notArrived ? "Markera ankommen" : "Markera ej ankommen";
+  // Tall enough to tap, but pulled up and down so that it doesn't make its line any taller.
+  const reasonHint = disabledReason && (
+    <InfoHint id="disabled-reason" label="Förklaring: varför går det inte att ändra" className="-my-2">
+      {disabledReason}
+    </InfoHint>
+  );
   const actionButtonClass =
     "min-h-14 rounded border px-5 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -141,23 +148,37 @@ export default function ResultControls({
           </div>
           {/* Says what it does, so that it isn't read as the dog's status. Wraps to stay narrow. The
               accessible name starts with the visible text and adds the dog's name. */}
-          <button
-            type="button"
-            aria-label={`${attendanceLabel}: ${entry.dogName}`}
-            aria-describedby={attendanceReason ? "attendance-reason" : undefined}
-            disabled={disabled || attendanceBlocked}
-            onClick={() => onAction({ type: "attendance", notArrived: !notArrived })}
-            className={`${actionButtonClass} max-w-36 shrink-0 leading-tight`}
-          >
-            {attendanceLabel}
-          </button>
+          <div className="flex shrink-0 items-start gap-1">
+            <button
+              type="button"
+              aria-label={`${attendanceLabel}: ${entry.dogName}`}
+              aria-describedby={attendanceReason ? "attendance-reason" : undefined}
+              disabled={disabled || attendanceBlocked}
+              onClick={() => onAction({ type: "attendance", notArrived: !notArrived })}
+              className={`${actionButtonClass} max-w-36 shrink-0 leading-tight`}
+            >
+              {attendanceLabel}
+            </button>
+            {/* Beside the button, which can't be hovered or focused while it is disabled. */}
+            {attendanceReason && (
+              <InfoHint
+                id="attendance-reason"
+                label="Förklaring: varför går det inte att markera ej ankommen"
+                align="right"
+                className="mt-1.5"
+              >
+                {attendanceReason}
+              </InfoHint>
+            )}
+          </div>
         </div>
         {entry.isStruck && (
           <p className="mt-1 font-bold text-gray-700">Anmälan är struken. Resultat kan inte registreras.</p>
         )}
         {result.isDisqualified && (
-          <p className="mt-1 font-bold text-red-700">
+          <p className="mt-1 flex items-center gap-1 font-bold text-red-700">
             Diskvalificerad{atRefusalLimit && ` (${result.refusals} vägringar)`}
+            {!notArrived && reasonHint}
           </p>
         )}
         {result.isCompleted && !result.isDisqualified && (
@@ -167,15 +188,10 @@ export default function ResultControls({
             </span>
           </p>
         )}
-        {notArrived && <p className="mt-1 font-bold text-gray-700">Ej ankommen</p>}
-        {attendanceReason && (
-          <p id="attendance-reason" className="mt-1 text-sm text-gray-700">
-            {attendanceReason}
-          </p>
-        )}
-        {disabledReason && (
-          <p id="disabled-reason" className="mt-1 text-sm text-gray-700">
-            {disabledReason}
+        {notArrived && (
+          <p className="mt-1 flex items-center gap-1 font-bold text-gray-700">
+            Ej ankommen
+            {reasonHint}
           </p>
         )}
       </div>

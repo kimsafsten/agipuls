@@ -257,6 +257,7 @@ export default function StartList({
           reorderable={canReorder}
           busy={moving}
           onMove={move}
+          hint="Dra i handtaget eller använd pilarna för att ändra startordningen."
           className="mt-2 divide-y text-sm"
           renderItem={(entry) => (
             <div className="flex gap-2 py-1">
