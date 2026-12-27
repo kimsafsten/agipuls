@@ -91,7 +91,7 @@ export default function StartClassForm({
           Starta klassen?
         </h2>
         <p>
-          Banlängd {pending.courseLength} m, referenstid {pending.referenceTime} s. Det går inte att ångra när
+          Banlängd {pending.courseLength} m, referenstid {formatSeconds(pending.referenceTime)} s. Det går inte att ångra när
           klassen har startat.
         </p>
         <div className="flex flex-wrap gap-3">

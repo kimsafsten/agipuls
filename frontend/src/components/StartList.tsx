@@ -74,6 +74,8 @@ export default function StartList({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Drawing a class with no entries numbers nothing, so nothing on the page changes. This says that it went through.
+  const [drewNothing, setDrewNothing] = useState(false);
   const { mutate: mutateAny } = useSWRConfig();
   // What the admin has picked, or null until they touch it. Until then the form shows what the class
   // has: declined ("Avböj"), so publishing never waits for this, or a rule copied from another class.
@@ -126,10 +128,12 @@ export default function StartList({
 
     setIsSubmitting(true);
     setActionError(null);
+    setDrewNothing(false);
     try {
       const generated = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/generate`, {
         method: "POST",
       });
+      setDrewNothing(generated.entries.length === 0);
       await mutate(generated, { revalidate: false });
       onClassMayHaveChanged?.();
     } catch (err) {
@@ -236,8 +240,13 @@ export default function StartList({
         </LoadError>
       )}
       {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
+      {/* Always there, so that screen readers announce what appears in it. */}
+      <p role="status" className={drewNothing && data?.entries.length === 0 ? "mt-2 text-sm font-medium text-green-800" : undefined}>
+        {drewNothing && data?.entries.length === 0 && "Lottningen är klar. Det fanns inga anmälningar att lotta, så klassen kan publiceras som den är."}
+      </p>
 
-      {canReorder && (
+      {/* With nobody entered there is nothing to move. A late entry brings the hint back. */}
+      {canReorder && data && data.entries.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3">
           <ReorderHint>
             {canEdit

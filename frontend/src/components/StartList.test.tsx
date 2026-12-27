@@ -101,6 +101,25 @@ describe("StartList", () => {
     expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeEnabled();
   });
 
+  it("offers no reordering for a published class with nobody entered", async () => {
+    mockApi({ status: 1, withEntries: false });
+
+    renderStartList();
+
+    expect(await screen.findByText(/inga anmälningar/i)).toBeInTheDocument();
+    expect(screen.queryByText("Startnumren ändras inte.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ändra ordning")).not.toBeInTheDocument();
+  });
+
+  it("says nothing about a draw until one has been made", async () => {
+    mockApi({ withEntries: false });
+
+    renderStartList();
+
+    await screen.findByText(/inga anmälningar/i);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
   it("renders the entries ordered by start number", async () => {
     mockApi();
 
@@ -184,6 +203,8 @@ describe("StartList", () => {
       expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/generate", { method: "POST" }),
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // Nothing is numbered, so nothing else on the page changes: it has to say that the draw went through.
+    expect(await screen.findByRole("status")).toHaveTextContent(/lottningen är klar\. det fanns inga anmälningar/i);
 
     await user.click(await screen.findByRole("button", { name: "Publicera startlista" }));
 
