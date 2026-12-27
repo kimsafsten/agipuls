@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ApiError, apiFetch } from "@/lib/api";
 import { homePathForRole, setSession } from "@/lib/auth";
 import { COMMON_PASSWORD_MESSAGE, isCommonPasswordError, MIN_PASSWORD_LENGTH } from "@/lib/passwords";
+import Logo from "@/components/Logo";
 
 type LoginResponse = { token: string; role: string };
 
@@ -60,6 +61,7 @@ export default function RegisterPage() {
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto mt-8 max-w-sm space-y-4">
+      <Logo className="mx-auto h-24 w-auto" />
       <h1 className="font-heading text-2xl font-extrabold text-navy">Skapa konto för din förening</h1>
       <p className="text-sm">
         Du behöver en inbjudningskod för att skapa ett konto. Be den som driver AgiPuls om en.

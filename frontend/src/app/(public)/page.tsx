@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import { CompetitionListItem } from "@/components/CompetitionList";
 import FormattedDate from "@/components/FormattedDate";
 import LoadError from "@/components/LoadError";
+import Logo from "@/components/Logo";
 import Skeleton from "@/components/Skeleton";
 import type { PublicCompetitionDto } from "@/lib/publicResults";
 
@@ -51,7 +52,8 @@ export default function Home() {
 
   return (
     <div>
-      <h1 className="font-heading text-3xl font-extrabold text-navy">Idag</h1>
+      <Logo className="mx-auto h-40 w-auto" />
+      <h1 className="mt-8 font-heading text-3xl font-extrabold text-navy">Idag</h1>
 
       {today.isLoading && !today.error && <Skeleton rows={2} className="mt-6" />}
       {today.error && !today.data && (

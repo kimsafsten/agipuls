@@ -14,6 +14,12 @@ describe("NotFound", () => {
     expect(screen.getByRole("link", { name: "Till startsidan" })).toHaveAttribute("href", "/");
   });
 
+  it("shows the logo", () => {
+    render(<NotFound />);
+
+    expect(screen.getByRole("img", { name: "AgiPuls" })).toHaveAttribute("src", "/logo.png");
+  });
+
   it("titles the page", () => {
     expect(metadata.title).toBe("Sidan finns inte · AgiPuls");
   });
