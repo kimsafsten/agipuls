@@ -143,10 +143,16 @@ A restored dump brings back data that has since been erased by hand, see
 2. In Cloudflare, create a private R2 bucket in the EU. Under **Settings > Object
    lifecycle rules**, add a rule that deletes objects 30 days after upload. Create an
    API token with **Object Read & Write**, limited to that bucket.
-3. On the server, install age, and create the folder and the settings files:
+3. On the server, install age and create the folder and the settings files. Use the
+   release from GitHub, not the package from `apt`: `age-keygen` makes post-quantum
+   keys (`age1pq1...`, about 2000 characters) by default, and the packaged age is too
+   old to encrypt to them.
 
    ```bash
-   sudo apt install age
+   mkdir -p ~/bin
+   curl -fsSL https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz | tar -xz -C /tmp
+   mv /tmp/age/age ~/bin/age && rm -rf /tmp/age
+   ~/bin/age --version
    mkdir -p ~/backups/agipuls && chmod 700 ~/backups/agipuls
    cp ~/apps/agipuls/deploy/backup.env.example ~/backups/agipuls/backup.env
    chmod 600 ~/backups/agipuls/backup.env
@@ -182,9 +188,11 @@ A restored dump brings back data that has since been erased by hand, see
 7. Delete the unencrypted `agipuls-*.dump` files that earlier versions of
    `backup.sh` left in `~/backups/agipuls`. The script warns about them in the log
    for as long as they exist.
-8. Add this line with `crontab -e`:
+8. Add these lines with `crontab -e`. The first one is needed because cron does not
+   look in `~/bin`, and it must name `~/bin` first, so that the new age is used:
 
    ```text
+   PATH=/home/<user>/bin:/usr/local/bin:/usr/bin:/bin
    0 */6 * * * bash $HOME/apps/agipuls/deploy/backup.sh >> $HOME/backups/agipuls/backup.log 2>&1
    ```
 
