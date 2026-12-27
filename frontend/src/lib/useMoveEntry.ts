@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { KeyedMutator } from "swr";
 import { arrayMove } from "@dnd-kit/sortable";
-import { ApiError, apiFetch, NetworkError } from "@/lib/api";
+import { ApiError, apiFetch, isSignedOut, NetworkError, SIGNED_OUT_CHANGE_MESSAGE } from "@/lib/api";
 
 type WithEntries = { entries: { entryId: string }[] };
 
@@ -36,6 +36,11 @@ export function useMoveEntry<T extends WithEntries>(
         { optimisticData: reordered, rollbackOnError: true, revalidate: true },
       );
     } catch (err) {
+      if (isSignedOut(err)) {
+        // The list is already back in its old order, and refetching would be refused too.
+        setError(SIGNED_OUT_CHANGE_MESSAGE);
+        return;
+      }
       if (err instanceof ApiError && err.status === 409) {
         setError("Ordningen kunde inte ändras. Klassen har ändrats eller så har hunden redan gått. Listan har uppdaterats.");
       } else if (err instanceof NetworkError) {

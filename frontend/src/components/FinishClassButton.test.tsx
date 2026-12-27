@@ -228,6 +228,20 @@ describe("FinishClassButton", () => {
     expect(onFailed).toHaveBeenCalledTimes(1);
   });
 
+  it("says that the session has ended on a 401, and does not refetch", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(401, ""));
+    const user = userEvent.setup();
+    const { onFinished, onFailed } = renderButton();
+
+    await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+    await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Du har loggats ut. Skriv upp ändringen och ladda om sidan.");
+    expect(screen.getByRole("button", { name: "Avsluta klassen" })).toBeEnabled();
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(onFinished).not.toHaveBeenCalled();
+  });
+
   it("says that finishing is not confirmed when the request gets no answer", async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new NetworkError());
     const user = userEvent.setup();

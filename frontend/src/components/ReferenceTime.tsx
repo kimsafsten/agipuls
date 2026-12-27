@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ApiError, apiFetch, NetworkError } from "@/lib/api";
+import { ApiError, apiFetch, isSignedOut, NetworkError, SIGNED_OUT_CHANGE_MESSAGE } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, MAX_SECONDS, parseDecimal } from "@/lib/parseDecimal";
 import type { ResultClassInfoDto } from "@/lib/secretary";
@@ -82,7 +82,9 @@ export default function ReferenceTime({
       if (draft !== null) cancel("edit");
       else close();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+      if (isSignedOut(err)) {
+        setError(SIGNED_OUT_CHANGE_MESSAGE);
+      } else if (err instanceof ApiError && err.status === 409) {
         close();
         setError("Referenstiden har ändrats av någon annan eller klassen är låst. Uppdaterar…");
         await onChanged();

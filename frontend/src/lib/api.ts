@@ -26,6 +26,18 @@ export class ApiError extends Error {
   }
 }
 
+// Shown where a change could not be saved because the session has ended. The page may still be open,
+// e.g. when the secretary chose to stay at the "leave page?" question that the redirect to the login
+// page raised, and every request after that is refused without saying why.
+export const SIGNED_OUT_MESSAGE = "Du har loggats ut. Skriv upp tiden och ladda om sidan.";
+
+// For a change other than a time, such as finishing a class or changing the running order.
+export const SIGNED_OUT_CHANGE_MESSAGE = "Du har loggats ut. Skriv upp ändringen och ladda om sidan.";
+
+export function isSignedOut(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
+
 export type ApiOptions = RequestInit & {
   // How long to wait for the whole answer, body included. The default suits a small request on a
   // connection that works; a slow one, such as a file import, or a server that is waking up, needs more.
