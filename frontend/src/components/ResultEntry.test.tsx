@@ -472,7 +472,7 @@ describe("ResultEntry", () => {
     await user.click(screen.getByRole("button", { name: "Spara tid" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Du har loggats ut. Skriv upp tiden och ladda om sidan.");
+    expect(alert).toHaveTextContent("Du har loggats ut. Skriv upp tiden, ladda om sidan och bekräfta att du lämnar den.");
     expect(alert).not.toHaveTextContent(/kunde inte spara/i);
     expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("32,5");
     expect(hasUnsavedChanges()).toBe(true);
@@ -480,14 +480,16 @@ describe("ResultEntry", () => {
     expect(getCalls()).toHaveLength(1);
   });
 
-  it("says the same for a count once signed out", async () => {
+  it("does not ask for a time to be written down when a count is refused with a 401", async () => {
     mockApi(makeData(), new ApiError(401, ""));
     const user = userEvent.setup();
     renderResultEntry();
 
     await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/du har loggats ut/i);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Du har loggats ut. Skriv upp ändringen och ladda om sidan.");
+    expect(alert).not.toHaveTextContent(/tiden/i);
     expect(counterValue("5-fel")).toHaveTextContent("0");
   });
 

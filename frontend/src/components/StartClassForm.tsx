@@ -1,11 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, isSignedOut, SIGNED_OUT_CHANGE_MESSAGE } from "@/lib/api";
 import { formatSeconds, MAX_SECONDS, parseDecimal } from "@/lib/parseDecimal";
 
 type Errors = { courseLength?: string; referenceTime?: string; form?: string };
 type PendingStart = { courseLength: number; referenceTime: number };
+
+function startErrorText(err: unknown): string {
+  if (isSignedOut(err)) return SIGNED_OUT_CHANGE_MESSAGE;
+  if (err instanceof ApiError && err.status === 409) {
+    return "Klassen kan inte startas just nu. Ladda om sidan och försök igen.";
+  }
+  return "Kunde inte starta klassen. Försök igen.";
+}
 
 export default function StartClassForm({
   classId,
@@ -65,12 +73,7 @@ export default function StartClassForm({
       await onStarted();
     } catch (err) {
       setPending(null);
-      setErrors({
-        form:
-          err instanceof ApiError && err.status === 409
-            ? "Klassen kan inte startas just nu. Ladda om sidan och försök igen."
-            : "Kunde inte starta klassen. Försök igen.",
-      });
+      setErrors({ form: startErrorText(err) });
     } finally {
       setSubmitting(false);
     }
