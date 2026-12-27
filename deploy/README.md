@@ -45,9 +45,9 @@ record for `agipuls.se` must point to it.
    ```
 
 3. On the server, create `~/apps/agipuls/deploy/.env` from `.env.example` and
-   restrict it with `chmod 600`. Use the same Neon connection string as the API
-   on Render, so the data carries over. Set `REGISTRATION_INVITE_CODE` if new
-   organizers should be able to register.
+   restrict it with `chmod 600`. Use the Neon connection string of the existing
+   database. Set `REGISTRATION_INVITE_CODE` if new organizers should be able to
+   register.
 4. Start the app:
 
    ```bash
@@ -170,9 +170,6 @@ console. Otherwise restore a dump:
    ```bash
    cd ~/apps/agipuls/deploy && docker compose stop api
    ```
-
-   The old API on Render used the same database. It is paused; if it is ever
-   resumed, point it to the new database first.
 3. Copy `backup.env` to `restore.env` in the same folder, and change it to point
    to the new database.
 4. Restore the newest dump taken before the mistake. The time in the file name

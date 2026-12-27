@@ -27,8 +27,10 @@ builder.Services.AddResponseCaching();
 builder.Services.AddOpenApi();
 
 const string FrontendCorsPolicy = "Frontend";
+// In production the frontend and the API share one origin, so no origin is allowed there.
+// Only local development falls back to the Next.js dev server.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? ["http://localhost:3000"];
+    ?? (builder.Environment.IsDevelopment() ? ["http://localhost:3000"] : []);
 
 builder.Services.AddCors(options =>
 {
@@ -84,9 +86,9 @@ builder.Services.AddSingleton(typeof(IPasswordHasher<>), typeof(PasswordHasher<>
 builder.Services.AddEmail(builder.Configuration);
 builder.Services.AddPasswordReset(builder.Configuration);
 
-// The API runs behind a reverse proxy (Render), so without this every request would appear to come
-// from the proxy's address and share one rate-limit bucket. Only X-Forwarded-For is read. The proxy
-// appends the real client address, which is the entry the default ForwardLimit of 1 picks.
+// The API runs behind a reverse proxy (the shared Caddy), so without this every request would appear
+// to come from the proxy's address and share one rate-limit bucket. Only X-Forwarded-For is read.
+// The proxy appends the real client address, which is the entry the default ForwardLimit of 1 picks.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
