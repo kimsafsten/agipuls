@@ -6,7 +6,8 @@ import LogoutButton from "@/components/LogoutButton";
 import { useSession } from "@/lib/useSession";
 
 // leavesClass: not a way back from a class, so it asks before leaving one this device has open.
-type Item = { href: string; label: string; leavesClass?: boolean };
+// newTab: opens beside the page, which stays as it is, so that a class this device has open is not left.
+type Item = { href: string; label: string; leavesClass?: boolean; newTab?: boolean };
 
 const SIGNED_OUT: Item[] = [
   { href: "/competitions", label: "Tävlingar" },
@@ -18,10 +19,12 @@ const BY_ROLE: Record<string, Item[]> = {
   Admin: [
     { href: "/admin", label: "Tävlingar" },
     { href: "/admin/settings", label: "Sekreterarkonton" },
+    { href: "/guide", label: "Guide", newTab: true },
     { href: "/", label: "Publik vy", leavesClass: true },
   ],
   Secretary: [
     { href: "/secretary", label: "Välj tävling" },
+    { href: "/guide", label: "Guide", newTab: true },
     { href: "/", label: "Publik vy", leavesClass: true },
   ],
 };
@@ -70,6 +73,7 @@ export default function NavMenu() {
             <GuardedLink
               href={item.href}
               confirmLeavingClass={item.leavesClass}
+              {...(item.newTab && { target: "_blank", rel: "noopener" })}
               // "page" for the page itself, "true" for a page further down in the same section.
               aria-current={item.href === current ? (pathname === item.href ? "page" : "true") : undefined}
               className="inline-flex min-h-11 items-center whitespace-nowrap rounded px-2 font-medium text-white underline-offset-8 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white aria-[current]:font-extrabold aria-[current]:underline aria-[current]:decoration-4"
