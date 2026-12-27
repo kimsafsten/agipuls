@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,10 @@ namespace AgiPuls.Api.Controllers
         // ApplyToSameLevel also gives the other classes of this level in the competition the rule(s)
         // changed here, see AwardSpreader.
         public record SetAwardsRequest(
-            AwardSetting Prize, AwardSetting Rosette, bool AcknowledgeFinished, bool ApplyToSameLevel = false);
+            AwardSetting Prize,
+            AwardSetting Rosette,
+            [property: JsonRequired] bool AcknowledgeFinished,
+            bool ApplyToSameLevel = false);
 
         // SpreadToClasses: how many other classes were given the rule(s), 0 if not asked for.
         public record ClassAwardsDto(AwardSetting Prize, AwardSetting Rosette, int SpreadToClasses = 0);

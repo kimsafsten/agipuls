@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,7 @@ namespace AgiPuls.Api.Controllers
         // slows the timers of a long hidden tab down to once a minute.
         private static readonly TimeSpan LockLifetime = TimeSpan.FromSeconds(90);
 
-        public record AcquireLockRequest(bool TakeOver);
+        public record AcquireLockRequest([property: JsonRequired] bool TakeOver);
 
         // Takes the lock, or renews it: the client's heartbeat is this same call.
         [HttpPut]

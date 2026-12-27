@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace AgiPuls.Api.Models;
 
 // Who gets a prize or a rosette. Declared in the order the admin is offered them.
@@ -5,8 +7,9 @@ public enum AwardRule { AllFinished, AllClear, Top3, BestPercent15, Count }
 
 // One prize or rosette setting of a class. Rule is null while the admin hasn't said (declined).
 // Count is only set for AwardRule.Count. ClearOnly additionally requires a run without faults, and
-// only means something for the rules that go by placement.
-public record AwardSetting(AwardRule? Rule, int? Count, bool ClearOnly)
+// only means something for the rules that go by placement. ClearOnly is JsonRequired because this type
+// is also read from request bodies: a missing flag would otherwise arrive as false.
+public record AwardSetting(AwardRule? Rule, int? Count, [property: JsonRequired] bool ClearOnly)
 {
     // No class has more dogs than this, so a higher count can only be a typo.
     public const int MaxCount = 1000;

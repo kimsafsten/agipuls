@@ -58,11 +58,20 @@ namespace AgiPuls.Api.Controllers
                 new(ClassDto.FromModel(c), entryCount, struckEntryCount, isDrawn);
         }
 
-        public record CreateClassGroupRequest(ClassType Type, ClassLevel Level, string? CustomLevelName, Guid RuleSetId, string? JudgeName);
+        public record CreateClassGroupRequest(
+            [property: JsonRequired] ClassType Type,
+            [property: JsonRequired] ClassLevel Level,
+            string? CustomLevelName,
+            [property: JsonRequired] Guid RuleSetId,
+            string? JudgeName);
 
-        public record UpdateClassRequest(Guid RuleSetId, string? JudgeName, string? CustomLevelName);
+        public record UpdateClassRequest([property: JsonRequired] Guid RuleSetId, string? JudgeName, string? CustomLevelName);
 
-        public record UpdateClassGroupRequest(IReadOnlyList<Guid> Ids, Guid RuleSetId, string? JudgeName, string? CustomLevelName);
+        public record UpdateClassGroupRequest(
+            IReadOnlyList<Guid> Ids,
+            [property: JsonRequired] Guid RuleSetId,
+            string? JudgeName,
+            string? CustomLevelName);
 
         public record AddSizeRequest([property: JsonRequired] SizeCategory SizeCategory);
 
