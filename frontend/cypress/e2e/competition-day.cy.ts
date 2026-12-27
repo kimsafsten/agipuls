@@ -7,9 +7,7 @@
 //   row 4  Molly   Large  Sara Svensson
 //   row 5  Fido    Jätte  Olle Olsson     (unknown size, so the import skips it)
 
-// Seed:OrganizerEmail and Seed:SecretaryUsername in appsettings.Development.json.
-const ORGANIZER_EMAIL = "admin@example.com";
-const SECRETARY_USERNAME = "sekreterare";
+import { ORGANIZER_EMAIL, SECRETARY_USERNAME } from "../seedAccounts";
 
 // The same "today" as the backend, so the competition counts as running today.
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());

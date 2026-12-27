@@ -50,6 +50,7 @@ npm test
 The specs are in `frontend/cypress/e2e/`:
 
 - `competition-day.cy.ts` follows one competition from setting it up to the public results, against the real backend and database.
+- `session-ended.cy.ts` checks through the API that a secretary's token stops working after a password reset or a deletion, and not after a rename. It needs the backend and its database, but opens no page.
 - `back-button.cy.ts` tests the back button on the result screen and answers every API request itself.
 - `result-screen-width.cy.ts` checks that the result screen fits a phone, also with the API stubbed.
 
