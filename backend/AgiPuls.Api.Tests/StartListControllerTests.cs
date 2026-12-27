@@ -126,7 +126,7 @@ public class StartListControllerTests
         struck = await db.Entries.SingleAsync(e => e.Id == struckId);
         Assert.Null(struck.StartNumber);
         Assert.Null(struck.RunningOrder);
-        var last = result.Value!.Entries.Last();
+        var last = result.Value!.Entries[^1];
         Assert.Equal((struckId, true), (last.EntryId, last.IsStruck));
     }
 

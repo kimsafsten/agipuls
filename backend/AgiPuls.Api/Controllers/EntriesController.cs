@@ -215,7 +215,7 @@ namespace AgiPuls.Api.Controllers
         // for the entries that exist at that moment, so a late entry gets its own here: last in
         // the start order. Changing EntriesVersion makes the save fail if the class has moved on
         // since it was loaded, and makes a draw, publish or start that missed this entry fail too.
-        private Entry CreateEntry(
+        private static Entry CreateEntry(
             Guid dogId, Class classEntity, Dictionary<Guid, (int StartNumber, int RunningOrder)> lastNumbers)
         {
             var entry = new Entry { DogId = dogId, ClassId = classEntity.Id };

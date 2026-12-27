@@ -107,7 +107,7 @@ using (var scope = app.Services.CreateScope())
     // their own database, so they skip this.
     if (db.Database.IsNpgsql())
     {
-        db.Database.Migrate();
+        await db.Database.MigrateAsync();
     }
 
     DbSeeder.EnsureSeeded(db, app.Configuration);
@@ -166,7 +166,4 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.Run();
-
-// Lets the HTTP tests start the API (WebApplicationFactory needs a public type to find it by).
-public partial class Program;
+await app.RunAsync();

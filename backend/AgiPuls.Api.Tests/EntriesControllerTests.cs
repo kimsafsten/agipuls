@@ -100,7 +100,7 @@ public partial class EntriesControllerTests
         return (entry.Id, dog.Id);
     }
 
-    private static IFormFile BuildXlsxFile(
+    private static FormFile BuildXlsxFile(
         IEnumerable<string?[]> rows, string[]? headers = null, string fileName = "entries.xlsx",
         Action<IXLWorksheet>? edit = null, SaveOptions? saveOptions = null)
     {
@@ -132,10 +132,10 @@ public partial class EntriesControllerTests
         return new FormFile(stream, 0, stream.Length, "file", fileName);
     }
 
-    private static IFormFile BuildNonXlsxFile() =>
+    private static FormFile BuildNonXlsxFile() =>
         new FormFile(new MemoryStream(Encoding.UTF8.GetBytes("not a spreadsheet")), 0, 18, "file", "entries.csv");
 
-    private static IFormFile BuildCorruptXlsxFile()
+    private static FormFile BuildCorruptXlsxFile()
     {
         var bytes = Encoding.UTF8.GetBytes("this looks like an .xlsx file but isn't a valid zip/OOXML document");
         return new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "entries.xlsx");
@@ -526,7 +526,7 @@ public partial class EntriesControllerTests
         var controller = CreateController(db, organizerId);
         var result = await controller.List(competitionId);
 
-        var dtos = Assert.IsAssignableFrom<IEnumerable<EntriesController.EntryDto>>(result.Value).ToList();
+        var dtos = Assert.IsType<IEnumerable<EntriesController.EntryDto>>(result.Value, exactMatch: false).ToList();
         Assert.Equal(["Alfa", "Buster", "Zorro"], dtos.Select(d => d.DogName));
     }
 
@@ -557,7 +557,7 @@ public partial class EntriesControllerTests
 
         var result = await controller.AddManual(competitionId, request);
 
-        var dtos = Assert.IsAssignableFrom<IEnumerable<EntriesController.EntryDto>>(result.Value).ToList();
+        var dtos = Assert.IsType<IEnumerable<EntriesController.EntryDto>>(result.Value, exactMatch: false).ToList();
         Assert.Equal(2, dtos.Count);
 
         var handler = Assert.Single(db.Handlers);
@@ -606,7 +606,7 @@ public partial class EntriesControllerTests
 
         var result = await controller.AddManual(competitionId, request);
 
-        var dtos = Assert.IsAssignableFrom<IEnumerable<EntriesController.EntryDto>>(result.Value).ToList();
+        var dtos = Assert.IsType<IEnumerable<EntriesController.EntryDto>>(result.Value, exactMatch: false).ToList();
         var dto = Assert.Single(dtos);
         Assert.Equal(classBId, dto.ClassId);
 

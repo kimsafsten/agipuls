@@ -11,7 +11,7 @@ public class AwardCalculatorTests
     private static KeyValuePair<Guid, EntryScore> Disqualified() =>
         new(Guid.NewGuid(), new EntryScore(0, 0, 0, null, ScoreState.Disqualified));
 
-    private static IReadOnlyDictionary<Guid, EntryScore> Scores(params KeyValuePair<Guid, EntryScore>[] runs) =>
+    private static Dictionary<Guid, EntryScore> Scores(params KeyValuePair<Guid, EntryScore>[] runs) =>
         new Dictionary<Guid, EntryScore>(runs);
 
     private static IEnumerable<KeyValuePair<Guid, EntryScore>> RankedRuns(int count) =>

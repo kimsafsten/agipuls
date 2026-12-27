@@ -89,7 +89,7 @@ export default function EditCompetitionPage() {
       method: "POST",
       body: JSON.stringify(values),
     });
-    mutateClasses();
+    void mutateClasses();
   }
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
@@ -109,7 +109,7 @@ export default function EditCompetitionPage() {
       throw err;
     }
     setEditingKey(null);
-    mutateClasses();
+    void mutateClasses();
   }
 
   // Runs a delete or add request, showing why it failed. Returns whether it went through.
