@@ -13,9 +13,12 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
+// The sharing image is given as an address, and without a base it would point at localhost.
+// The address of the live site is the default; set SITE_URL to build for another one.
+const siteUrl = process.env.SITE_URL ?? "https://agipuls.se";
+
 export const metadata: Metadata = {
-  // The sharing image is given as an address, and without a base it would point at localhost.
-  metadataBase: new URL("https://agipuls.se"),
+  metadataBase: new URL(siteUrl),
   title: "AgiPuls",
   description: "Tävlingssystem för inofficiella agilitytävlingar",
 };

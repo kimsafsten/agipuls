@@ -15,7 +15,7 @@ export default function StatusPage({
 }) {
   return (
     <SiteShell title="AgiPuls" width="narrow">
-      <Logo className="h-32 w-auto" />
+      <Logo className="h-24 sm:h-32" />
       <h1 className="mt-6 font-heading text-3xl font-extrabold text-navy">{heading}</h1>
       <p className="mt-2 text-gray-700">{children}</p>
       <div className="mt-6 flex flex-wrap gap-3">{actions}</div>

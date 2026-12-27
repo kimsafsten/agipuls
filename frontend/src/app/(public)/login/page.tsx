@@ -47,7 +47,7 @@ export default function LoginPage() {
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto mt-8 max-w-sm space-y-4">
-      <Logo className="mx-auto h-24 w-auto" />
+      <Logo className="h-20 sm:h-24" />
       <h1 className="font-heading text-2xl font-extrabold text-navy">Logga in</h1>
 
       <label className="block">

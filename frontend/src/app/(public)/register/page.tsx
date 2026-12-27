@@ -61,7 +61,7 @@ export default function RegisterPage() {
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto mt-8 max-w-sm space-y-4">
-      <Logo className="mx-auto h-24 w-auto" />
+      <Logo className="h-20 sm:h-24" />
       <h1 className="font-heading text-2xl font-extrabold text-navy">Skapa konto för din förening</h1>
       <p className="text-sm">
         Du behöver en inbjudningskod för att skapa ett konto. Be den som driver AgiPuls om en.

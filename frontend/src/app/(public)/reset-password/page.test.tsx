@@ -36,6 +36,12 @@ describe("ResetPasswordPage", () => {
     vi.mocked(apiFetch).mockReset();
   });
 
+  it("shows the logo above the form", async () => {
+    render(<ResetPasswordPage />);
+
+    expect(await screen.findByRole("img", { name: "AgiPuls" })).toBeInTheDocument();
+  });
+
   it("does not keep the typed passwords when the user leaves the page and comes back", async () => {
     // With cacheComponents, Next.js hides a page the user leaves and keeps its state, as Activity does.
     const user = userEvent.setup();

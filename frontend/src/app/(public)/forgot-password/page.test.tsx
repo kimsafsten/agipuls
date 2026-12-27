@@ -20,6 +20,12 @@ describe("ForgotPasswordPage", () => {
     vi.mocked(apiFetch).mockReset();
   });
 
+  it("shows the logo above the form", () => {
+    render(<ForgotPasswordPage />);
+
+    expect(screen.getByRole("img", { name: "AgiPuls" })).toBeInTheDocument();
+  });
+
   it("sends the address to the server", async () => {
     vi.mocked(apiFetch).mockResolvedValueOnce(undefined);
     const user = userEvent.setup();
