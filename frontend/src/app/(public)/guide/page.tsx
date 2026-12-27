@@ -84,8 +84,8 @@ export default function GuidePage() {
           <p>
             När 5 hundar har gått i mål visas <Name>5 hundar har gått i mål. Fastställ referenstiden.</Name> Tryck{" "}
             <Name>Fastställ referenstid</Name> och bekräfta med <Name>Ja, fastställ</Name>. Behöver tiden ändras gör du
-            det först, med <Name>Ändra referenstid</Name>. En fastställd tid går inte att ångra. Klassen går inte att
-            avsluta förrän tiden är fastställd, och tidsfelen räknas om när den ändras. Gäller inte klasser där
+            det först, med <Name>Ändra referenstid</Name>. En fastställd tid går inte att ångra. Tiden fastställs
+            senast när du avslutar klassen, och tidsfelen räknas om när den ändras. Gäller inte klasser där
             regelsetet inte använder referenstid.
           </p>
         </Step>
@@ -106,8 +106,9 @@ export default function GuidePage() {
         </Step>
         <Step title="Avsluta klassen">
           <p>
-            När alla är klara och referenstiden är fastställd trycker du <Name>Avsluta klassen</Name> och bekräftar med{" "}
-            <Name>Ja, avsluta klassen</Name>. Knappen visar hur många ekipage som saknar resultat. Alla måste ha ett
+            När alla är klara trycker du <Name>Avsluta klassen</Name> och bekräftar med{" "}
+            <Name>Ja, avsluta klassen</Name>. Är referenstiden inte fastställd än fastställs den samtidigt, och
+            dialogen visar vilken tid det blir: är den fel, tryck <Name>Avbryt</Name> och ändra den först. Knappen visar hur många ekipage som saknar resultat. Alla måste ha ett
             resultat, vara diskvalificerade eller markerade som ej ankomna. Resultaten låses och det går inte att ångra. Hittar du
             ett fel efteråt får administratören rätta det.
           </p>
@@ -117,7 +118,7 @@ export default function GuidePage() {
       <Part id="administrator" title="Administratören: förbered och leda tävlingen">
         <Step title="Skapa konto och tävling">
           <p>
-            Klubben skapar ett konto på <Name>Skapa konto för din förening</Name>. Det kräver en inbjudningskod från
+            Klubben skapar ett konto via länken på inloggningssidan, <Name>Skapa konto för din förening</Name>. Det kräver en inbjudningskod från
             den som driver AgiPuls. Under <Name>Tävlingar</Name> väljer du <Name>Ny tävling</Name> och sparar med{" "}
             <Name>Skapa</Name>.
           </p>
@@ -142,9 +143,10 @@ export default function GuidePage() {
         </Step>
         <Step title="Lotta och publicera startlistan">
           <p>
-            Tryck <Name>Lotta startordning</Name> per klass och storlek. Ändra ordningen om du behöver, och tryck{" "}
-            <Name>Publicera startlista</Name>. Först då får startnumren sitt värde och sekreteraren kan starta klassen.
-            Ekipage som anmäls efteråt hamnar sist.
+            Tryck <Name>Lotta startordning</Name> per klass och storlek. Lottningen går bara att göra en gång, så vänta
+            tills anmälningarna är inne, och ekipage som anmäls efteråt hamnar sist. Lottningen ger startnumren. Ändra
+            ordningen om du behöver, välj pris och rosett (ett antal eller avböj) och tryck{" "}
+            <Name>Publicera startlista</Name>. Först då kan sekreteraren starta klassen.
           </p>
         </Step>
         <Step title="Skriv ut listor">
