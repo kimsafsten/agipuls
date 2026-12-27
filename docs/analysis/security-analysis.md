@@ -86,6 +86,9 @@ password, and `DELETE` on the account answered 405. The fix:
   the account still exists and that the stamp is the same.
 - Resetting the password changes the stamp. An admin can also delete the account, which removes its class locks.
   Renaming it keeps the sessions.
+- The check is called from `OnTokenValidated` in `Program.cs`, which the unit tests of `AccountSession` do not reach.
+  `session-ended.cy.ts` covers it against the real API and database, in the `e2e` job (#229): a token from before a
+  password reset or a deletion gets 401, and one from before a rename does not. Removing the call makes the test fail.
 
 What remains:
 
