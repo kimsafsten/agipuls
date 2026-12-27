@@ -6,6 +6,7 @@ import { awardsFrom, UNSET_CHOICES, type AwardChoices } from "@/components/Award
 import ClassAwards from "@/components/ClassAwards";
 import DraftAwards from "@/components/DraftAwards";
 import LoadError from "@/components/LoadError";
+import ReorderHint from "@/components/ReorderHint";
 import Skeleton from "@/components/Skeleton";
 import SortableList from "@/components/SortableList";
 import Struck from "@/components/Struck";
@@ -237,11 +238,19 @@ export default function StartList({
       {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
 
       {canReorder && (
-        <p className="mt-2 text-sm text-gray-600">
-          {canEdit
-            ? "Dra i handtaget eller använd pilarna för att ändra startordningen. Startnumren följer ordningen tills startlistan publiceras."
-            : "Dra i handtaget eller använd pilarna för att ändra löpordningen. Startnumren ändras inte."}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3">
+          <ReorderHint>
+            {canEdit
+              ? "Dra i handtaget eller använd pilarna för att ändra startordningen."
+              : "Dra i handtaget eller använd pilarna för att ändra löpordningen."}
+          </ReorderHint>
+          {/* What happens to the numbers is about the list itself, so it stays on the screen. */}
+          <p className="text-sm text-gray-600">
+            {canEdit
+              ? "Startnumren följer ordningen tills startlistan publiceras."
+              : "Startnumren ändras inte."}
+          </p>
+        </div>
       )}
       {moveError && (
         <p role="alert" className="mt-2 text-sm text-red-700">
