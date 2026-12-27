@@ -63,6 +63,7 @@ describe("NavMenu", () => {
     expect(links()).toEqual([
       ["Tävlingar", "/admin"],
       ["Sekreterarkonton", "/admin/settings"],
+      ["Guide", "/guide"],
       ["Publik vy", "/"],
     ]);
     expect(screen.getByRole("button", { name: "Logga ut" })).toBeInTheDocument();
@@ -75,6 +76,7 @@ describe("NavMenu", () => {
 
     expect(links()).toEqual([
       ["Välj tävling", "/secretary"],
+      ["Guide", "/guide"],
       ["Publik vy", "/"],
     ]);
     expect(screen.getByRole("button", { name: "Logga ut" })).toBeInTheDocument();
@@ -95,10 +97,12 @@ describe("NavMenu", () => {
     ["Admin", "/admin", "Tävlingar", "page"],
     ["Admin", "/admin/competitions/c1/entries", "Tävlingar", "true"],
     ["Admin", "/admin/settings", "Sekreterarkonton", "page"],
+    ["Admin", "/guide", "Guide", "page"],
     ["Admin", "/competitions/c1/results", "Publik vy", "true"],
     ["Admin", "/results", "Publik vy", "true"],
     ["Secretary", "/secretary", "Välj tävling", "page"],
     ["Secretary", "/secretary/class-1", "Välj tävling", "true"],
+    ["Secretary", "/guide", "Guide", "page"],
   ])("marks one link for %s on %s", (role, path, label, current) => {
     if (role) setSession("abc123", role);
     pathname = path;
@@ -140,6 +144,18 @@ describe("NavMenu", () => {
     await userEvent.setup().click(screen.getByRole("link", { name: "Publik vy" }));
 
     expect(navigate).toHaveBeenCalledWith("/");
+  });
+
+  it.each(["Admin", "Secretary"])("opens the guide in a new tab for %s, so that an open class is not left", (role) => {
+    setSession("abc123", role);
+    holdClass();
+    render(<NavMenu />);
+
+    const guide = screen.getByRole("link", { name: "Guide" });
+
+    expect(guide).toHaveAttribute("target", "_blank");
+    expect(guide).toHaveAttribute("rel", "noopener");
+    expect(screen.getByRole("link", { name: "Publik vy" })).not.toHaveAttribute("target");
   });
 
   it("does not ask before \"Välj tävling\", the deliberate way back from a class", async () => {
