@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using AgiPuls.Api.Validation;
@@ -16,7 +17,7 @@ namespace AgiPuls.Api.Controllers
             public static CompetitionDto FromModel(Competition c) => new(c.Id, c.Name, c.Location, c.Date, c.ContactEmail);
         }
 
-        public record CompetitionRequest(string Name, string Location, DateOnly Date, string ContactEmail);
+        public record CompetitionRequest(string Name, string Location, [property: JsonRequired] DateOnly Date, string ContactEmail);
 
         [HttpGet]
         public async Task<ActionResult<IEnumerable<CompetitionDto>>> List()

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using AgiPuls.Api.Scoring;
@@ -65,15 +66,15 @@ namespace AgiPuls.Api.Controllers
 
         public record ClassResultsDto(ResultClassInfoDto ClassInfo, IReadOnlyList<ResultEntryDto> Entries);
 
-        public record DeltaRequest(int Delta);
+        public record DeltaRequest([property: JsonRequired] int Delta);
 
-        public record SetDisqualifiedRequest(bool IsDisqualified, string RowVersion);
+        public record SetDisqualifiedRequest([property: JsonRequired] bool IsDisqualified, string RowVersion);
 
         public record SetTimeRequest(decimal? TimeSeconds, string RowVersion);
 
-        public record SetCompletedRequest(bool IsCompleted, string RowVersion);
+        public record SetCompletedRequest([property: JsonRequired] bool IsCompleted, string RowVersion);
 
-        public record SetAttendanceRequest(AttendanceStatus AttendanceStatus, string RowVersion);
+        public record SetAttendanceRequest([property: JsonRequired] AttendanceStatus AttendanceStatus, string RowVersion);
 
         [HttpGet("classes/{classId}/results")]
         public async Task<ActionResult<ClassResultsDto>> GetClassResults(Guid classId)

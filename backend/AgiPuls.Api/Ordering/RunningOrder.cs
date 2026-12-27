@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AgiPuls.Api.Data;
 using AgiPuls.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -5,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AgiPuls.Api.Ordering;
 
 // NewPosition is 1-based: 1 puts the entry first in the running order.
-public record MoveEntryRequest(Guid EntryId, int NewPosition);
+public record MoveEntryRequest([property: JsonRequired] Guid EntryId, [property: JsonRequired] int NewPosition);
 
 // The class's entries in running order after a move.
 public record RunningOrderDto(IReadOnlyList<Guid> EntryIds);

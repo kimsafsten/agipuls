@@ -14,7 +14,7 @@ namespace AgiPuls.Api.Controllers
     public class ClassLifecycleController(AgiPulsDbContext db, TimeProvider timeProvider)
         : OrganizerScopedControllerBase(db)
     {
-        public record StartClassRequest(int CourseLength, decimal ReferenceTime);
+        public record StartClassRequest([property: JsonRequired] int CourseLength, [property: JsonRequired] decimal ReferenceTime);
 
         [HttpPost("classes/{classId}/start")]
         [Authorize(Roles = "Secretary")]
