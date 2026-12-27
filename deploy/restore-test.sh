@@ -9,6 +9,9 @@
 set -euo pipefail
 umask 077
 
+# Uses the age from ~/bin, see backup.sh.
+PATH="$HOME/bin:$PATH"
+
 key="${1:-}"
 mode="${2:-}"
 [ -f "$key" ] || { echo "Usage: bash restore-test.sh <private key file> [--offsite]" >&2; exit 2; }

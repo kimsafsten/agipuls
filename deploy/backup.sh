@@ -3,6 +3,11 @@
 set -euo pipefail
 umask 077
 
+# The age release from deploy/README.md lives in ~/bin, which cron and a shell opened
+# before ~/bin was made do not look in. It goes first, so it wins over an older age
+# from the package manager.
+PATH="$HOME/bin:$PATH"
+
 dir="$HOME/backups/agipuls"
 file="agipuls-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
 
