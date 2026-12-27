@@ -315,7 +315,7 @@ What remains:
 | H6. Fixed. The earlier hosting was still around: `agipuls.vercel.app` answered, production CORS still allowed it, and the paused API on Render may still have held the database password. Now the Vercel project and the Render service are deleted and the origin is removed from the API | `appsettings.Production.json`, Vercel, Render | #200 |
 | H7. The deploy does not ask for newer base images (`--pull`), and nothing rebuilds them between merges | `remote-deploy.sh` | #201 |
 | H8. A new controller is open to anyone unless it is given `[Authorize]`. A fallback policy would make closed the default | `Program.cs` | #202 |
-| H9. The database backups are unencrypted and lie only on the same server as the app | `backup.sh` | #203 |
+| H9. Fixed. The database backups were unencrypted and lay only on the same server as the app, so a break-in there, or a lost disk, gave away or lost every backup. Now each dump is encrypted with a public key, and only that key is on the server. A copy goes to a private bucket outside the server, and a rule there deletes it after 30 days | `backup.sh`, `restore-test.sh`, `deploy/README.md` | #203 |
 | H10. There is no `SECURITY.md`, and private vulnerability reporting is off, so a finder has no private way to report | GitHub settings | #204 |
 
 ## Already tracked

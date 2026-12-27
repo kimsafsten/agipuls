@@ -40,4 +40,5 @@ WHERE "HandlerId" IN ('00000000-0000-0000-0000-000000000000');
 To correct a name, update `"Name"` only.
 
 Note the date and the row ids somewhere outside this repository. After restoring a backup, run the updates again. The
-automatic anonymization catches up by itself. Backups made before the request disappear after about 30 days.
+automatic anonymization catches up by itself. Backups made before the request disappear after about 30 days, both on
+the server and in the bucket.

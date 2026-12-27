@@ -53,7 +53,9 @@ upcoming or less than 10 days old gets their name replaced by initials and their
 - The reset email goes through the mail relay of the server's host, HostUp, so the organizer's address and the link
   pass through it. The logs hold neither the address nor the link.
 - The app runs on a rented server. Backups of the database are kept there for about 30 days, see
-  [deploy/README.md](../deploy/README.md). They still contain what has since been anonymized.
+  [deploy/README.md](../deploy/README.md). They are encrypted, and the key to read them is not on the server. A copy
+  is also kept for 30 days in a private bucket at Cloudflare R2, placed in Europe. The backups still contain what has
+  since been anonymized.
 
 ## Not in place yet
 
@@ -61,4 +63,3 @@ upcoming or less than 10 days old gets their name replaced by initials and their
 - A record of processing activities.
 - A written balancing test for the legitimate interest.
 - A routine for reporting a personal data breach within 72 hours.
-- Encrypted backups (#203).
