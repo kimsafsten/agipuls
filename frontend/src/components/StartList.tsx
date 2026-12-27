@@ -100,10 +100,11 @@ export default function StartList({
   );
   const hasGeneratedStartOrder = data?.entries.every((entry) => entry.isStruck || entry.startNumber !== null) ?? false;
   const canGenerate = canEdit && !isDrawn && !isSubmitting;
-  // Only while the class can still be published and is still empty: a late entry or the publish makes it untrue.
-  const showDrewNothing = drewNothing && canEdit && data?.entries.length === 0;
   // Not while a move is being saved: published first, the move would no longer change the numbers.
   const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting && !moving;
+  // Only while the class can be published as it is and is still empty: a late entry, the publish or an unfinished
+  // award choice makes it untrue, and the reason under the buttons says what is missing then.
+  const showDrewNothing = drewNothing && canPublish && data?.entries.length === 0;
   // Why a button can't be used is written out under the buttons, not only in a tooltip: a tablet has no
   // pointer to hover with. A reason that applies to both buttons is written once. Nothing is written while
   // a request is under way: the buttons are only disabled for a moment then.
@@ -124,8 +125,13 @@ export default function StartList({
   }
 
   async function handleGenerate() {
-    // The draw can't be redone, so it is asked about first.
-    if (!confirm("Startordningen kan bara lottas en gång. Anmälningar som läggs till efteråt hamnar sist. Vill du lotta nu?")) {
+    // The draw can't be redone, so it is asked about first. With nobody entered nothing is numbered, so the
+    // question says that instead of claiming a one-shot draw.
+    const question =
+      data?.entries.length === 0
+        ? "Det finns inga anmälningar att lotta, så inga startnummer delas ut. Anmälningar som läggs till efteråt hamnar sist. Vill du lotta ändå?"
+        : "Startordningen kan bara lottas en gång. Anmälningar som läggs till efteråt hamnar sist. Vill du lotta nu?";
+    if (!confirm(question)) {
       return;
     }
 
