@@ -67,7 +67,11 @@ namespace AgiPuls.Api.Controllers
 
         public record UpdateClassRequest([property: JsonRequired] Guid RuleSetId, string? JudgeName, string? CustomLevelName);
 
-        public record UpdateClassGroupRequest(IReadOnlyList<Guid> Ids, [property: JsonRequired] Guid RuleSetId, string? JudgeName, string? CustomLevelName);
+        public record UpdateClassGroupRequest(
+            IReadOnlyList<Guid> Ids,
+            [property: JsonRequired] Guid RuleSetId,
+            string? JudgeName,
+            string? CustomLevelName);
 
         public record AddSizeRequest([property: JsonRequired] SizeCategory SizeCategory);
 

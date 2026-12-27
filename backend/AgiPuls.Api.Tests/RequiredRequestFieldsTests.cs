@@ -66,6 +66,8 @@ public class RequiredRequestFieldsTests(ApiFactory factory) : IClassFixture<ApiF
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains(field, await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        // Quoted, as the message has it ("missing required properties including: 'type'"): the bare name
+        // would match the "type" member that every 400 body has.
+        Assert.Contains($"'{field}'", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 }
