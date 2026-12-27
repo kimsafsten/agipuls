@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { apiFetch, ApiError, CLASS_LOCKED_EVENT, NetworkError, REQUEST_TIMEOUT_MS } from "@/lib/api";
+import { apiFetch, ApiError, CLASS_LOCKED_EVENT, isSignedOut, NetworkError, REQUEST_TIMEOUT_MS } from "@/lib/api";
 import { clearSession, getRole, getToken, setSession } from "@/lib/auth";
 import { setOnline, useOnline } from "@/lib/connection";
 import { getDeviceId } from "@/lib/device";
@@ -273,5 +273,19 @@ describe("apiFetch", () => {
 
       expect(assign).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("isSignedOut", () => {
+  it("is true for a 401 only", () => {
+    expect(isSignedOut(new ApiError(401, ""))).toBe(true);
+    expect(isSignedOut(new ApiError(403, ""))).toBe(false);
+    expect(isSignedOut(new ApiError(409, ""))).toBe(false);
+  });
+
+  it("is false for a request that got no answer and for other errors", () => {
+    expect(isSignedOut(new NetworkError())).toBe(false);
+    expect(isSignedOut(new Error("boom"))).toBe(false);
+    expect(isSignedOut(undefined)).toBe(false);
   });
 });

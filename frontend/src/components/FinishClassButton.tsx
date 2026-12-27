@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError, apiFetch, NetworkError } from "@/lib/api";
+import { ApiError, apiFetch, isSignedOut, NetworkError, SIGNED_OUT_CHANGE_MESSAGE } from "@/lib/api";
 import { formatSeconds } from "@/lib/parseDecimal";
 
 const UNSAVED_TIME_ID = "finish-class-unsaved-time";
@@ -74,6 +74,11 @@ export default function FinishClassButton({
       await onFinished();
     } catch (err) {
       setConfirming(false);
+      if (isSignedOut(err)) {
+        // Nothing to refetch: it would be refused too.
+        setError(SIGNED_OUT_CHANGE_MESSAGE);
+        return;
+      }
       if (err instanceof ApiError && err.status === 409) {
         setError("Klassen kan inte avslutas just nu. Uppdaterar…");
       } else if (err instanceof NetworkError) {

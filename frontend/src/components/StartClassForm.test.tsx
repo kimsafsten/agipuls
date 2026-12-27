@@ -128,6 +128,20 @@ describe("StartClassForm", () => {
     expect(screen.getByRole("button", { name: "Ändra" })).toBeDisabled();
   });
 
+  it("says that the session has ended on a 401 and returns to the form", async () => {
+    vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(401, ""));
+    const user = userEvent.setup();
+    render(<StartClassForm classId="class-1" onStarted={vi.fn()} />);
+
+    await fillAndReview(user, "120", "35,5");
+    await user.click(screen.getByRole("button", { name: "Ja, starta klassen" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Du har loggats ut. Skriv upp ändringen och ladda om sidan.");
+    expect(alert).not.toHaveTextContent(/kunde inte starta/i);
+    expect(screen.getByLabelText(/banlängd/i)).toBeInTheDocument();
+  });
+
   it("explains a 409 and returns to the form", async () => {
     vi.mocked(apiFetch).mockRejectedValueOnce(new ApiError(409, "Conflict"));
     const user = userEvent.setup();

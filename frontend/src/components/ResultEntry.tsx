@@ -9,7 +9,7 @@ import ReorderHint from "@/components/ReorderHint";
 import ResultControls, { type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
 import Struck from "@/components/Struck";
-import { ApiError, apiFetch, NetworkError } from "@/lib/api";
+import { ApiError, apiFetch, isSignedOut, NetworkError, SIGNED_OUT_CHANGE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
 import type { ClassResultsDto, ResultClassInfoDto, ResultDto, ResultEntryDto } from "@/lib/secretary";
@@ -264,7 +264,11 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         });
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+      if (isSignedOut(err)) {
+        // Nothing is refetched: it would be refused too. The typed time is still in the field.
+        // Only a time is something to write down; the other actions are single taps.
+        setError(action.type === "time" ? SIGNED_OUT_MESSAGE : SIGNED_OUT_CHANGE_MESSAGE);
+      } else if (err instanceof ApiError && err.status === 409) {
         setError(
           "Resultatet har ändrats av någon annan eller av en sparning som inte bekräftades, anmälan har strukits eller klassen är låst. Uppdaterar…",
         );

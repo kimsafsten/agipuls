@@ -463,6 +463,36 @@ describe("ResultEntry", () => {
     await waitFor(() => expect(getCalls().length).toBeGreaterThanOrEqual(2));
   });
 
+  it("says that the session has ended and keeps the typed time when the save is refused with a 401", async () => {
+    mockApi(makeData(), new ApiError(401, ""));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.type(await screen.findByLabelText("Tid (sekunder)"), "32,5");
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Du har loggats ut. Skriv upp tiden, ladda om sidan och bekräfta att du lämnar den.");
+    expect(alert).not.toHaveTextContent(/kunde inte spara/i);
+    expect(screen.getByLabelText("Tid (sekunder)")).toHaveValue("32,5");
+    expect(hasUnsavedChanges()).toBe(true);
+    // The class is not refetched: that would be refused too.
+    expect(getCalls()).toHaveLength(1);
+  });
+
+  it("does not ask for a time to be written down when a count is refused with a 401", async () => {
+    mockApi(makeData(), new ApiError(401, ""));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Öka 5-fel" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Du har loggats ut. Skriv upp ändringen och ladda om sidan.");
+    expect(alert).not.toHaveTextContent(/tiden/i);
+    expect(counterValue("5-fel")).toHaveTextContent("0");
+  });
+
   it("shows a generic error for other failures and keeps the count", async () => {
     mockApi(makeData(), new Error("boom"));
     const user = userEvent.setup();
@@ -1497,6 +1527,18 @@ describe("ResultEntry running order", () => {
     await user.click(screen.getByRole("button", { name: "Flytta Rex uppåt" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Klassen har ändrats eller så har hunden redan gått");
+    expect((await dogsInOrder())[0]).toContain("Buster");
+  });
+
+  it("puts the old order back and says that the session has ended on a 401", async () => {
+    mockMove(makeData(), new ApiError(401, ""));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    await user.click(screen.getByRole("button", { name: "Flytta Rex uppåt" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Du har loggats ut. Skriv upp ändringen och ladda om sidan.");
     expect((await dogsInOrder())[0]).toContain("Buster");
   });
 

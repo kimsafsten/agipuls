@@ -211,6 +211,17 @@ describe("ReferenceTime", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/ingen anslutning.*inte bekräftad/i);
   });
 
+  it("says that the session has ended on a 401, and does not refetch", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new ApiError(401, ""));
+    const { user, onChanged } = renderReferenceTime();
+
+    await user.click(button("Fastställ referenstid"));
+    await user.click(button("Ja, fastställ"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Du har loggats ut. Skriv upp ändringen och ladda om sidan.");
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
   it("refetches when the server says the class has changed", async () => {
     vi.mocked(apiFetch).mockRejectedValue(new ApiError(409, "Conflict"));
     const { user, onChanged } = renderReferenceTime();
