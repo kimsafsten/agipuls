@@ -33,7 +33,7 @@ public partial class EntriesControllerTests
         return stream.ToArray();
     }
 
-    private static IFormFile AsUpload(byte[] bytes) =>
+    private static FormFile AsUpload(byte[] bytes) =>
         new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "entries.xlsx");
 
     // Changes the XML of the sheet, for what ClosedXML can't or won't write itself.

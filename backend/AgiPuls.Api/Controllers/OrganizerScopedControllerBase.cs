@@ -34,7 +34,10 @@ namespace AgiPuls.Api.Controllers
             }
 
             // A missing or malformed header gives Guid.Empty, which never matches a holder.
-            Guid.TryParse(Request.Headers[DeviceIdHeader].ToString(), out var deviceId);
+            if (!Guid.TryParse(Request.Headers[DeviceIdHeader].ToString(), out var deviceId))
+            {
+                deviceId = Guid.Empty;
+            }
 
             var classLock = await Db.ClassLocks.AsNoTracking().SingleOrDefaultAsync(l => l.ClassId == classId);
             return classLock is not null && classLock.IsHeldByAnother(deviceId, now)

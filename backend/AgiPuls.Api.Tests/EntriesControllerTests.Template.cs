@@ -28,7 +28,7 @@ public partial class EntriesControllerTests
         Assert.Equal(classId, Assert.Single(db.Entries).ClassId);
     }
 
-    private static IFormFile FillInTemplate(string[] values)
+    private static FormFile FillInTemplate(string[] values)
     {
         using var workbook = new XLWorkbook(Path.Combine(AppContext.BaseDirectory, "anmalningsmall.xlsx"));
         var worksheet = workbook.Worksheets.First();
