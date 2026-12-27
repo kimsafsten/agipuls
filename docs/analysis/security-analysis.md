@@ -244,12 +244,14 @@ What remains:
 #### H4: protecting `main`
 
 A repository ruleset named "Protect main" applies to `main`. It is set in the repository settings, so it is not in the
-code. It holds:
+code. A copy of it is saved in `docs/analysis/ruleset-protect-main.json`, so it can be recreated (Settings, Rules,
+Rulesets, Import a ruleset) if it is lost or the repository is made public again. The copy is not applied by itself,
+so it must be updated when the ruleset is changed. It holds:
 
 - A change reaches `main` only through a pull request. No approval is required, since there is one developer.
 - The checks `Backend tests`, `Frontend build` and `End-to-end tests` must pass. These are the jobs the deploy waits
-  for. `SonarCloud analysis` is not required: it is not a test of the app, and SonarCloud is to be dropped, since its
-  free plan only covers public repositories.
+  for. `SonarCloud analysis` is not required: it is not a test of the app, and SonarCloud is to be dropped because
+  the repository is going to be made private (#298).
 - Force pushes and deletion of `main` are blocked.
 - There is no list of exceptions, so the rules apply to the repository's admin too.
 
@@ -268,6 +270,8 @@ What remains:
   change that broke the combination stays on `main` until someone fixes it.
 - The rules can be switched off by anyone with admin rights, and that is how a hotfix has to be pushed in an
   emergency.
+- The checks are matched by name only, so any app that can post a commit status with one of these names would satisfy
+  the rule. Only the repository's owner and installed apps can do that, which is acceptable with one developer.
 
 #### Password reset (#101)
 
@@ -303,7 +307,7 @@ What remains:
 | S4. Fixed. Signing in with a name that does not exist was answered in about 5 ms, and with an existing account in about 53 ms, since only an existing account had a password hash to check. A caller could tell which accounts exist, which made S1 easier. Now an unknown name is checked against a dummy hash, so it costs the same. See below | `AuthController.cs` | #193 |
 | S5. Fixed. Only sign-in and registration were rate limited. The public pages, which anyone can call, had no limit, and a client could tell the response cache to step aside with a request header, so one client could send every request on to the database of a small server. Now an address may make 600 requests a minute to the public pages, and the cache ignores those request headers. See below | `PublicController.cs`, `RateLimitPolicies.cs`, `Program.cs` | #194 |
 | S6. Fixed. What an organizer types was not limited. A competition name of 1 MB was accepted and then served on the public list. The contact email was not checked to be an email address, and goes into a public `mailto:` link. A class could be made with a type or level that does not exist. A birth year of `0000` in an import answered 500. Now every text has a maximum length, the contact email has to be an address, type and level are checked, and no birth date before 1900 is accepted. See below | `CompetitionsController.cs`, `ClassesController.cs`, `EntriesController.cs`, `InputLimits.cs` | #195 |
-| H4. Fixed while the repository is public. `main` had no branch protection, and a push to it deploys to production. Now a ruleset requires a pull request and passing checks, and blocks force pushes and deletion, for everyone. A private repository on the free plan gets no enforced rules, so the fix does not hold once the repository is made private. See below | GitHub settings | #198, #295, #296 |
+| H4. Fixed while the repository is public. `main` had no branch protection, and a push to it deploys to production. Now a ruleset requires a pull request and passing checks, and blocks force pushes and deletion, for everyone. A private repository on the free plan gets no enforced rules, so the fix does not hold once the repository is made private. See below | GitHub settings | #198, #295, #296, #298 |
 | H5. CI installs the newest SonarScanner at every run, and that job holds `SONAR_TOKEN` | `ci.yml` | #199 |
 | H6. The earlier hosting is still around: `agipuls.vercel.app` answers, production CORS still allows it, and the paused API on Render may still hold the database password | `appsettings.Production.json`, Vercel, Render | #200 |
 | H7. The deploy does not ask for newer base images (`--pull`), and nothing rebuilds them between merges | `remote-deploy.sh` | #201 |
