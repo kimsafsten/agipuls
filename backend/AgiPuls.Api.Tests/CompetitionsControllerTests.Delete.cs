@@ -32,19 +32,25 @@ public partial class CompetitionsControllerTests
         return classes;
     }
 
-    private static async Task AddEntryAsync(AgiPulsDbContext db, Guid classId, bool withResult)
+    private static async Task<Dog> AddEntryAsync(
+        AgiPulsDbContext db, Guid classId, bool withResult = false, bool isStruck = false, Dog? dog = null)
     {
-        var handler = new Handler { Name = "Hanna", Email = "hanna@example.com" };
-        var dog = new Dog { Name = "Rex", Breed = "Border collie", HandlerId = handler.Id, Handler = handler };
-        var entry = new Entry { DogId = dog.Id, ClassId = classId };
+        if (dog is null)
+        {
+            var handler = new Handler { Name = "Hanna", Email = "hanna@example.com" };
+            dog = new Dog { Name = "Rex", Breed = "Border collie", HandlerId = handler.Id, Handler = handler };
+            db.Dogs.Add(dog);
+        }
+
+        var entry = new Entry { DogId = dog.Id, ClassId = classId, IsStruck = isStruck };
         if (withResult)
         {
             entry.Result = new Result { EntryId = entry.Id };
         }
 
-        db.Dogs.Add(dog);
         db.Entries.Add(entry);
         await db.SaveChangesAsync();
+        return dog;
     }
 
     [Fact]
@@ -111,6 +117,74 @@ public partial class CompetitionsControllerTests
         Assert.Equal(5, await db.Classes.CountAsync());
         Assert.Single(await db.Entries.ToListAsync());
         Assert.Equal(withResult ? 1 : 0, await db.Results.CountAsync());
+    }
+
+    [Fact]
+    public async Task Delete_WithAnActiveEntryAmongStruckOnes_ReturnsConflictAndDeletesNothing()
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+        var id = await CreateCompetitionAsync(controller);
+        var classes = await AddClassesAsync(db, id);
+        await AddEntryAsync(db, classes[0].Id, isStruck: true);
+        await AddEntryAsync(db, classes[1].Id);
+
+        var result = await controller.Delete(id);
+
+        Assert.IsType<ConflictObjectResult>(result);
+        Assert.Single(await db.Competitions.ToListAsync());
+        Assert.Equal(2, await db.Entries.CountAsync());
+        Assert.Equal(2, await db.Handlers.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_WithOnlyStruckEntries_RemovesEverythingTheyLeaveBehind(bool withResult)
+    {
+        using var db = CreateDb();
+        var controller = CreateController(db, Guid.NewGuid());
+        var id = await CreateCompetitionAsync(controller);
+        var classes = await AddClassesAsync(db, id);
+        await AddEntryAsync(db, classes[0].Id, withResult, isStruck: true);
+        await AddEntryAsync(db, classes[1].Id, withResult, isStruck: true);
+
+        var result = await controller.Delete(id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Empty(await db.Competitions.ToListAsync());
+        Assert.Empty(await db.Classes.ToListAsync());
+        Assert.Empty(await db.Entries.ToListAsync());
+        Assert.Empty(await db.Results.ToListAsync());
+        Assert.Empty(await db.Dogs.ToListAsync());
+        Assert.Empty(await db.Handlers.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Delete_WithOnlyStruckEntries_KeepsTheRowsOfOtherCompetitions()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var controller = CreateController(db, organizerId);
+        var doomed = await CreateCompetitionAsync(controller);
+        var kept = await CreateCompetitionAsync(controller);
+        var doomedClasses = await AddClassesAsync(db, doomed);
+        var keptClasses = await AddClassesAsync(db, kept);
+        await AddEntryAsync(db, doomedClasses[0].Id, isStruck: true);
+        var keptDog = await AddEntryAsync(db, keptClasses[0].Id, withResult: true);
+        // The same dog is entered in both, which the app does not do on its own, so nothing that
+        // the kept competition still uses may go.
+        await AddEntryAsync(db, doomedClasses[1].Id, isStruck: true, dog: keptDog);
+
+        var result = await controller.Delete(doomed);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(kept, (await db.Competitions.SingleAsync()).Id);
+        Assert.Equal(5, await db.Classes.CountAsync());
+        Assert.Equal(keptClasses[0].Id, (await db.Entries.SingleAsync()).ClassId);
+        Assert.Equal(1, await db.Results.CountAsync());
+        Assert.Equal(keptDog.Id, (await db.Dogs.SingleAsync()).Id);
+        Assert.Equal(keptDog.HandlerId, (await db.Handlers.SingleAsync()).Id);
     }
 
     [Fact]

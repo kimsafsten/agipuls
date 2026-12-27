@@ -26,8 +26,16 @@ import { countLabel } from "@/lib/countLabel";
 
 const groupKeyOf = (c: ClassDto) => `${c.type}-${c.level}-${c.customLevelName}`;
 
-const HAS_ENTRIES_MESSAGE = "Kan inte tas bort eftersom den har anmälningar. Ta först bort anmälningarna.";
+// Struck entries do not block a delete, they go with it. Only the active ones do, and they can be struck.
+const HAS_ENTRIES_MESSAGE = "Kan inte tas bort eftersom den har aktiva anmälningar. Stryk dem först.";
 const SIZE_EXISTS_MESSAGE = "Klassen har redan den storleken. Listan har uppdaterats.";
+
+// The struck entries are deleted with what is deleted, and with them what is needed to refund the fees.
+// The organizer says in this question that the refunds are done. Empty when there is nothing to warn about.
+function refundQuestion(subject: string, struckCount: number) {
+  if (struckCount === 0) return "";
+  return `\n\n${subject} har ${countLabel(struckCount, "struken anmälan", "strukna anmälningar")}. Strukna anmälningar raderas när den tas bort, och därmed även uppgifterna du behöver för att återbetala. Har alla fått pengarna tillbaka?`;
+}
 
 // conflictMessage says what a 409 means for the request that failed.
 function describeActionError(err: unknown, conflictMessage: string) {
@@ -44,8 +52,12 @@ type ClassDto = {
   judgeName: string;
   status: number;
   entryCount: number;
+  // Not counted in entryCount.
+  struckEntryCount: number;
   isDrawn: boolean;
 };
+
+const struckCountOf = (list: ClassDto[]) => list.reduce((sum, c) => sum + c.struckEntryCount, 0);
 
 export default function EditCompetitionPage() {
   const { id } = useParams<{ id: string }>();
@@ -114,7 +126,8 @@ export default function EditCompetitionPage() {
 
   async function handleDeleteCompetition(name: string, classCount: number) {
     const contents = classCount > 0 ? ` och ${countLabel(classCount, "klass", "klasser")}` : "";
-    if (!confirm(`Ta bort tävlingen "${name}"${contents}? Det går inte att ångra.`)) {
+    const refund = refundQuestion("Tävlingen", struckCountOf(classes ?? []));
+    if (!confirm(`Ta bort tävlingen "${name}"${contents}? Det går inte att ångra.${refund}`)) {
       return;
     }
 
@@ -139,7 +152,8 @@ export default function EditCompetitionPage() {
   }
 
   async function handleDeleteGroup(group: ClassDto[], groupKey: string, label: string) {
-    if (!confirm(`Ta bort klassen ${label} med alla storlekar? Det går inte att ångra.`)) {
+    const refund = refundQuestion("Klassen", struckCountOf(group));
+    if (!confirm(`Ta bort klassen ${label} med alla storlekar? Det går inte att ångra.${refund}`)) {
       return;
     }
 
@@ -152,7 +166,8 @@ export default function EditCompetitionPage() {
   }
 
   async function handleDeleteSize(c: ClassDto, label: string, sizeLabel: string | undefined) {
-    if (!confirm(`Ta bort storleken ${sizeLabel} i klassen ${label}? Det går inte att ångra.`)) {
+    const refund = refundQuestion("Storleken", c.struckEntryCount);
+    if (!confirm(`Ta bort storleken ${sizeLabel} i klassen ${label}? Det går inte att ångra.${refund}`)) {
       return;
     }
 
@@ -384,7 +399,7 @@ export default function EditCompetitionPage() {
           Ta bort tävling
         </button>
         <p className="mt-2 text-sm text-gray-600">
-          Går bara att ta bort om inga anmälningar finns. Det går inte att ångra.
+          Går att ta bort när alla anmälningar är strukna och återbetalade. Det går inte att ångra.
         </p>
       </div>
     </div>

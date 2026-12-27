@@ -29,7 +29,8 @@ The analysis was carried out with Claude Code, an AI assistant.
 - Parallel counter taps are all counted, also for different dogs in the same class on PostgreSQL.
 - An unpublished start order cannot be read on the public endpoints.
 - Struck and not arrived dogs are left out of placements and awards.
-- A class or competition with entries cannot be deleted.
+- A class or competition with active entries cannot be deleted. Struck entries do not block it: they are deleted with it,
+  together with their dogs and handlers, and the page asks the organizer to confirm that the fees are refunded (#186).
 - The start order keeps one handler's dogs apart.
 
 ## Findings
@@ -50,7 +51,7 @@ suite did not show this.
 | The import silently drops a row without a class, and accepts a row without handler name or email | `EntriesController.Import` | #183 |
 | A missing column in the import is reported as an invalid file | Admin, entries | #184 |
 | A late entry is silently left out of a picked class that does not have the dog's size | `AddEntryForm.tsx` | #185 |
-| "Ta först bort anmälningarna" asks for something that cannot be done | Admin, competition | #186 |
+| "Ta först bort anmälningarna" asks for something that cannot be done. Resolved in #186: struck entries no longer block a delete | Admin, competition | #186 |
 | An automatic disqualification can be removed while the three refusals remain, and the run is then ranked | `ResultsController.SetDisqualified` | #187 |
 | An empty class can be published. That cannot be undone, and dogs added afterwards are numbered without a draw | `StartListController.Publish` | #173 |
 

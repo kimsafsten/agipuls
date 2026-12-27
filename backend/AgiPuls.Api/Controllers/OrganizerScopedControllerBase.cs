@@ -60,9 +60,50 @@ namespace AgiPuls.Api.Controllers
             return classEntity is not null && await OwnsCompetition(classEntity.CompetitionId) ? classEntity : null;
         }
 
-        // A class with entries can't be deleted. A result always belongs to an entry, so this covers results too.
-        protected async Task<bool> AnyEntriesAsync(List<Guid> classIds) =>
-            await Db.Entries.AnyAsync(e => classIds.Contains(e.ClassId));
+        // A class with an active entry can't be deleted. Struck entries don't block it: they go with the class,
+        // see RemoveStruckEntriesAsync. A result always belongs to an entry, so this covers results too.
+        protected async Task<bool> AnyActiveEntriesAsync(List<Guid> classIds) =>
+            await Db.Entries.AnyAsync(e => classIds.Contains(e.ClassId) && !e.IsStruck);
+
+        // Marks the entries of the classes (all struck, once AnyActiveEntriesAsync is false) for removal, with their results, and the dogs and handlers
+        // that no other entry needs. The database does not cascade these (an entry's dog is Restrict), and
+        // handlers and dogs stay within one competition, so this leaves no personal data behind.
+        protected async Task RemoveStruckEntriesAsync(List<Guid> classIds)
+        {
+            var entries = await Db.Entries
+                .Include(e => e.Result)
+                .Include(e => e.Dog)
+                .Where(e => classIds.Contains(e.ClassId))
+                .ToListAsync();
+
+            var dogIds = entries.Select(e => e.DogId).Distinct().ToList();
+            var dogsUsedElsewhere = await Db.Entries
+                .Where(e => dogIds.Contains(e.DogId) && !classIds.Contains(e.ClassId))
+                .Select(e => e.DogId)
+                .Distinct()
+                .ToListAsync();
+            var dogs = entries
+                .Select(e => e.Dog!)
+                .DistinctBy(d => d.Id)
+                .Where(d => !dogsUsedElsewhere.Contains(d.Id))
+                .ToList();
+
+            var removedDogIds = dogs.Select(d => d.Id).ToList();
+            var handlerIds = dogs.Select(d => d.HandlerId).Distinct().ToList();
+            var handlersUsedElsewhere = await Db.Dogs
+                .Where(d => handlerIds.Contains(d.HandlerId) && !removedDogIds.Contains(d.Id))
+                .Select(d => d.HandlerId)
+                .Distinct()
+                .ToListAsync();
+            var handlers = await Db.Handlers
+                .Where(h => handlerIds.Contains(h.Id) && !handlersUsedElsewhere.Contains(h.Id))
+                .ToListAsync();
+
+            Db.Results.RemoveRange(entries.Where(e => e.Result is not null).Select(e => e.Result!));
+            Db.Entries.RemoveRange(entries);
+            Db.Dogs.RemoveRange(dogs);
+            Db.Handlers.RemoveRange(handlers);
+        }
 
         // Shared by the admin's and the secretary's move endpoints; they differ only in which
         // class status they allow. The move itself is RunningOrderMover.MoveAsync; this only maps

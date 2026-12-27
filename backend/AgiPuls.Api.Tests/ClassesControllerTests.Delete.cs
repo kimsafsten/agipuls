@@ -9,19 +9,25 @@ namespace AgiPuls.Api.Tests;
 // Deleting a class group, deleting a single size and adding a size back.
 public partial class ClassesControllerTests
 {
-    private static async Task AddEntryAsync(AgiPulsDbContext db, Guid classId, bool withResult = false, bool isStruck = false, int? startNumber = null)
+    private static async Task<Dog> AddEntryAsync(
+        AgiPulsDbContext db, Guid classId, bool withResult = false, bool isStruck = false, int? startNumber = null, Dog? dog = null)
     {
-        var handler = new Handler { Name = "Hanna", Email = "hanna@example.com" };
-        var dog = new Dog { Name = "Rex", Breed = "Border collie", HandlerId = handler.Id, Handler = handler };
+        if (dog is null)
+        {
+            var handler = new Handler { Name = "Hanna", Email = "hanna@example.com" };
+            dog = new Dog { Name = "Rex", Breed = "Border collie", HandlerId = handler.Id, Handler = handler };
+            db.Dogs.Add(dog);
+        }
+
         var entry = new Entry { DogId = dog.Id, ClassId = classId, IsStruck = isStruck, StartNumber = startNumber };
         if (withResult)
         {
             entry.Result = new Result { EntryId = entry.Id };
         }
 
-        db.Dogs.Add(dog);
         db.Entries.Add(entry);
         await db.SaveChangesAsync();
+        return dog;
     }
 
     private static async Task<List<ClassesController.ClassDto>> CreateGroupAsync(
@@ -83,9 +89,11 @@ public partial class ClassesControllerTests
         Assert.Equal(1, await db.Entries.CountAsync());
     }
 
-    // A struck entry still holds what is needed to refund the fee.
-    [Fact]
-    public async Task Delete_WithOnlyAStruckEntry_ReturnsConflictAndKeepsTheClass()
+    // The organizer confirms in the page that the fees are refunded, since the struck entries go with the class.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_WithOnlyStruckEntries_RemovesTheClassAndWhatTheyLeaveBehind(bool withResult)
     {
         using var db = CreateDb();
         var organizerId = Guid.NewGuid();
@@ -93,15 +101,60 @@ public partial class ClassesControllerTests
         var controller = CreateController(db, organizerId);
         var created = await CreateGroupAsync(controller, competitionId, ruleSetId);
         var xs = created.Single(c => c.SizeCategory == SizeCategory.XS);
+        await AddEntryAsync(db, xs.Id, withResult, isStruck: true);
+        await AddEntryAsync(db, xs.Id, withResult, isStruck: true);
+
+        var result = await controller.Delete(xs.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(4, await db.Classes.CountAsync());
+        Assert.Empty(await db.Entries.ToListAsync());
+        Assert.Empty(await db.Results.ToListAsync());
+        Assert.Empty(await db.Dogs.ToListAsync());
+        Assert.Empty(await db.Handlers.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Delete_WithAStruckEntryAndAnActiveOne_ReturnsConflictAndKeepsEverything()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = await CreateGroupAsync(controller, competitionId, ruleSetId);
+        var xs = created.Single(c => c.SizeCategory == SizeCategory.XS);
+        await AddEntryAsync(db, xs.Id, isStruck: true);
         await AddEntryAsync(db, xs.Id);
-        (await db.Entries.SingleAsync()).IsStruck = true;
-        await db.SaveChangesAsync();
 
         var result = await controller.Delete(xs.Id);
 
         Assert.IsType<ConflictObjectResult>(result);
         Assert.Equal(5, await db.Classes.CountAsync());
-        Assert.Equal(1, await db.Entries.CountAsync());
+        Assert.Equal(2, await db.Entries.CountAsync());
+        Assert.Equal(2, await db.Handlers.CountAsync());
+    }
+
+    // A handler's dog is often entered in several classes. Only the struck entry goes.
+    [Fact]
+    public async Task Delete_OfAStruckEntrysClass_KeepsTheDogAndHandlerOfAnotherEntry()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var created = await CreateGroupAsync(controller, competitionId, ruleSetId);
+        var xs = created.Single(c => c.SizeCategory == SizeCategory.XS);
+        var other = created.Single(c => c.SizeCategory == SizeCategory.S);
+        var dog = await AddEntryAsync(db, xs.Id, isStruck: true);
+        await AddEntryAsync(db, other.Id, withResult: true, dog: dog);
+
+        var result = await controller.Delete(xs.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(other.Id, (await db.Entries.SingleAsync()).ClassId);
+        Assert.Equal(1, await db.Results.CountAsync());
+        Assert.Equal(dog.Id, (await db.Dogs.SingleAsync()).Id);
+        Assert.Equal(dog.HandlerId, (await db.Handlers.SingleAsync()).Id);
     }
 
     [Fact]
@@ -218,6 +271,26 @@ public partial class ClassesControllerTests
 
         Assert.IsType<ConflictObjectResult>(result);
         Assert.Equal(5, await db.Classes.CountAsync());
+    }
+
+    [Fact]
+    public async Task DeleteGroup_WithStruckEntriesInSeveralSizes_RemovesThemWithTheGroup()
+    {
+        using var db = CreateDb();
+        var organizerId = Guid.NewGuid();
+        var (competitionId, ruleSetId) = await SeedCompetitionAndRuleSetAsync(db, organizerId);
+        var controller = CreateController(db, organizerId);
+        var group = await CreateGroupAsync(controller, competitionId, ruleSetId);
+        await AddEntryAsync(db, group.Single(c => c.SizeCategory == SizeCategory.S).Id, isStruck: true);
+        await AddEntryAsync(db, group.Single(c => c.SizeCategory == SizeCategory.L).Id, isStruck: true);
+
+        var result = await controller.DeleteGroup(competitionId, group.Select(c => c.Id).ToArray());
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Empty(await db.Classes.ToListAsync());
+        Assert.Empty(await db.Entries.ToListAsync());
+        Assert.Empty(await db.Dogs.ToListAsync());
+        Assert.Empty(await db.Handlers.ToListAsync());
     }
 
     [Fact]

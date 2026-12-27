@@ -126,14 +126,19 @@ namespace AgiPuls.Api.Controllers
             }
 
             var classes = await Db.Classes.Where(c => c.CompetitionId == id).ToListAsync();
+            var classIds = classes.Select(c => c.Id).ToList();
 
-            if (await AnyEntriesAsync(classes.Select(c => c.Id).ToList()))
+            // A cancelled competition can be deleted once every entry is struck. Its struck entries go
+            // with it, so the organizer must have refunded the fees first; the page asks for that.
+            if (await AnyActiveEntriesAsync(classIds))
             {
-                return Conflict("A competition with entries cannot be deleted.");
+                return Conflict("A competition with active entries cannot be deleted. Strike every entry first.");
             }
 
-            // The classes are removed as tracked rows, so an entry added after the check above
-            // changes a concurrency token and fails the save instead of being deleted with them.
+            await RemoveStruckEntriesAsync(classIds);
+
+            // The classes are removed as tracked rows, so an entry added or unstruck after the check
+            // above changes a concurrency token and fails the save instead of being deleted with them.
             Db.Classes.RemoveRange(classes);
             Db.Competitions.Remove(competition);
 

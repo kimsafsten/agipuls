@@ -32,24 +32,30 @@ namespace AgiPuls.Api.Controllers
                 c.RuleSetId, c.JudgeName, c.CourseLength, c.ReferenceTime, c.Status);
         }
 
-        // The class list also says how many are entered in each size, and whether the start order has been drawn.
+        // The class list also says how many are entered in each size, how many of those are struck, and whether the
+        // start order has been drawn.
         // ClassDto is shared with the endpoints that change a class, which have no use for these, so the list has
         // a record of its own. It extends ClassDto, so a field added to ClassDto reaches the list without a second edit.
         public record ClassListItemDto : ClassDto
         {
-            public ClassListItemDto(ClassDto classDto, int entryCount, bool isDrawn) : base(classDto)
+            public ClassListItemDto(ClassDto classDto, int entryCount, int struckEntryCount, bool isDrawn) : base(classDto)
             {
                 EntryCount = entryCount;
+                StruckEntryCount = struckEntryCount;
                 IsDrawn = isDrawn;
             }
 
+            // Active entries only.
             public int EntryCount { get; }
+
+            // Deleting the class deletes these, so the page warns about them.
+            public int StruckEntryCount { get; }
 
             // Once the start order is drawn, entries have start numbers. Before it is published they are the order.
             public bool IsDrawn { get; }
 
-            public static ClassListItemDto FromModel(Class c, int entryCount, bool isDrawn) =>
-                new(ClassDto.FromModel(c), entryCount, isDrawn);
+            public static ClassListItemDto FromModel(Class c, int entryCount, int struckEntryCount, bool isDrawn) =>
+                new(ClassDto.FromModel(c), entryCount, struckEntryCount, isDrawn);
         }
 
         public record CreateClassGroupRequest(ClassType Type, ClassLevel Level, string? CustomLevelName, Guid RuleSetId, string? JudgeName);
@@ -76,11 +82,12 @@ namespace AgiPuls.Api.Controllers
                 {
                     Class = c,
                     EntryCount = Db.Entries.Count(e => e.ClassId == c.Id && !e.IsStruck),
+                    StruckEntryCount = Db.Entries.Count(e => e.ClassId == c.Id && e.IsStruck),
                     IsDrawn = Db.Entries.Any(e => e.ClassId == c.Id && e.StartNumber != null),
                 })
                 .ToListAsync();
 
-            return rows.Select(r => ClassListItemDto.FromModel(r.Class, r.EntryCount, r.IsDrawn)).ToList();
+            return rows.Select(r => ClassListItemDto.FromModel(r.Class, r.EntryCount, r.StruckEntryCount, r.IsDrawn)).ToList();
         }
 
         [HttpPost("competitions/{competitionId}/classes")]
@@ -371,14 +378,18 @@ namespace AgiPuls.Api.Controllers
 
         private async Task<IActionResult> DeleteClassesAsync(List<Class> classes)
         {
-            if (await AnyEntriesAsync(classes.Select(c => c.Id).ToList()))
+            var classIds = classes.Select(c => c.Id).ToList();
+
+            // Struck entries go with the class, so the organizer must have refunded their fees first; the page asks for that.
+            if (await AnyActiveEntriesAsync(classIds))
             {
-                return Conflict("A class with entries cannot be deleted.");
+                return Conflict("A class with active entries cannot be deleted. Strike every entry first.");
             }
 
+            await RemoveStruckEntriesAsync(classIds);
             Db.Classes.RemoveRange(classes);
 
-            // EntriesVersion is a concurrency token, so an entry added after the check above fails the save.
+            // EntriesVersion is a concurrency token, so an entry added or unstruck after the check above fails the save.
             if (!await TrySaveClassesAsync())
             {
                 return Conflict(ClassChangedMessage);
