@@ -283,7 +283,8 @@ Security tab and chooses "Report a vulnerability", and only the owner sees the r
 repository is shown there as the security policy. It asks for a private report, names the email address
 `agility4evigt@gmail.com` as the way in for someone without a GitHub account, promises a reply within a week, and lists
 what is in scope (the site, the API and the repository) and what is not (the server and its other sites, the hosting
-accounts, denial of service, social engineering).
+accounts, denial of service, social engineering, weaknesses already listed in this report). It also says that research
+done in good faith under those rules will not be acted against.
 
 What remains:
 

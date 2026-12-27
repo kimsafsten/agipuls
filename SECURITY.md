@@ -33,6 +33,10 @@ Out of scope:
 - Denial of service, and automated scanning at a volume that disturbs the site.
 - Social engineering of the maintainer or of users.
 - Reports that only name a missing header or setting with no way to exploit it.
+- Weaknesses that are already known. The ones that are open are listed in
+  [docs/analysis/security-analysis.md](docs/analysis/security-analysis.md) and need no report.
+
+## Good-faith research
 
 Please use only your own test data, and do not read or change other people's data beyond what is needed to show the
-problem.
+problem. If you follow these rules, no action will be taken against you for the research.
