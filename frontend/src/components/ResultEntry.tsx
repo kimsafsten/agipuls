@@ -5,7 +5,8 @@ import useSWR from "swr";
 import ConnectionNotice from "@/components/ConnectionNotice";
 import FinishClassButton from "@/components/FinishClassButton";
 import ReferenceTime, { REFERENCE_TIME_WARNING } from "@/components/ReferenceTime";
-import ResultControls,{ type ResultAction } from "@/components/ResultControls";
+import ReorderHint from "@/components/ReorderHint";
+import ResultControls, { type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
 import Struck from "@/components/Struck";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
@@ -410,9 +411,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         </p>
       )}
       {canReorder && (
-        <p className="mb-2 text-sm text-gray-600">
+        <ReorderHint className="mb-2">
           Dra i handtaget eller använd pilarna för att ändra löpordningen. Hundar som redan gått går inte att flytta.
-        </p>
+        </ReorderHint>
       )}
       {moveError && (
         <p role="alert" className="mb-2 text-sm text-red-700">
@@ -443,7 +444,6 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
           // Touch-sized buttons take room, so only the selected dog has them.
           hideMoveButtons={(entry) => entry.entryId !== selected?.entryId}
           touch
-          hint="Dra i handtaget eller använd pilarna på den valda hunden för att ändra ordningen. Hundar som redan har kört kan inte flyttas."
           renderAbove={
             isWide
               ? undefined

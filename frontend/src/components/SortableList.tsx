@@ -20,7 +20,6 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import InfoHint from "@/components/InfoHint";
 import { firstAllowedPosition } from "@/lib/runningOrder";
 
 type SortableListProps<T> = {
@@ -45,8 +44,6 @@ type SortableListProps<T> = {
   hideMoveButtons?: (item: T) => boolean;
   // Makes the handle and the move buttons at least 44x44 px, for a screen used by touch.
   touch?: boolean;
-  // Explains the handle and the buttons in a hint above the list. One for the list, not one for each row.
-  hint?: string;
   className?: string;
 };
 
@@ -71,7 +68,6 @@ export default function SortableList<T>({
   hideHandle,
   hideMoveButtons,
   touch = false,
-  hint,
   className,
 }: SortableListProps<T>) {
   // Next renders on the server too, so dnd-kit's generated ids would not match the browser's.
@@ -137,14 +133,6 @@ export default function SortableList<T>({
       accessibility={{ announcements, screenReaderInstructions: instructions }}
       onDragEnd={handleDragEnd}
     >
-      {hint && (
-        <div className="flex items-center justify-end gap-1 text-sm text-gray-700">
-          Ändra ordning
-          <InfoHint label="Förklaring: ändra ordning" align="right">
-            {hint}
-          </InfoHint>
-        </div>
-      )}
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <ul className={className}>
           {items.map((item, index) => (
