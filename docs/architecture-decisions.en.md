@@ -64,7 +64,7 @@ The MVP has a lightweight version: tests-on-push via GitHub Actions, and a deplo
 
 ## Self-hosted VPS deployment (agipuls.se) — no longer deferred
 
-This was first deferred past the 6-week MVP, because a VPS would need a reverse proxy, TLS certificates, process supervision and deploy automation that Render and Vercel provide for free. It was brought into the MVP once the same server already ran another of the student's projects with a shared Caddy (HTTPS) and a working Docker Compose and GitHub Actions setup that AgiPuls can reuse. The database stays on Neon. Render and Vercel are kept running until `agipuls.se` has been verified. See `deploy/README.md`.
+This was first deferred past the 6-week MVP, because a VPS would need a reverse proxy, TLS certificates, process supervision and deploy automation that Render and Vercel provide for free. It was brought into the MVP once the same server already ran another of the student's projects with a shared Caddy (HTTPS) and a working Docker Compose and GitHub Actions setup that AgiPuls can reuse. The database stays on Neon. Render and Vercel were used during development and have been removed. See `deploy/README.md`.
 
 ## Email through the server's own relay — no longer deferred (#101)
 

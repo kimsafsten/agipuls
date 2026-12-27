@@ -100,7 +100,7 @@ Story points below are re-estimated against AI-assisted development (allowed for
 
 **Sprint 1 (week 1–2) — Foundation, data model, admin setup**
 
-* Repo setup; a GitHub Actions workflow runs the backend's xUnit tests and the frontend build on every push, for visibility — it doesn't gate the deploy itself, which stays simple on purpose. A fuller pipeline (tests gating deploy, staging environments) is still deferred, see `architecture-decisions.en.md` (3 SP)
+* Repo setup; a GitHub Actions workflow runs the backend's xUnit tests and the frontend build on every push, and a deploy to the VPS runs on main once they pass. A staging environment is still deferred, see `architecture-decisions.en.md` (3 SP)
 * DB schema \+ EF Core migrations: Organizer/Secretary/Competition/RuleSet/Class/Handler/Dog/Entry/Result, plus seeding the 4 system RuleSet rows — the schema is already fully specified above, so this is mostly translating it into EF Core models (2 SP)
 * Auth: a lightweight JWT issuer (not the full ASP.NET Identity scaffolding) issuing an Admin token for the Organizer itself and a Secretary token for its Secretary accounts (2 SP)
 * Next.js scaffold: admin layout \+ public layout (1 SP)

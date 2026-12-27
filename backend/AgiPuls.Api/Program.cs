@@ -27,8 +27,10 @@ builder.Services.AddResponseCaching();
 builder.Services.AddOpenApi();
 
 const string FrontendCorsPolicy = "Frontend";
+// In production the frontend and the API share one origin, so no origin is allowed there.
+// Only local development falls back to the Next.js dev server.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? ["http://localhost:3000"];
+    ?? (builder.Environment.IsDevelopment() ? ["http://localhost:3000"] : []);
 
 builder.Services.AddCors(options =>
 {
