@@ -101,6 +101,25 @@ describe("StartList", () => {
     expect(screen.getByRole("button", { name: "Lotta startordning" })).toBeEnabled();
   });
 
+  it("offers no reordering for a published class with nobody entered", async () => {
+    mockApi({ status: 1, withEntries: false });
+
+    renderStartList();
+
+    expect(await screen.findByText(/inga anmälningar/i)).toBeInTheDocument();
+    expect(screen.queryByText("Startnumren ändras inte.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ändra ordning")).not.toBeInTheDocument();
+  });
+
+  it("says nothing about a draw until one has been made", async () => {
+    mockApi({ withEntries: false });
+
+    renderStartList();
+
+    await screen.findByText(/inga anmälningar/i);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
   it("renders the entries ordered by start number", async () => {
     mockApi();
 
@@ -157,6 +176,18 @@ describe("StartList", () => {
     expect(apiFetch).not.toHaveBeenCalledWith("/api/classes/class-1/start-list/generate", { method: "POST" });
   });
 
+  it("does not claim a one-shot draw when nobody is entered", async () => {
+    mockApi({ withEntries: false });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Lotta startordning" }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("inga anmälningar att lotta"));
+    expect(confirm).not.toHaveBeenCalledWith(expect.stringContaining("bara lottas en gång"));
+  });
+
   it("generates the start list and refreshes it", async () => {
     mockApi({ generated: false });
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -169,6 +200,36 @@ describe("StartList", () => {
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/generate", { method: "POST" }),
     );
+  });
+
+  // Drawing nothing is harmless, and publishing does not wait for a draw that has nothing to number (#278).
+  it("lets a class with no entries be drawn and then published", async () => {
+    mockApi({ withEntries: false });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const onClassMayHaveChanged = vi.fn();
+    const user = userEvent.setup();
+    renderStartList(onClassMayHaveChanged);
+
+    await user.click(await screen.findByRole("button", { name: "Lotta startordning" }));
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith("/api/classes/class-1/start-list/generate", { method: "POST" }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // Nothing is numbered, so nothing else on the page changes: it has to say that the draw went through.
+    expect(await screen.findByRole("status")).toHaveTextContent(/lottningen är klar\. det fanns inga anmälningar/i);
+
+    await user.click(await screen.findByRole("button", { name: "Publicera startlista" }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(
+        "/api/classes/class-1/start-list/publish",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(await screen.findByText("Startlistan är redan publicerad.", { selector: "p" })).toBeInTheDocument();
+    expect(onClassMayHaveChanged).toHaveBeenCalledTimes(2);
+    // Published, so "can be published" no longer holds.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("tells the page when the start order has been drawn", async () => {
@@ -481,14 +542,24 @@ describe("StartList prizes and rosettes", () => {
     rosette = UNSET,
     awardsError,
     spreadTo = 0,
-  }: { status?: number; prize?: object; rosette?: object; awardsError?: Error; spreadTo?: number } = {}) {
+    withEntries = true,
+  }: {
+    status?: number;
+    prize?: object;
+    rosette?: object;
+    awardsError?: Error;
+    spreadTo?: number;
+    withEntries?: boolean;
+  } = {}) {
+    const listed = withEntries ? entries : [];
     let current = { status, prize, rosette };
     vi.mocked(apiFetch).mockImplementation(async (path: string, options: RequestInit = {}) => {
-      if (path === "/api/classes/class-1/start-list") return { classInfo: { ...classInfo, ...current }, entries };
+      if (path === "/api/classes/class-1/start-list" || path === "/api/classes/class-1/start-list/generate")
+        return { classInfo: { ...classInfo, ...current }, entries: listed };
       if (path === PUBLISH_PATH) {
         const { prize, rosette } = JSON.parse(String(options.body));
         current = { ...current, status: 1, prize, rosette };
-        return { classInfo: { ...classInfo, ...current }, entries };
+        return { classInfo: { ...classInfo, ...current }, entries: listed };
       }
       if (path === AWARDS_PATH) {
         if (awardsError) throw awardsError;
@@ -737,6 +808,22 @@ describe("StartList prizes and rosettes", () => {
       expect(await screen.findByText("Pris: Antal: 3")).toBeInTheDocument();
       expect(confirm).not.toHaveBeenCalled();
     });
+  });
+
+  it("holds back the message about an empty draw while the award choice is unfinished", async () => {
+    mockAwards({ withEntries: false });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    renderStartList();
+
+    await user.click(await screen.findByRole("button", { name: "Lotta startordning" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/lottningen är klar/i);
+
+    await openAwards(user);
+    await user.click(group("Rosett").getByRole("radio", { name: "Antal:" }));
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.getByRole("button", { name: "Publicera startlista" })).toBeDisabled();
   });
 
   it("can't publish with a count chosen but not filled in", async () => {

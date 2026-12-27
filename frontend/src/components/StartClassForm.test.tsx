@@ -84,7 +84,7 @@ describe("StartClassForm", () => {
     await fillAndReview(user, "120", "35,5");
 
     expect(screen.getByText(/starta klassen\?/i)).toBeInTheDocument();
-    expect(screen.getByText(/banlängd 120 m, referenstid 35.5 s/i)).toBeInTheDocument();
+    expect(screen.getByText(/banlängd 120 m, referenstid 35,50 s/i)).toBeInTheDocument();
     expect(apiFetch).not.toHaveBeenCalled();
   });
 

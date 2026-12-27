@@ -36,6 +36,7 @@ type ButtonState = {
 };
 
 const ALREADY_PUBLISHED = "Startlistan är redan publicerad.";
+const DREW_NOTHING = "Lottningen är klar. Det fanns inga anmälningar att lotta, så klassen kan publiceras som den är.";
 
 // Why the start order can't be drawn, or null when it can (or while the list is loading).
 function generateBlockedReason(state: ButtonState): string | null {
@@ -74,6 +75,8 @@ export default function StartList({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Drawing a class with no entries numbers nothing, so nothing on the page changes. This says that it went through.
+  const [drewNothing, setDrewNothing] = useState(false);
   const { mutate: mutateAny } = useSWRConfig();
   // What the admin has picked, or null until they touch it. Until then the form shows what the class
   // has: declined ("Avböj"), so publishing never waits for this, or a rule copied from another class.
@@ -99,6 +102,9 @@ export default function StartList({
   const canGenerate = canEdit && !isDrawn && !isSubmitting;
   // Not while a move is being saved: published first, the move would no longer change the numbers.
   const canPublish = canEdit && hasGeneratedStartOrder && awards !== null && !isSubmitting && !moving;
+  // Only while the class can be published as it is and is still empty: a late entry, the publish or an unfinished
+  // award choice makes it untrue, and the reason under the buttons says what is missing then.
+  const showDrewNothing = drewNothing && canPublish && data?.entries.length === 0;
   // Why a button can't be used is written out under the buttons, not only in a tooltip: a tablet has no
   // pointer to hover with. A reason that applies to both buttons is written once. Nothing is written while
   // a request is under way: the buttons are only disabled for a moment then.
@@ -119,17 +125,24 @@ export default function StartList({
   }
 
   async function handleGenerate() {
-    // The draw can't be redone, so it is asked about first.
-    if (!confirm("Startordningen kan bara lottas en gång. Anmälningar som läggs till efteråt hamnar sist. Vill du lotta nu?")) {
+    // The draw can't be redone, so it is asked about first. With nobody entered nothing is numbered, so the
+    // question says that instead of claiming a one-shot draw.
+    const question =
+      data?.entries.length === 0
+        ? "Det finns inga anmälningar att lotta, så inga startnummer delas ut. Anmälningar som läggs till efteråt hamnar sist. Vill du lotta ändå?"
+        : "Startordningen kan bara lottas en gång. Anmälningar som läggs till efteråt hamnar sist. Vill du lotta nu?";
+    if (!confirm(question)) {
       return;
     }
 
     setIsSubmitting(true);
     setActionError(null);
+    setDrewNothing(false);
     try {
       const generated = await apiFetch<StartListDto>(`/api/classes/${classId}/start-list/generate`, {
         method: "POST",
       });
+      setDrewNothing(generated.entries.length === 0);
       await mutate(generated, { revalidate: false });
       onClassMayHaveChanged?.();
     } catch (err) {
@@ -236,8 +249,13 @@ export default function StartList({
         </LoadError>
       )}
       {data?.entries.length === 0 && <p className="mt-2 text-sm text-gray-600">Inga anmälningar i den här klassen.</p>}
+      {/* Always there, so that screen readers announce what appears in it. */}
+      <p role="status" className={showDrewNothing ? "mt-2 text-sm font-medium text-green-800" : undefined}>
+        {showDrewNothing && DREW_NOTHING}
+      </p>
 
-      {canReorder && (
+      {/* With nobody entered there is nothing to move. A late entry brings the hint back. */}
+      {canReorder && data && data.entries.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3">
           <ReorderHint>
             {canEdit
