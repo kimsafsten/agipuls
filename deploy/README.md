@@ -295,4 +295,32 @@ tail -n 3 ~/apps/agipuls/rebuild.log
 ```
 
 The last line should say `Rebuilt` or `Skipped` and be less than a week old. A
-rebuild that failed ends with `FAILED`, and the lines above it say why.
+rebuild that failed ends with `FAILED`, and the lines above it say why. The build
+output is left out of the log. To see it, run `docker compose build --pull` by
+hand in `~/apps/agipuls/deploy`.
+
+Run the script once by hand after adding the line, and watch it, so that a mistake
+shows now and not on a Tuesday at 03:30:
+
+```bash
+bash ~/apps/agipuls/deploy/rebuild.sh
+```
+
+### If the site does not answer after a rebuild
+
+A new base image can break the app. The containers are then already replaced, and
+there is nothing to go back to: `rebuild.sh` removes the old images when it is done,
+and a new deploy fetches the same base image again. Start with the logs of the
+container that fails:
+
+```bash
+cd ~/apps/agipuls/deploy && docker compose logs --tail 50 api web
+```
+
+The fix is then in the code, or in pinning the failing base image to the last
+version that worked in `backend/Dockerfile` or `frontend/Dockerfile`, which is a
+change that goes out with a new release.
+
+A rebuild is heavy: if the base image changed, the whole Next.js build runs, at
+03:30 on a server shared with other sites. Check free memory first, as in step 1 of
+the first setup.

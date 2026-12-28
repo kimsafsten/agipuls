@@ -47,7 +47,8 @@ updates:
         patterns: ["*"]
 
   # The base images have floating tags (11.0, 24-slim), so this only reports new versions.
-  # Patches behind the same tag are fetched by the deploy (#201).
+  # Patches behind the same tag are fetched by each deploy and by the weekly
+  # rebuild on the server, see deploy/README.md (#201).
   - package-ecosystem: docker
     directories:
       - /backend

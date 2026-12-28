@@ -17,8 +17,9 @@ flock --nonblock 9 || { echo "$(date -u +%FT%TZ) Skipped, a deploy is running"; 
 cd "$app/deploy"
 [ -f compose.yaml ] || die "No code found in $app/deploy."
 
-# If the build fails, the old containers keep running.
-docker compose build --pull < /dev/null
+# If the build fails, the old containers keep running. Quiet, so that the log
+# holds the error and not every build step, once a week.
+docker compose build --pull --quiet < /dev/null
 # Recreates only the containers whose image changed, so most weeks nothing restarts.
 docker compose up --detach < /dev/null
 docker image prune --force --filter label=com.docker.compose.project=agipuls < /dev/null
