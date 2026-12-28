@@ -264,10 +264,13 @@ What remains:
   free plan: a ruleset cannot be created on a private repository ("Upgrade to GitHub Pro or make this repository
   public"), and when a public repository with a ruleset was made private, a push straight to `main` went through. The
   ruleset came back into force when the repository was made public again. The repository is to be made private, so
-  from then on a push to `main` deploys to production without any enforced check.
-- Until a paid plan is chosen, the deploy is made deliberate instead of protected. #295 changes it to run only when
-  a version tag is pushed, which guards against a mistaken push. It does not stop anyone who can write to the
-  repository, since they can push a tag or change `ci.yml`. #296 makes the server verify a signed tag, which does.
+  from then on a push to `main` would reach `main` without any enforced check.
+- Until a paid plan is chosen, the deploy is made deliberate instead of protected. A push to `main` no longer
+  deploys (#295). The `deploy` job runs only when a tag like `v1.2.0` is pushed, and only if `Backend tests`,
+  `Frontend build` and `End-to-end tests` passed on the tagged commit. It also fails if the tag is not of the form
+  `vMAJOR.MINOR.PATCH` or if the tagged commit is not on `main`. The release steps are in `deploy/README.md`. This
+  guards against a mistaken push. It does not stop anyone who can write to the repository, since they can push a tag
+  or change `ci.yml`. #296 makes the server verify a signed tag, which does.
 - A branch does not have to be up to date with `main` before it is merged, so two pull requests that pass alone can
   still break each other on `main`. The deploy then runs the checks again and does not go ahead if they fail, but the
   change that broke the combination stays on `main` until someone fixes it.
@@ -328,7 +331,7 @@ What remains:
 | S4. Fixed. Signing in with a name that does not exist was answered in about 5 ms, and with an existing account in about 53 ms, since only an existing account had a password hash to check. A caller could tell which accounts exist, which made S1 easier. Now an unknown name is checked against a dummy hash, so it costs the same. See below | `AuthController.cs` | #193 |
 | S5. Fixed. Only sign-in and registration were rate limited. The public pages, which anyone can call, had no limit, and a client could tell the response cache to step aside with a request header, so one client could send every request on to the database of a small server. Now an address may make 600 requests a minute to the public pages, and the cache ignores those request headers. See below | `PublicController.cs`, `RateLimitPolicies.cs`, `Program.cs` | #194 |
 | S6. Fixed. What an organizer types was not limited. A competition name of 1 MB was accepted and then served on the public list. The contact email was not checked to be an email address, and goes into a public `mailto:` link. A class could be made with a type or level that does not exist. A birth year of `0000` in an import answered 500. Now every text has a maximum length, the contact email has to be an address, type and level are checked, and no birth date before 1900 is accepted. See below | `CompetitionsController.cs`, `ClassesController.cs`, `EntriesController.cs`, `InputLimits.cs` | #195 |
-| H4. Fixed while the repository is public. `main` had no branch protection, and a push to it deploys to production. Now a ruleset requires a pull request and passing checks, and blocks force pushes and deletion, for everyone. A private repository on the free plan gets no enforced rules, so the fix does not hold once the repository is made private. See below | GitHub settings | #198, #295, #296, #298 |
+| H4. Partly fixed. `main` had no branch protection, and a push to it deployed to production. A ruleset requires a pull request and passing checks, and blocks force pushes and deletion, for everyone, but only while the repository is public (a private repository on the free plan gets no enforced rules). So the deploy now runs only when a version tag is pushed, which guards against a mistaken push but not against someone who can write to the repository. See below | GitHub settings | #198, #295, #296, #298 |
 | H5. CI installs the newest SonarScanner at every run, and that job holds `SONAR_TOKEN` | `ci.yml` | #199 |
 | H6. Fixed. The earlier hosting was still around: `agipuls.vercel.app` answered, production CORS still allowed it, and the paused API on Render may still have held the database password. Now the Vercel project and the Render service are deleted and the origin is removed from the API | `appsettings.Production.json`, Vercel, Render | #200 |
 | H7. The deploy does not ask for newer base images (`--pull`), and nothing rebuilds them between merges | `remote-deploy.sh` | #201 |

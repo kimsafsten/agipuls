@@ -1,5 +1,5 @@
 # Weekly update PRs. Minor and patch updates are grouped, majors come one at a time.
-# A merge to main deploys to production.
+# A merge to main does not deploy. Only a version tag does.
 version: 2
 updates:
   - package-ecosystem: nuget
