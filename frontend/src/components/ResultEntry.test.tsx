@@ -586,8 +586,12 @@ describe("ResultEntry", () => {
     expect(screen.queryByRole("button", { name: "Spara tid" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Diskvalificera" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "1 · Buster" })).not.toBeInTheDocument();
-    // The list is all there is, so it has the whole width.
-    expect(screen.getByRole("button", { name: /buster ·/i }).closest("ul")?.parentElement).not.toHaveClass("lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]");
+    // The list is all there is, so it has the whole width: its grid has one column at every size.
+    const grid = screen.getByRole("button", { name: /buster ·/i }).closest("ul")?.parentElement;
+    expect(grid).toHaveClass("grid", "grid-cols-[minmax(0,1fr)]");
+    expect(grid?.className).not.toContain("lg:grid-cols-");
+    // No dog is marked as the one shown, as nothing is shown.
+    expect(screen.queryByRole("button", { current: "true" })).not.toBeInTheDocument();
   });
 
   it("takes the old confirmation away when the class is finished", async () => {
@@ -1204,6 +1208,29 @@ describe("ResultEntry confirming a correction", () => {
 
     // In the live region, so that a screen reader announces it.
     expect(await screen.findByText("Ändringen sparad: Buster · 33,00 s")).toHaveAttribute("role", "status");
+  });
+
+  it("changes the line when the same counter is tapped again", async () => {
+    // The refetch after a save has to return what was saved, as the server would.
+    let courseFaults = 0;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      const saved = { ...baseResult, timeSeconds: 32.45, isCompleted: true, courseFaults, rowVersion: `v${courseFaults}` };
+      if (path === RESULTS_PATH) {
+        const data = makeData({ status: 3 });
+        return { ...data, entries: [{ ...data.entries[0], result: saved }, data.entries[1]] };
+      }
+      courseFaults += 1;
+      return { ...saved, courseFaults, rowVersion: `v${courseFaults}` };
+    });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
+    await user.click(screen.getByRole("button", { name: "Öka 5-fel" }));
+    expect(await screen.findByText("Ändringen sparad: Buster · 32,45 s · 5-fel 1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Öka 5-fel" }));
+
+    expect(await screen.findByText("Ändringen sparad: Buster · 32,45 s · 5-fel 2")).toBeInTheDocument();
   });
 
   it("says so also when the correction leaves the dog without a result", async () => {

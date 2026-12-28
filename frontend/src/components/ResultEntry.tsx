@@ -86,6 +86,7 @@ function statusText(entry: ResultEntryDto, drafts: Record<string, string>): stri
 
 // The line shown once a save has gone through. A disqualification says why when the refusals caused it,
 // and a correction says so, also when the run is not over (a time cleared, a dog marked as arrived).
+// A correction adds the faults, so that a second tap on the same counter changes the line too.
 function confirmationText(entry: ResultEntryDto, classInfo: ResultClassInfoDto, isCorrection: boolean): string | null {
   const over = isRunOver(entry);
   if (!over && !isCorrection) return null;
@@ -93,7 +94,10 @@ function confirmationText(entry: ResultEntryDto, classInfo: ResultClassInfoDto, 
   const byRefusals = entry.result?.isDisqualified && limit !== null && entry.result.refusals >= limit;
   const status = statusText(entry, {}) + (byRefusals ? ` (${entry.result?.refusals} vägringar)` : "");
   const prefix = isCorrection ? "Ändringen sparad" : "Sparat";
-  return over ? `${prefix}: ${entry.dogName} · ${status}` : `${prefix}: ${entry.dogName}`;
+  // The refusals are already in the text of a disqualification that they caused.
+  const faults = isCorrection && !byRefusals ? faultsText(entry, tracksRefusals(classInfo)) : "";
+  const parts = [`${prefix}: ${entry.dogName}`, ...(over ? [status] : []), ...(faults ? [faults] : [])];
+  return parts.join(" · ");
 }
 
 // Only completed, non-disqualified entries are ranked by the backend.
@@ -482,7 +486,8 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
               type="button"
               ref={entry.entryId === selected?.entryId ? rowRef : undefined}
               onClick={() => select(entry.entryId)}
-              aria-current={entry.entryId === selected?.entryId ? "true" : undefined}
+              // Nothing is shown for the selected dog in a locked class, so there is nothing to point at.
+              aria-current={entry.entryId === selected?.entryId && !locked ? "true" : undefined}
               // The selected row's tint comes later in the stylesheet, so it wins over the colour of the status.
               className={`flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left aria-[current=true]:bg-purple/10 aria-[current=true]:font-medium ${rowColor(entry)}`}
             >
