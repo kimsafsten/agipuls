@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import ResultEntry from "./ResultEntry";
+import { TOAST_DURATION_MS } from "./Toast";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { setOnline } from "@/lib/connection";
 import type { ClassResultsDto, ResultDto, ScoreDto } from "@/lib/secretary";
@@ -1867,6 +1868,45 @@ describe("ResultEntry layout", () => {
     // The same element throughout, so that the controls below it never move.
     await waitFor(() => expect(space).toHaveTextContent(/^$/));
     expect(screen.getByTestId("saved-confirmation")).toBe(space);
+  });
+
+  it("puts the confirmation under the buttons that were pressed, and takes it away after a few seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderResultEntry();
+
+      await user.click(await screen.findByRole("button", { name: "Diskvalificera" }));
+
+      const confirmation = await screen.findByText("Sparat: Buster · Diskvalificerad");
+      const next = screen.getByRole("button", { name: "Nästa" });
+      expect(next.compareDocumentPosition(confirmation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(TOAST_DURATION_MS - 1000));
+      expect(confirmation).toHaveTextContent("Sparat: Buster · Diskvalificerad");
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.queryByText("Sparat: Buster · Diskvalificerad")).not.toBeInTheDocument();
+      // What it confirmed is still there, and so is the way to undo it.
+      expect(screen.getByRole("button", { name: "Ta bort diskvalificering" })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["wide", false],
+    ["narrow", true],
+  ])("announces a confirmation once, in one live region, on a %s screen", async (_, narrow) => {
+    if (narrow) mockNarrowScreen();
+    mockApi(makeData(), { ...baseResult, isDisqualified: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Diskvalificera" }));
+
+    await waitFor(() => expect(screen.getAllByText(/Sparat: Buster · Diskvalificerad/)).not.toHaveLength(0));
+    const announcing = screen.getAllByRole("status").filter((el) => /Sparat: Buster/.test(el.textContent ?? ""));
+    expect(announcing).toHaveLength(1);
   });
 
   it("keeps the controls outside the list on a wide screen", async () => {
