@@ -47,6 +47,10 @@ function isRunOver(entry: ResultEntryDto): boolean {
   return r !== null && (r.isCompleted || r.isDisqualified || r.attendanceStatus === NOT_ARRIVED);
 }
 
+function isDisqualified(entry: ResultEntryDto): boolean {
+  return entry.result?.isDisqualified === true;
+}
+
 // Still to be finished: not over, not struck and with a result to fill in.
 function isUnscored(entry: ResultEntryDto): boolean {
   return !entry.isStruck && entry.result !== null && !isRunOver(entry);
@@ -78,6 +82,18 @@ function statusText(entry: ResultEntryDto, drafts: Record<string, string>): stri
   // Rule sets that take no time have no time to show, only that the run is done.
   if (r?.isCompleted) return "Klar";
   return "–";
+}
+
+// The line shown once a save has gone through. A disqualification says why when the refusals caused it,
+// and a correction says so, also when the run is not over (a time cleared, a dog marked as arrived).
+function confirmationText(entry: ResultEntryDto, classInfo: ResultClassInfoDto, isCorrection: boolean): string | null {
+  const over = isRunOver(entry);
+  if (!over && !isCorrection) return null;
+  const limit = classInfo.maxRefusalsBeforeDQ;
+  const byRefusals = entry.result?.isDisqualified && limit !== null && entry.result.refusals >= limit;
+  const status = statusText(entry, {}) + (byRefusals ? ` (${entry.result?.refusals} vägringar)` : "");
+  const prefix = isCorrection ? "Ändringen sparad" : "Sparat";
+  return over ? `${prefix}: ${entry.dogName} · ${status}` : `${prefix}: ${entry.dogName}`;
 }
 
 // Only completed, non-disqualified entries are ranked by the backend.
@@ -212,10 +228,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
 
   // The next dog left to score, which the "Nästa" button goes to.
   const next = selected ? nextUnscored(entries, selected.entryId) : undefined;
+  // A locked class has no panel, so nothing from before it was finished is left to show.
   const savedText =
-    selected && selected.entryId === savedId && isRunOver(selected)
-      ? `Sparat: ${selected.dogName} · ${statusText(selected, {})}`
-      : null;
+    selected && selected.entryId === savedId && !locked ? confirmationText(selected, classInfo, isCorrection) : null;
 
   function select(entryId: string) {
     setSelectedId(entryId);
@@ -366,7 +381,8 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
     );
   }
 
-  const panel = selected && (
+  // A finished class is locked for the secretary: controls that can't be used are left out.
+  const panel = selected && !locked && (
     <>
       {isWide && referenceTimeBox}
       {/* The status region is always there, so that screen readers announce what appears in it. Its
@@ -428,7 +444,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
       {/* The one column on narrow screens needs a zero minimum too, or a long dog name widens the page.
           On a very wide screen the panel keeps one width (45rem, room for two columns of controls)
           instead of being pulled out with the screen. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] min-[75rem]:grid-cols-[minmax(0,1fr)_45rem]">
+      <div
+        className={`grid grid-cols-[minmax(0,1fr)] gap-6 ${panel ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] min-[75rem]:grid-cols-[minmax(0,1fr)_45rem]" : ""}`}
+      >
         <SortableList
           items={entries}
           getId={(entry) => entry.entryId}
@@ -443,13 +461,14 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
             void move(entryId, newPosition);
           }}
           className="divide-y rounded border"
-          // With the panel in it, the selected item is too tall to drag: a short drag does nothing.
-          hideHandle={(entry) => !isWide && entry.entryId === selected?.entryId}
+          // With the panel in it, the selected item is too tall to drag: a short drag does nothing. A
+          // disqualified dog is done, as one that has run is, so it is not moved either.
+          hideHandle={(entry) => (!isWide && entry.entryId === selected?.entryId) || isDisqualified(entry)}
           // Touch-sized buttons take room, so only the selected dog has them.
-          hideMoveButtons={(entry) => entry.entryId !== selected?.entryId}
+          hideMoveButtons={(entry) => entry.entryId !== selected?.entryId || isDisqualified(entry)}
           touch
           renderAbove={
-            isWide
+            isWide || !panel
               ? undefined
               : (entry) =>
                   entry.entryId === selected?.entryId && (
@@ -485,7 +504,7 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
           )}
         />
 
-        {isWide && selected && (
+        {isWide && panel && (
           // min-w-0 lets a long dog name in the confirmation be cut off instead of widening the page.
           // The panel stays in view while the list scrolls. self-start keeps the grid from stretching it
           // to the list's height, and it scrolls on its own if the screen is too low for it.

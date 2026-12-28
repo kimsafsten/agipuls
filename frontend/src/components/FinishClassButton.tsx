@@ -37,16 +37,19 @@ export default function FinishClassButton({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const confirmationRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const hasOpened = useRef(false);
 
   // The button and the confirmation replace each other, so focus has to be moved by hand or it
   // would fall back to the page: into the confirmation's heading, and back to the button when the
-  // confirmation is closed again (cancelled, or after an error).
+  // confirmation is closed again (cancelled, or after an error). Focus alone would only bring the heading
+  // into view, so the whole confirmation, buttons included, is scrolled to as well.
   useEffect(() => {
     if (confirming) {
       hasOpened.current = true;
-      headingRef.current?.focus();
+      headingRef.current?.focus({ preventScroll: true });
+      confirmationRef.current?.scrollIntoView({ block: "nearest" });
     } else if (hasOpened.current) {
       buttonRef.current?.focus();
     }
@@ -94,7 +97,12 @@ export default function FinishClassButton({
 
   if (confirming) {
     return (
-      <div role="group" aria-labelledby="confirm-finish-heading" className="max-w-md space-y-4 rounded border p-4">
+      <div
+        ref={confirmationRef}
+        role="group"
+        aria-labelledby="confirm-finish-heading"
+        className="max-w-md scroll-mb-4 space-y-4 rounded border p-4"
+      >
         <h2
           id="confirm-finish-heading"
           ref={headingRef}

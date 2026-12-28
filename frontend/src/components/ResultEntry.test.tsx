@@ -576,15 +576,50 @@ describe("ResultEntry", () => {
     expect(screen.getByRole("button", { name: "Diskvalificera" })).toBeDisabled();
   });
 
-  it("locks everything and says so once the class is finished", async () => {
+  it("says so and leaves out the controls once the class is finished", async () => {
     mockApi(makeData({ status: 3 }));
 
     renderResultEntry();
 
     expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Spara tid" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Diskvalificera" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Öka 5-fel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Spara tid" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Diskvalificera" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "1 · Buster" })).not.toBeInTheDocument();
+    // The list is all there is, so it has the whole width.
+    expect(screen.getByRole("button", { name: /buster ·/i }).closest("ul")?.parentElement).not.toHaveClass("lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]");
+  });
+
+  it("takes the old confirmation away when the class is finished", async () => {
+    let finished = false;
+    const started = makeData({ second: { timeSeconds: 30 } });
+    const dq: ResultDto = { ...baseResult, isDisqualified: true, rowVersion: "v2" };
+    const afterDq: ClassResultsDto = {
+      ...started,
+      entries: started.entries.map((e) => (e.entryId === "e1" ? { ...e, result: dq } : e)),
+    };
+    const finishedData: ClassResultsDto = { ...afterDq, classInfo: { ...afterDq.classInfo, status: 3 } };
+    let served = started;
+    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
+      if (path === RESULTS_PATH) return finished ? finishedData : served;
+      if (path.endsWith("/finish")) {
+        finished = true;
+        return {};
+      }
+      served = afterDq;
+      return dq;
+    });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: "Diskvalificera" }));
+    expect(await screen.findByText("Sparat: Buster · Diskvalificerad")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Avsluta klassen" }));
+    await user.click(screen.getByRole("button", { name: "Ja, avsluta klassen" }));
+
+    expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
+    expect(screen.queryByText(/sparat:/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("saved-confirmation")).not.toBeInTheDocument();
   });
 
   it("says so when the class has no entries", async () => {
@@ -758,7 +793,7 @@ describe("ResultEntry", () => {
       expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /rex ·/i })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Avsluta klassen" })).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Öka 5-fel" })).not.toBeInTheDocument();
       expect(actionCalls()).toEqual([["/api/classes/class-1/finish", { method: "POST" }]]);
     });
   });
@@ -1147,6 +1182,59 @@ describe("ResultEntry correcting a finished class", () => {
   });
 });
 
+describe("ResultEntry confirming a correction", () => {
+  afterEach(() => {
+    vi.mocked(apiFetch).mockReset();
+  });
+
+  it("says that the correction of a finished run was saved", async () => {
+    mockApi(makeData({ status: 3, first: { timeSeconds: 32.45 } }), {
+      ...baseResult,
+      timeSeconds: 33,
+      isCompleted: true,
+      rowVersion: "v2",
+    });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
+    await user.clear(screen.getByLabelText("Tid (sekunder)"));
+    await user.type(screen.getByLabelText("Tid (sekunder)"), "33");
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    // In the live region, so that a screen reader announces it.
+    expect(await screen.findByText("Ändringen sparad: Buster · 33,00 s")).toHaveAttribute("role", "status");
+  });
+
+  it("says so also when the correction leaves the dog without a result", async () => {
+    mockApi(makeData({ status: 3, first: { timeSeconds: 32.45 } }), { ...baseResult, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
+    await user.clear(screen.getByLabelText("Tid (sekunder)"));
+    await user.click(screen.getByRole("button", { name: "Spara tid" }));
+
+    expect(await screen.findByText("Ändringen sparad: Buster")).toBeInTheDocument();
+  });
+
+  it("says that the dog was disqualified by its refusals in a correction too", async () => {
+    mockApi(makeData({ status: 3, first: { refusals: 2 } }), {
+      ...baseResult,
+      refusals: 3,
+      isDisqualified: true,
+      rowVersion: "v2",
+    });
+    const user = userEvent.setup();
+    renderResultEntry({ isCorrection: true });
+
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
+    await user.click(screen.getByRole("button", { name: "Öka Vägringar" }));
+
+    expect(await screen.findByText("Ändringen sparad: Buster · Diskvalificerad (3 vägringar)")).toBeInTheDocument();
+  });
+});
+
 describe("ResultEntry going to the next dog", () => {
   afterEach(() => {
     vi.mocked(apiFetch).mockReset();
@@ -1197,8 +1285,18 @@ describe("ResultEntry going to the next dog", () => {
 
     await user.click(await screen.findByRole("button", { name: "Öka Vägringar" }));
 
-    expect(await screen.findByText("Sparat: Buster · Diskvalificerad")).toBeInTheDocument();
+    expect(await screen.findByText("Sparat: Buster · Diskvalificerad (3 vägringar)")).toBeInTheDocument();
     expect(await dogHeading("Buster")).toBeInTheDocument();
+  });
+
+  it("does not blame the refusals for a disqualification the secretary made", async () => {
+    mockApi(makeThreeDogs({ first: { refusals: 1 } }), { ...baseResult, refusals: 1, isDisqualified: true, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await disqualify(user);
+
+    expect(await screen.findByText("Sparat: Buster · Diskvalificerad")).toBeInTheDocument();
   });
 
   it("stays on the dog when it is marked as completed under a rule set without time", async () => {
@@ -1542,6 +1640,29 @@ describe("ResultEntry running order", () => {
     expect((await dogsInOrder())[0]).toContain("Buster");
   });
 
+  it("offers neither a handle nor buttons for a disqualified entry, which has run too", async () => {
+    mockMove(makeData({ first: { isDisqualified: true, refusals: 3 } }));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    // Buster is selected to see that the buttons, which only the selected dog has, are left out too.
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
+    expect(screen.queryByRole("button", { name: /flytta buster|dra för att flytta buster/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dra för att flytta Rex" })).toBeInTheDocument();
+  });
+
+  it("gives the handle back when the disqualification is removed", async () => {
+    mockApi(makeData({ first: { isDisqualified: true } }), { ...baseResult, rowVersion: "v2" });
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: /buster ·/i }));
+    expect(screen.queryByRole("button", { name: "Dra för att flytta Buster" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ta bort diskvalificering" }));
+
+    expect(await screen.findByRole("button", { name: "Dra för att flytta Buster" })).toBeInTheDocument();
+  });
+
   it("offers no way to move entries once the class is finished", async () => {
     mockMove(makeData({ status: 3 }));
     renderResultEntry();
@@ -1752,10 +1873,10 @@ describe("ResultEntry layout", () => {
   });
 
   // A finished class has no drag and drop, so its list is rendered another way.
-  it("puts the controls in the list of a finished class too", async () => {
+  it("puts the controls in the list of a finished class when it is corrected", async () => {
     mockNarrowScreen();
     mockApi(makeData({ status: 3 }));
-    renderResultEntry();
+    renderResultEntry({ isCorrection: true });
 
     expect(listItemOf(await screen.findByRole("heading", { name: "1 · Buster" }))).toBe(
       listItemOf(await rowOf("buster")),
