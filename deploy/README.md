@@ -21,6 +21,7 @@ makes no cross-origin requests.
 | `backup.sh`          | Saves an encrypted dump and copies it off the server, by cron   |
 | `backup.env.example` | Template for the settings file of the two backup scripts        |
 | `restore-test.sh`    | Decrypts and restores the newest dump, compares with live data  |
+| `rebuild.sh`         | Rebuilds with newer base images, weekly by cron                 |
 
 The images are built on the server from `backend/Dockerfile` and
 `frontend/Dockerfile`.
@@ -296,3 +297,57 @@ way, with `age` and `pg_restore` from PostgreSQL 17.
 
 Make a new key pair, put its public key in `AGE_RECIPIENT`, and keep the old private
 key until the last dump made with it is 30 days old.
+
+## Newer base images
+
+The base images (`dotnet/sdk`, `dotnet/aspnet`, `node`) get security patches under
+the same tag, so an image built a month ago may lack them. Every deploy runs
+`docker compose build --pull`, which asks the registries for newer base images.
+Between deploys, `rebuild.sh` does the same once a week from the code on the
+server. It restarts a container only if its image changed, and ends by checking that
+the site answers, like the deploy job. If the build fails, the running containers
+are left as they are. It skips the week if a deploy is running.
+
+Add this line with `crontab -e`. It runs on Tuesday at 03:30 server time, away from
+the weekend competitions and the backups, which run on the hour:
+
+```text
+30 3 * * 2 bash $HOME/apps/agipuls/deploy/rebuild.sh >> $HOME/apps/agipuls/rebuild.log 2>&1
+```
+
+Nothing warns when it fails, so check the log now and then, and before a competition:
+
+```bash
+tail -n 3 ~/apps/agipuls/rebuild.log
+```
+
+The last line should say `Rebuilt` or `Skipped` and be less than a week old. A
+rebuild that failed ends with `FAILED`, and the lines above it say why. The build
+output is left out of the log. To see it, run `docker compose build --pull` by
+hand in `~/apps/agipuls/deploy`.
+
+Run the script once by hand after adding the line, and watch it, so that a mistake
+shows now and not on a Tuesday at 03:30:
+
+```bash
+bash ~/apps/agipuls/deploy/rebuild.sh
+```
+
+### If the site does not answer after a rebuild
+
+A new base image can break the app. The containers are then already replaced, and
+there is nothing to go back to: `rebuild.sh` removes the old images when it is done,
+and a new deploy fetches the same base image again. Start with the logs of the
+container that fails:
+
+```bash
+cd ~/apps/agipuls/deploy && docker compose logs --tail 50 api web
+```
+
+The fix is then in the code, or in pinning the failing base image to the last
+version that worked in `backend/Dockerfile` or `frontend/Dockerfile`, which is a
+change that goes out with a new release.
+
+A rebuild is heavy: if the base image changed, the whole Next.js build runs, at
+03:30 on a server shared with other sites. Check free memory first, as in step 1 of
+the first setup.

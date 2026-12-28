@@ -241,7 +241,7 @@ and analyses the change on `main` after the merge.
 
 What remains:
 
-- The base images have floating tags, so Dependabot does not propose patches to them (#201).
+- The base images have floating tags, so Dependabot does not propose patches to them. Instead the deploy and a weekly rebuild fetch the newest image under each tag (#201, H7).
 - CI does not build the Docker images, so a new base image version is first built by the deploy.
 
 #### H4: protecting `main`
@@ -334,7 +334,7 @@ What remains:
 | H4. Partly fixed. `main` had no branch protection, and a push to it deployed to production. A ruleset requires a pull request and passing checks, and blocks force pushes and deletion, for everyone, but only while the repository is public (a private repository on the free plan gets no enforced rules). So the deploy now runs only when a version tag is pushed, which guards against a mistaken push but not against someone who can write to the repository. See below | GitHub settings | #198, #295, #296, #298 |
 | H5. CI installs the newest SonarScanner at every run, and that job holds `SONAR_TOKEN` | `ci.yml` | #199 |
 | H6. Fixed. The earlier hosting was still around: `agipuls.vercel.app` answered, production CORS still allowed it, and the paused API on Render may still have held the database password. Now the Vercel project and the Render service are deleted and the origin is removed from the API | `appsettings.Production.json`, Vercel, Render | #200 |
-| H7. The deploy does not ask for newer base images (`--pull`), and nothing rebuilds them between merges | `remote-deploy.sh` | #201 |
+| H7. Fixed. The deploy did not ask for newer base images (`--pull`), and nothing rebuilt them between merges, so the images could miss security patches for weeks. Now every deploy asks for newer base images, and a weekly cron job on the server rebuilds with them and restarts what changed. The cron line is added by hand on the server, and the script is run once by hand to check it, see `deploy/README.md`. A new base image that breaks the app cannot be rolled back, which the README explains | `remote-deploy.sh`, `rebuild.sh`, `deploy/README.md` | #201 |
 | H8. A new controller is open to anyone unless it is given `[Authorize]`. A fallback policy would make closed the default | `Program.cs` | #202 |
 | H9. Fixed. The database backups were unencrypted and lay only on the same server as the app, so a break-in there, or a lost disk, gave away or lost every backup. Now each dump is encrypted with a public key, and only that key is on the server. A copy goes to a private bucket outside the server, and a rule there deletes it after 30 days | `backup.sh`, `restore-test.sh`, `deploy/README.md` | #203 |
 | H10. Fixed. There was no `SECURITY.md`, and private vulnerability reporting was off, so a finder had no private way to report. Now reporting is on, and `SECURITY.md` says how to report, what to expect and what is in scope. See below | `SECURITY.md`, GitHub settings | #204 |
