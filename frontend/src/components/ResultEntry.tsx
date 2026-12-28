@@ -407,10 +407,10 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         nextDisabled={busy || !isRunOver(selected) || !next}
         onNext={() => next && select(next.entryId)}
       />
-      {/* Under the buttons that were just pressed, in a space of fixed height, so that nothing moves when
-          it is filled or goes. It is not over the controls, the time field or the keyboard. On narrow
+      {/* Under the buttons that were just pressed, in a space of fixed height (room for two lines of text,
+          padding and a border), so that nothing moves when it is filled or goes. It is not over the controls, the time field or the keyboard. On narrow
           screens the panel moves between rows, so the region outside the list announces instead. */}
-      <div data-testid="saved-confirmation" className="mt-4 flex h-14 items-center">
+      <div data-testid="saved-confirmation" className="mt-4 flex h-[4.5rem] items-center">
         <Toast className="min-w-0 flex-1" message={savedText} announce={isWide} onDismiss={() => setSavedId(null)} />
       </div>
       {!isWide && referenceTimeBox}

@@ -8,7 +8,8 @@ export const TOAST_DURATION_MS = 6000;
 // floating over it, so it can't cover controls or the on-screen keyboard, and it keeps its place
 // empty (the wrapper decides how tall that is). The live region is always rendered, so screen
 // readers announce what appears in it. The timer waits while the toast is hovered or has focus,
-// and starts over when it lets go. It only confirms: anything the user still needs, such as an
+// and starts over when it lets go; a touch is not held, as a finger leaves no "leave" event until
+// something else is tapped. It only confirms: anything the user still needs, such as an
 // undo, belongs in the page itself.
 export default function Toast({
   message,
@@ -39,7 +40,7 @@ export default function Toast({
     timer.current = setTimeout(() => onDismissRef.current(), durationMs);
   }, [durationMs]);
 
-  // A new message gets the whole time, whatever was held before.
+  // A new message gets the whole time, even if the pointer is still over the toast.
   useEffect(() => {
     holds.current = { hover: false, focus: false };
     if (!message) return;
@@ -55,8 +56,8 @@ export default function Toast({
 
   return (
     <div
-      onMouseEnter={() => hold("hover", true)}
-      onMouseLeave={() => hold("hover", false)}
+      onPointerEnter={(e) => e.pointerType === "mouse" && hold("hover", true)}
+      onPointerLeave={(e) => e.pointerType === "mouse" && hold("hover", false)}
       onFocus={() => hold("focus", true)}
       onBlur={() => hold("focus", false)}
       className={`flex items-center gap-3 ${message ? "rounded border border-green-700 bg-green-50 px-3 py-2" : ""} ${className}`}

@@ -84,14 +84,23 @@ describe("Toast", () => {
     render(<Host />);
     const toast = screen.getByRole("status").parentElement!;
 
-    fireEvent.mouseEnter(toast);
+    fireEvent.pointerEnter(toast, { pointerType: "mouse" });
     advance(TOAST_DURATION_MS * 3);
     expect(screen.getByRole("status")).toHaveTextContent("Sparat: Buster");
 
-    fireEvent.mouseLeave(toast);
+    fireEvent.pointerLeave(toast, { pointerType: "mouse" });
     advance(TOAST_DURATION_MS - 1);
     expect(screen.getByRole("status")).toHaveTextContent("Sparat: Buster");
     advance(1);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("does not wait for a touch, which gives no pointer leaving until something else is tapped", () => {
+    render(<Host />);
+
+    fireEvent.pointerEnter(screen.getByRole("status").parentElement!, { pointerType: "touch" });
+    advance(TOAST_DURATION_MS);
+
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
