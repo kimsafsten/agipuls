@@ -2,6 +2,8 @@
 
 Issue: #297. Analysed version: `e672563`, the last analysis of `main` when the findings were read. Date: 2026-12-27.
 
+SonarCloud was run once, for this report, and then removed from the repository (#298).
+
 The open findings in SonarCloud, backend and frontend, each with one outcome, and the state of the quality gate and
 the coverage. Structural findings are left to the refactoring (#121). The analyses of security, logic and structure
 (#118, #119, #120) have their own reports.
@@ -23,8 +25,8 @@ The analysis was carried out with Claude Code, an AI assistant.
 - Only what SonarCloud reports on `main` was triaged. Code the rules do not cover was not reviewed.
 - The statuses in SonarCloud (accepted, false positive) can only be set by a signed-in user. They are listed below
   and are set by hand. A finding keeps showing as open until that is done.
-- SonarCloud is to be dropped when the repository is made private (#298), so this report is a snapshot, not a
-  routine.
+- SonarCloud was removed because the repository is going to be made private (#298), so this report is a
+  snapshot, not a routine.
 
 ## Result
 

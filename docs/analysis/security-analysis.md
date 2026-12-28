@@ -12,7 +12,8 @@ described here once it is fixed. Findings named `S` are withheld in this way, fi
 1. A review of the backend, frontend, CI workflow and deployment files.
 2. Scripted HTTP calls against the API, run locally with a temporary PostgreSQL database and test accounts. Every
    non-public operation was called without a token, with the other role and as another organizer.
-3. `dotnet list package --vulnerable --include-transitive`, `npm audit`, SonarCloud and the GitHub security settings.
+3. `dotnet list package --vulnerable --include-transitive`, `npm audit`, a SonarCloud scan (since removed, #298) and the
+   GitHub security settings.
 4. A search of the git history for committed secrets.
 5. A few ordinary requests to `https://agipuls.se` to read the response headers. Nothing else was tried against
    production.
@@ -34,7 +35,7 @@ The analysis was carried out with Claude Code, an AI assistant.
 - Passwords are stored hashed. Tokens are checked for signature, issuer, audience and expiry, and the API does not
   start with a signing key shorter than 256 bits.
 - All database access goes through Entity Framework, with no raw SQL. The frontend renders no raw HTML.
-- No known vulnerable package in NuGet or npm. SonarCloud reports no vulnerability and no security hotspot.
+- No known vulnerable package in NuGet or npm. The SonarCloud scan reported no vulnerability and no security hotspot.
 - Production secrets are read from `deploy/.env`, which is not committed. GitHub secret scanning and push protection
   are on. The passwords in the git history were only used for local development, not in production (confirmed by
   the owner).
@@ -236,8 +237,7 @@ What remains:
 
 Dependabot alerts and security updates are turned on in the repository settings. `.github/dependabot.yml` adds weekly
 update pull requests for NuGet, npm, GitHub Actions and Docker, at the earliest a week after a release. Minor and patch
-updates of NuGet and npm are grouped. SonarCloud is skipped on these pull requests, since they cannot read its token,
-and analyses the change on `main` after the merge.
+updates of NuGet and npm are grouped.
 
 What remains:
 
@@ -253,8 +253,7 @@ so it must be updated when the ruleset is changed. It holds:
 
 - A change reaches `main` only through a pull request. No approval is required, since there is one developer.
 - The checks `Backend tests`, `Frontend build` and `End-to-end tests` must pass. These are the jobs the deploy waits
-  for. `SonarCloud analysis` is not required: it is not a test of the app, and SonarCloud is to be dropped because
-  the repository is going to be made private (#298).
+  for.
 - Force pushes and deletion of `main` are blocked.
 - There is no list of exceptions, so the rules apply to the repository's admin too.
 
@@ -331,8 +330,8 @@ What remains:
 | S4. Fixed. Signing in with a name that does not exist was answered in about 5 ms, and with an existing account in about 53 ms, since only an existing account had a password hash to check. A caller could tell which accounts exist, which made S1 easier. Now an unknown name is checked against a dummy hash, so it costs the same. See below | `AuthController.cs` | #193 |
 | S5. Fixed. Only sign-in and registration were rate limited. The public pages, which anyone can call, had no limit, and a client could tell the response cache to step aside with a request header, so one client could send every request on to the database of a small server. Now an address may make 600 requests a minute to the public pages, and the cache ignores those request headers. See below | `PublicController.cs`, `RateLimitPolicies.cs`, `Program.cs` | #194 |
 | S6. Fixed. What an organizer types was not limited. A competition name of 1 MB was accepted and then served on the public list. The contact email was not checked to be an email address, and goes into a public `mailto:` link. A class could be made with a type or level that does not exist. A birth year of `0000` in an import answered 500. Now every text has a maximum length, the contact email has to be an address, type and level are checked, and no birth date before 1900 is accepted. See below | `CompetitionsController.cs`, `ClassesController.cs`, `EntriesController.cs`, `InputLimits.cs` | #195 |
-| H4. Partly fixed. `main` had no branch protection, and a push to it deployed to production. A ruleset requires a pull request and passing checks, and blocks force pushes and deletion, for everyone, but only while the repository is public (a private repository on the free plan gets no enforced rules). So the deploy now runs only when a version tag is pushed, which guards against a mistaken push but not against someone who can write to the repository. See below | GitHub settings | #198, #295, #296, #298 |
-| H5. CI installs the newest SonarScanner at every run, and that job holds `SONAR_TOKEN` | `ci.yml` | #199 |
+| H4. Partly fixed. `main` had no branch protection, and a push to it deployed to production. A ruleset requires a pull request and passing checks, and blocks force pushes and deletion, for everyone, but only while the repository is public (a private repository on the free plan gets no enforced rules). So the deploy now runs only when a version tag is pushed, which guards against a mistaken push but not against someone who can write to the repository. See below | GitHub settings | #198, #295, #296 |
+| H5. No longer applies. CI installed the newest SonarScanner at every run, and that job held `SONAR_TOKEN`. SonarCloud and its job were removed (#298) | `ci.yml` | #199 |
 | H6. Fixed. The earlier hosting was still around: `agipuls.vercel.app` answered, production CORS still allowed it, and the paused API on Render may still have held the database password. Now the Vercel project and the Render service are deleted and the origin is removed from the API | `appsettings.Production.json`, Vercel, Render | #200 |
 | H7. Fixed. The deploy did not ask for newer base images (`--pull`), and nothing rebuilt them between merges, so the images could miss security patches for weeks. Now every deploy asks for newer base images, and a weekly cron job on the server rebuilds with them and restarts what changed. The cron line is added by hand on the server, and the script is run once by hand to check it, see `deploy/README.md`. A new base image that breaks the app cannot be rolled back, which the README explains | `remote-deploy.sh`, `rebuild.sh`, `deploy/README.md` | #201 |
 | H8. A new controller is open to anyone unless it is given `[Authorize]`. A fallback policy would make closed the default | `Program.cs` | #202 |
@@ -343,10 +342,6 @@ What remains:
 
 - An organizer who is signed in cannot change the password. A forgotten one is reset by email (#101).
 - Failed sign-ins are not logged, and nothing gives a warning (#127).
-
-## Not a weakness
-
-SonarCloud's one open code scanning alert (`S6932`, reading a request header directly) is about code style.
 
 ## Changes made in this analysis
 

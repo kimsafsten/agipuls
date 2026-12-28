@@ -15,7 +15,3 @@ backend/**/TestResults/
 
 # Secrets for the server deployment
 deploy/.env
-
-# SonarQube/SonarCloud scanner
-.sonarqube/
-.scannerwork/
