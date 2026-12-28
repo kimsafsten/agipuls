@@ -92,4 +92,16 @@ describe("SiteShell", () => {
     expect(screen.getByText("AgiPuls Admin")).toBeInTheDocument();
     expect(screen.getByText("Content")).toBeInTheDocument();
   });
+
+  it("shows the logo for a dark background next to the title, without saying the name twice", () => {
+    render(
+      <SiteShell title="AgiPuls">
+        <p>Content</p>
+      </SiteShell>,
+    );
+
+    const logo = screen.getByRole("banner").querySelector("img");
+    expect(logo).toHaveAttribute("src", "/logo-mark.png");
+    expect(logo).toHaveAttribute("alt", "");
+  });
 });

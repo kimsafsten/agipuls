@@ -14,6 +14,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  // The sharing image is given as an address, and without a base it would point at localhost.
+  metadataBase: new URL("https://agipuls.se"),
   title: "AgiPuls",
   description: "Tävlingssystem för inofficiella agilitytävlingar",
 };

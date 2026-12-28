@@ -15,6 +15,12 @@ describe("ErrorPage", () => {
     expect(screen.getByRole("link", { name: "Till startsidan" })).toHaveAttribute("href", "/");
   });
 
+  it("shows the logo", () => {
+    render(<ErrorPage retry={() => {}} />);
+
+    expect(screen.getByRole("img", { name: "AgiPuls" })).toHaveAttribute("src", "/logo.png");
+  });
+
   it("tries the page again when the button is clicked", async () => {
     const retry = vi.fn();
     render(<ErrorPage retry={retry} />);

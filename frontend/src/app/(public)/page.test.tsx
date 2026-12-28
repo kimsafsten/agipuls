@@ -58,6 +58,13 @@ describe("Home", () => {
     vi.mocked(apiFetch).mockReset();
   });
 
+  it("shows the logo above the heading", async () => {
+    mockApi({});
+    await renderPage();
+
+    expect(screen.getByRole("img", { name: "AgiPuls" })).toBeInTheDocument();
+  });
+
   it("asks for the competitions that run today and for the ones that follow", async () => {
     mockApi({ todays: [today], later: [today] });
 

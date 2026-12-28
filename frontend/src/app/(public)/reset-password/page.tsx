@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { clearSession } from "@/lib/auth";
 import { COMMON_PASSWORD_MESSAGE, isCommonPasswordError, MIN_PASSWORD_LENGTH } from "@/lib/passwords";
+import Logo from "@/components/Logo";
 
 // The link in the email carries the token after a #, which the browser never sends to a server.
 function readToken(): string {
@@ -129,6 +130,7 @@ export default function ResetPasswordPage() {
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto mt-8 max-w-sm space-y-4">
+      <Logo className="h-20 sm:h-24" />
       <h1 className="font-heading text-2xl font-extrabold text-navy">Välj ett nytt lösenord</h1>
 
       <label className="block">

@@ -1,3 +1,4 @@
+import Logo from "@/components/Logo";
 import SiteShell from "@/components/SiteShell";
 
 // The page for when there is nothing to show: an unknown address or an error. It brings its own
@@ -14,7 +15,8 @@ export default function StatusPage({
 }) {
   return (
     <SiteShell title="AgiPuls" width="narrow">
-      <h1 className="font-heading text-3xl font-extrabold text-navy">{heading}</h1>
+      <Logo className="h-24 sm:h-32" />
+      <h1 className="mt-6 font-heading text-3xl font-extrabold text-navy">{heading}</h1>
       <p className="mt-2 text-gray-700">{children}</p>
       <div className="mt-6 flex flex-wrap gap-3">{actions}</div>
     </SiteShell>

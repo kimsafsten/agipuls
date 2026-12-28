@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
+import Logo from "@/components/Logo";
 
 function errorMessageFor(err: unknown): string {
   if (err instanceof NetworkError) return "Ingen anslutning till servern. Försök igen om en stund.";
@@ -76,6 +77,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto mt-8 max-w-sm space-y-4">
+      <Logo className="h-20 sm:h-24" />
       <h1 className="font-heading text-2xl font-extrabold text-navy">Glömt lösenord?</h1>
       <p className="text-sm">
         Skriv in e-postadressen till föreningens konto, så skickar vi en länk där du väljer ett nytt lösenord.

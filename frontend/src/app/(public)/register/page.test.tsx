@@ -33,6 +33,12 @@ describe("RegisterPage", () => {
     push.mockReset();
   });
 
+  it("shows the logo above the form", () => {
+    render(<RegisterPage />);
+
+    expect(screen.getByRole("img", { name: "AgiPuls" })).toBeInTheDocument();
+  });
+
   it("sends the details, stores the token/role and redirects to /admin on success", async () => {
     vi.mocked(apiFetch).mockResolvedValueOnce({ token: "abc123", role: "Admin" });
     const user = userEvent.setup();

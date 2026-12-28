@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import NavMenu from "@/components/NavMenu";
 
 // Written out in full so that Tailwind finds the class names.
@@ -26,7 +27,9 @@ export default function SiteShell({
       {/* The minimum height keeps the header at one row's height until the menu appears. On narrow screens the menu wraps onto a second row, so the header can still grow then. */}
       <header className="print:hidden flex min-h-15 items-center bg-navy px-6 py-2">
         <div className={`${column} flex flex-wrap items-center justify-between gap-x-4 gap-y-1`}>
-          <span className="font-heading text-xl font-extrabold text-white">
+          <span className="flex items-center gap-2 font-heading text-xl font-extrabold text-white">
+            {/* The version of the logo for a dark background: light drawing, transparent around it. It repeats what the title says, so it has no text of its own. */}
+            <Image src="/logo-mark.png" alt="" width={238} height={120} unoptimized preload className="h-10 w-auto" />
             {title}
           </span>
           {/* Required by the build: the menu reads the path, which is unknown when dynamic routes are prerendered. */}

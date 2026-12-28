@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError, apiFetch, NetworkError } from "@/lib/api";
 import { homePathForRole, setSession } from "@/lib/auth";
+import Logo from "@/components/Logo";
 
 // The server may be waking up after a quiet spell, which takes longer than a request normally may.
 const LOGIN_TIMEOUT_MS = 60_000;
@@ -46,6 +47,7 @@ export default function LoginPage() {
 
   return (
     <form onSubmit={handleSubmit} className="mx-auto mt-8 max-w-sm space-y-4">
+      <Logo className="h-20 sm:h-24" />
       <h1 className="font-heading text-2xl font-extrabold text-navy">Logga in</h1>
 
       <label className="block">
