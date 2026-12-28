@@ -9,6 +9,7 @@ import ReorderHint from "@/components/ReorderHint";
 import ResultControls, { type ResultAction } from "@/components/ResultControls";
 import SortableList from "@/components/SortableList";
 import Struck from "@/components/Struck";
+import Toast from "@/components/Toast";
 import { ApiError, apiFetch, isSignedOut, NetworkError, SIGNED_OUT_CHANGE_MESSAGE, SIGNED_OUT_MESSAGE } from "@/lib/api";
 import { CLASS_STATUS } from "@/lib/classEnums";
 import { formatSeconds, parseDecimal } from "@/lib/parseDecimal";
@@ -389,18 +390,6 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
   const panel = selected && !locked && (
     <>
       {isWide && referenceTimeBox}
-      {/* The status region is always there, so that screen readers announce what appears in it. Its
-          height is fixed, so that the controls below don't move when it is filled. */}
-      <div data-testid="saved-confirmation" className="mb-4 flex h-12 items-center">
-        {/* On narrow screens the panel moves between rows, so the region outside the list announces instead. */}
-        <p
-          role={isWide ? "status" : undefined}
-          aria-hidden={!isWide}
-          className="line-clamp-2 min-w-0 flex-1 font-medium break-words text-green-800"
-        >
-          {savedText}
-        </p>
-      </div>
       {/* Keyed per dog, so an error message or a focused button doesn't carry over to the next. */}
       <ResultControls
         key={selected.entryId}
@@ -418,6 +407,12 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
         nextDisabled={busy || !isRunOver(selected) || !next}
         onNext={() => next && select(next.entryId)}
       />
+      {/* Under the buttons that were just pressed, in a space of fixed height, so that nothing moves when
+          it is filled or goes. It is not over the controls, the time field or the keyboard. On narrow
+          screens the panel moves between rows, so the region outside the list announces instead. */}
+      <div data-testid="saved-confirmation" className="mt-4 flex h-14 items-center">
+        <Toast className="min-w-0 flex-1" message={savedText} announce={isWide} onDismiss={() => setSavedId(null)} />
+      </div>
       {!isWide && referenceTimeBox}
     </>
   );
