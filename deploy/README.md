@@ -71,12 +71,18 @@ record for `agipuls.se` must point to it.
 
 ## Automatic deployment
 
-The `deploy` job in `.github/workflows/ci.yml` runs when something is merged to
-`main` and the backend tests, frontend tests and frontend build have passed. It sends the code to
-the server, runs `remote-deploy.sh` and checks that the site and the API answer.
+The `deploy` job in `.github/workflows/ci.yml` runs when a version tag such as
+`v1.2.0` is pushed. A merge to `main` does not deploy. The job waits for the backend
+tests, frontend build and end-to-end tests, which run again on the tagged commit.
+Before it sends anything it checks that the tag has the form `vMAJOR.MINOR.PATCH`
+and that the tagged commit is on `main`. It then sends the code to the server, runs
+`remote-deploy.sh` and checks that the site and the API answer.
+
+This guards against a mistaken push. It does not stop anyone who can write to the
+repository, since they can push a tag or change `ci.yml`.
 
 It needs these settings under **Settings > Secrets and variables > Actions**.
-Add them after the first setup above, and before the first merge:
+Add them after the first setup above, and before the first release:
 
 | Name                 | Kind     | Value                                    |
 |----------------------|----------|------------------------------------------|
@@ -91,6 +97,27 @@ key as full access to the server.
 
 Database migrations are applied by the API when it starts. If a migration fails
 the API does not start, and the check turns the deployment red.
+
+### Releasing
+
+Merge what should go out to `main` first and wait for its checks. Then tag the
+commit and push the tag:
+
+```bash
+git switch main
+git pull
+git tag -a v1.2.0 -m "Release v1.2.0"
+```
+
+```bash
+git push origin v1.2.0
+```
+
+Follow the run under **Actions**. If the deploy fails for a reason outside the
+code, such as the server being unreachable, run the failed run again from there.
+To go back to an earlier version, tag the earlier commit on `main` with a new
+version number. A tag is never moved or reused. Take care that the database
+migrations of the newer version have not already been applied.
 
 ## Email
 

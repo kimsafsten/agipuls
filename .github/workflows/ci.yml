@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # A version tag deploys. The deploy job checks the exact format.
+    tags: ["v[0-9]*.[0-9]*.[0-9]*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -142,7 +144,8 @@ jobs:
   sonar:
     name: SonarCloud analysis
     # Dependabot's runs cannot read SONAR_TOKEN. The update is analysed on main after the merge.
-    if: github.actor != 'dependabot[bot]'
+    # A tag would show up in SonarCloud as a branch of its own.
+    if: github.actor != 'dependabot[bot]' && github.ref_type != 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -216,12 +219,29 @@ jobs:
   deploy:
     name: Deploy to agipuls.se
     needs: [backend, frontend, e2e]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Only a pushed tag deploys, never a push to main and never a manual run (which can also pick a tag).
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     # Never run two deploys at the same time.
     concurrency: deploy
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The whole history, so the next step can tell whether the commit is on main.
+          fetch-depth: 0
+
+      - name: Check the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag '$TAG' is not a version like v1.2.0."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tagged commit $(git rev-parse --short HEAD) is not on main."
+            exit 1
+          fi
 
       - name: Set up SSH
         env:
