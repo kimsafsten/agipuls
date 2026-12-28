@@ -189,7 +189,51 @@ describe("SecretaryClassPage", () => {
     renderPage();
 
     expect(await screen.findByText(/klassen är avslutad\. resultaten är låsta/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Öka 5-fel" })).toBeDisabled();
+    // Controls that can't be used are left out, not shown disabled.
+    expect(screen.queryByRole("button", { name: "Öka 5-fel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Diskvalificera" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /buster ·/i })).toBeInTheDocument();
+  });
+
+  describe("before the class is started", () => {
+    it("says how many entries the class has", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(resultsWithStatus(1));
+
+      renderPage();
+
+      expect(await screen.findByText("2 anmälningar i klassen.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/banlängd/i)).toBeInTheDocument();
+    });
+
+    it("uses the singular for one entry, and does not count a struck one", async () => {
+      const data = resultsWithStatus(1);
+      vi.mocked(apiFetch).mockResolvedValue({
+        ...data,
+        entries: [data.entries[0], { ...data.entries[1], isStruck: true }],
+      });
+
+      renderPage();
+
+      expect(await screen.findByText("1 anmälan i klassen.")).toBeInTheDocument();
+    });
+
+    it("says so when the class has no entries, and can still be started", async () => {
+      vi.mocked(apiFetch).mockResolvedValue({ ...resultsWithStatus(1), entries: [] });
+
+      renderPage();
+
+      expect(await screen.findByText("Inga anmälningar i klassen än.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Starta klassen" })).toBeEnabled();
+    });
+
+    it("does not show the number once the class has started", async () => {
+      vi.mocked(apiFetch).mockResolvedValue(resultsWithStatus(2));
+
+      renderPage();
+
+      await screen.findByRole("heading", { name: "1 · Buster" });
+      expect(screen.queryByText(/anmälningar i klassen/i)).not.toBeInTheDocument();
+    });
   });
 
   // A class nobody entered in must still be possible to start and to close out (#278).

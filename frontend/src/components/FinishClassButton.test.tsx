@@ -49,6 +49,20 @@ describe("FinishClassButton", () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 
+  it("scrolls the whole confirmation into view, not only its heading", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    const user = userEvent.setup();
+    renderButton();
+
+    await user.click(screen.getByRole("button", { name: "Avsluta klassen" }));
+
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole("group", { name: "Avsluta klassen?" }));
+    // Still read out first by a screen reader.
+    expect(screen.getByRole("heading", { name: "Avsluta klassen?" })).toHaveFocus();
+    scrollIntoView.mockRestore();
+  });
+
   it("goes back to the button when the secretary cancels", async () => {
     const user = userEvent.setup();
     renderButton();

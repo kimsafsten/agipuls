@@ -15,6 +15,12 @@ import { CLASS_STATUS } from "@/lib/classEnums";
 import type { ClassResultsDto } from "@/lib/secretary";
 import { useClassLock } from "@/lib/useClassLock";
 
+// What the secretary sees before starting, so a class with the wrong number of dogs is noticed. Struck entries are not counted.
+function entryCountText(count: number): string {
+  if (count === 0) return "Inga anmälningar i klassen än.";
+  return count === 1 ? "1 anmälan i klassen." : `${count} anmälningar i klassen.`;
+}
+
 export default function SecretaryClassPage() {
   const { classId } = useParams<{ classId: string }>();
   const { data, error, isLoading, mutate } = useSWR<ClassResultsDto>(`/api/classes/${classId}/results`, apiFetch);
@@ -69,12 +75,15 @@ export default function SecretaryClassPage() {
             )}
 
             {classInfo.status === CLASS_STATUS.StartListPublished && (
-              <StartClassForm
-                classId={classId}
-                onStarted={async () => {
-                  await mutate();
-                }}
-              />
+              <>
+                <p className="mb-4 font-medium text-navy">{entryCountText(data.entries.filter((e) => !e.isStruck).length)}</p>
+                <StartClassForm
+                  classId={classId}
+                  onStarted={async () => {
+                    await mutate();
+                  }}
+                />
+              </>
             )}
 
             {(classInfo.status === CLASS_STATUS.Started || classInfo.status === CLASS_STATUS.Finished) && (
