@@ -25,8 +25,8 @@ The analysis was carried out with Claude Code, an AI assistant.
 - Only what SonarCloud reports on `main` was triaged. Code the rules do not cover was not reviewed.
 - The statuses in SonarCloud (accepted, false positive) can only be set by a signed-in user. They are listed below
   and are set by hand. A finding keeps showing as open until that is done.
-- SonarCloud was removed when the repository was made private (#298), so this report is a snapshot, not a
-  routine.
+- SonarCloud was removed because the repository is going to be made private (#298), so this report is a
+  snapshot, not a routine.
 
 ## Result
 
