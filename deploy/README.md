@@ -21,6 +21,7 @@ makes no cross-origin requests.
 | `backup.sh`          | Saves an encrypted dump and copies it off the server, by cron   |
 | `backup.env.example` | Template for the settings file of the two backup scripts        |
 | `restore-test.sh`    | Decrypts and restores the newest dump, compares with live data  |
+| `rebuild.sh`         | Rebuilds with newer base images, weekly by cron                 |
 
 The images are built on the server from `backend/Dockerfile` and
 `frontend/Dockerfile`.
@@ -269,3 +270,29 @@ way, with `age` and `pg_restore` from PostgreSQL 17.
 
 Make a new key pair, put its public key in `AGE_RECIPIENT`, and keep the old private
 key until the last dump made with it is 30 days old.
+
+## Newer base images
+
+The base images (`dotnet/sdk`, `dotnet/aspnet`, `node`) get security patches under
+the same tag, so an image built a month ago may lack them. Every deploy runs
+`docker compose build --pull`, which asks the registries for newer base images.
+Between deploys, `rebuild.sh` does the same once a week from the code on the
+server. It restarts a container only if its image changed, and ends by checking that
+the site answers, like the deploy job. If the build fails, the running containers
+are left as they are. It skips the week if a deploy is running.
+
+Add this line with `crontab -e`. It runs on Tuesday at 03:30 server time, away from
+the weekend competitions and the backups, which run on the hour:
+
+```text
+30 3 * * 2 bash $HOME/apps/agipuls/deploy/rebuild.sh >> $HOME/apps/agipuls/rebuild.log 2>&1
+```
+
+Nothing warns when it fails, so check the log now and then, and before a competition:
+
+```bash
+tail -n 3 ~/apps/agipuls/rebuild.log
+```
+
+The last line should say `Rebuilt` or `Skipped` and be less than a week old. A
+rebuild that failed ends with `FAILED`, and the lines above it say why.
