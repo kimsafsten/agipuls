@@ -120,6 +120,11 @@ public static class RunningOrderMover
     //
     // An entry that has completed its run stays where it is, and nothing can be placed before
     // one, so the list never shows a dog as still to run when it already has a result.
+    //
+    // A disqualified entry stays where it is too, but it sets no limit for the others: a dog can be
+    // disqualified (a third refusal, the "Disk" button) while dogs ahead of it have not run yet,
+    // and those must still be possible to move. If the disqualification is removed the entry is
+    // an ordinary one again, since both rules read the current flags.
     public static MoveOutcome TryMove(IEnumerable<Entry> entries, Guid entryId, int newPosition)
     {
         var ordered = InRunningOrder(entries);
@@ -135,7 +140,7 @@ public static class RunningOrderMover
             return MoveOutcome.PositionOutOfRange;
         }
 
-        if (IsCompleted(moved))
+        if (IsCompleted(moved) || IsDisqualified(moved))
         {
             return MoveOutcome.EntryAlreadyRun;
         }
@@ -163,4 +168,6 @@ public static class RunningOrderMover
         entries.OrderBy(e => e.RunningOrder ?? int.MaxValue).ToList();
 
     private static bool IsCompleted(Entry entry) => entry.Result?.IsCompleted == true;
+
+    private static bool IsDisqualified(Entry entry) => entry.Result?.IsDisqualified == true;
 }

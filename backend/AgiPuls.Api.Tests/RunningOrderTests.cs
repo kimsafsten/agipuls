@@ -221,6 +221,58 @@ public class RunningOrderTests
     }
 
     [Fact]
+    public void TryMove_ADisqualifiedEntryCannotBeMoved()
+    {
+        var entries = Entries(4);
+        entries[0].Result!.IsDisqualified = true;
+
+        var outcome = RunningOrderMover.TryMove(entries, entries[0].Id, 4);
+
+        Assert.Equal(MoveOutcome.EntryAlreadyRun, outcome);
+        Assert.Equal([1, 2, 3, 4], Order(entries));
+    }
+
+    [Fact]
+    public void TryMove_AnEntryCanBePlacedBeforeADisqualifiedOne()
+    {
+        // Dog 3 was disqualified before dog 2 ran. Dog 4 can still be moved up ahead of both.
+        var entries = Entries(4);
+        entries[2].Result!.IsDisqualified = true;
+
+        var outcome = RunningOrderMover.TryMove(entries, entries[3].Id, 2);
+
+        Assert.Equal(MoveOutcome.Moved, outcome);
+        Assert.Equal([1, 4, 2, 3], Order(entries));
+    }
+
+    [Fact]
+    public void TryMove_WhenTheDisqualificationIsRemoved_TheEntryCanBeMovedAgain()
+    {
+        var entries = Entries(4);
+        entries[0].Result!.IsDisqualified = true;
+        Assert.Equal(MoveOutcome.EntryAlreadyRun, RunningOrderMover.TryMove(entries, entries[0].Id, 3));
+
+        entries[0].Result!.IsDisqualified = false;
+        var outcome = RunningOrderMover.TryMove(entries, entries[0].Id, 3);
+
+        Assert.Equal(MoveOutcome.Moved, outcome);
+        Assert.Equal([2, 3, 1, 4], Order(entries));
+    }
+
+    [Fact]
+    public void TryMove_ADisqualifiedEntryDoesNotSetTheLimitForAnEntryPlacedBeforeACompletedOne()
+    {
+        // Dog 1 has completed its run, dog 2 is disqualified. Dog 4 may go right after dog 1, i.e.
+        // before the disqualified dog, but not before the dog that has run.
+        var entries = Entries(4, completed: 1);
+        entries[1].Result!.IsDisqualified = true;
+
+        Assert.Equal(MoveOutcome.BeforeCompletedEntry, RunningOrderMover.TryMove(entries, entries[3].Id, 1));
+        Assert.Equal(MoveOutcome.Moved, RunningOrderMover.TryMove(entries, entries[3].Id, 2));
+        Assert.Equal([1, 4, 2, 3], Order(entries));
+    }
+
+    [Fact]
     public void TryMove_ADogThatSkippedItsTurnCanBeMovedPastTheOnesThatHaveRun()
     {
         // Dog 1 has not run although dog 2 and 3 have; it can still be moved to the end.
@@ -474,6 +526,38 @@ public class RunningOrderTests
 
         Assert.IsType<ConflictObjectResult>(response.Result);
         Assert.Equal(["Rex", "Buster", "Alfa"], await RunningOrderOfAsync(db, seeded.ClassId));
+    }
+
+    [Fact]
+    public async Task SecretaryMove_OfADisqualifiedEntry_ReturnsConflict()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, ClassStatus.Started, Dogs("Rex Buster Alfa"));
+        var result = await db.Results.SingleAsync(r => r.EntryId == seeded.EntryIds["Rex"]);
+        result.IsDisqualified = true;
+        await db.SaveChangesAsync();
+
+        var response = await SecretaryController(db, seeded.OrganizerId)
+            .Move(seeded.ClassId, new MoveEntryRequest(seeded.EntryIds["Rex"], 3));
+
+        Assert.IsType<ConflictObjectResult>(response.Result);
+        Assert.Equal(["Rex", "Buster", "Alfa"], await RunningOrderOfAsync(db, seeded.ClassId));
+    }
+
+    [Fact]
+    public async Task SecretaryMove_BeforeADisqualifiedEntry_MovesTheEntry()
+    {
+        using var db = CreateDb();
+        var seeded = await SeedAsync(db, ClassStatus.Started, Dogs("Rex Buster Alfa"));
+        var result = await db.Results.SingleAsync(r => r.EntryId == seeded.EntryIds["Buster"]);
+        result.IsDisqualified = true;
+        await db.SaveChangesAsync();
+
+        var response = await SecretaryController(db, seeded.OrganizerId)
+            .Move(seeded.ClassId, new MoveEntryRequest(seeded.EntryIds["Alfa"], 1));
+
+        Assert.IsType<RunningOrderDto>(response.Value);
+        Assert.Equal(["Alfa", "Rex", "Buster"], await RunningOrderOfAsync(db, seeded.ClassId));
     }
 
     [Fact]

@@ -451,6 +451,9 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
           getId={(entry) => entry.entryId}
           getLabel={(entry) => entry.dogName}
           isLocked={(entry) => entry.result?.isCompleted === true}
+          // A disqualified dog can't be moved, as the backend refuses it, but it can have gone out
+          // of turn, so the dogs that have not run yet may still be moved past it.
+          isImmovable={isDisqualified}
           reorderable={canReorder}
           busy={moving}
           onMove={(entryId, newPosition) => {
@@ -460,11 +463,10 @@ export default function ResultEntry({ classId, isCorrection = false }: { classId
             void move(entryId, newPosition);
           }}
           className="divide-y rounded border"
-          // With the panel in it, the selected item is too tall to drag: a short drag does nothing. A
-          // disqualified dog is done, as one that has run is, so it is not moved either.
-          hideHandle={(entry) => (!isWide && entry.entryId === selected?.entryId) || isDisqualified(entry)}
+          // With the panel in it, the selected item is too tall to drag: a short drag does nothing.
+          hideHandle={(entry) => !isWide && entry.entryId === selected?.entryId}
           // Touch-sized buttons take room, so only the selected dog has them.
-          hideMoveButtons={(entry) => entry.entryId !== selected?.entryId || isDisqualified(entry)}
+          hideMoveButtons={(entry) => entry.entryId !== selected?.entryId}
           touch
           renderAbove={
             isWide || !panel

@@ -121,7 +121,7 @@ namespace AgiPuls.Api.Controllers
                 MoveOutcome.UnknownEntry => NotFound(),
                 MoveOutcome.PositionOutOfRange =>
                     BadRequest("NewPosition must be between 1 and the number of entries in the class."),
-                MoveOutcome.EntryAlreadyRun => Conflict("An entry that has already completed its run cannot be moved."),
+                MoveOutcome.EntryAlreadyRun => Conflict("An entry that has already completed its run or been disqualified cannot be moved."),
                 MoveOutcome.BeforeCompletedEntry =>
                     Conflict("An entry cannot be placed before one that has already completed its run."),
                 MoveOutcome.ChangedConcurrently =>
