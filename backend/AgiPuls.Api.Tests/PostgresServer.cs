@@ -39,7 +39,8 @@ internal static class PostgresServer
             // Testcontainers found for it.
             using var docker = TestcontainersSettings.OS.DockerEndpointAuthConfig
                 .GetDockerClientBuilder(Guid.NewGuid()).Build();
-            docker.System.PingAsync(new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token)
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            docker.System.PingAsync(timeout.Token)
                 .GetAwaiter().GetResult();
 
             Container = new PostgreSqlBuilder(Image).Build();

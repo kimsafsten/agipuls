@@ -18,7 +18,7 @@ public sealed class PostgresConstraintTests : PostgresTestBase
         return Assert.IsType<PostgresException>(ex.InnerException);
     }
 
-    private static void AssertSavedFailedOnUniqueIndex(SaveFailureRecorder recorder) =>
+    private static void AssertSaveFailedOnUniqueIndex(SaveFailureRecorder recorder) =>
         Assert.Contains(recorder.Failures, f =>
             f.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation });
 
@@ -93,7 +93,7 @@ public sealed class PostgresConstraintTests : PostgresTestBase
         var result = await controller.AddSize(small, new ClassesController.AddSizeRequest(SizeCategory.M));
 
         Assert.IsType<ConflictObjectResult>(result.Result);
-        AssertSavedFailedOnUniqueIndex(recorder);
+        AssertSaveFailedOnUniqueIndex(recorder);
         await using var db = CreateDb();
         Assert.Equal(1, await db.Classes.CountAsync(c => c.SizeCategory == SizeCategory.M));
     }
