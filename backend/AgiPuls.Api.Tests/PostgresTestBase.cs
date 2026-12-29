@@ -32,6 +32,21 @@ public abstract class PostgresTestBase : IAsyncLifetime
         _serverConnectionString = await PostgresServer.GetConnectionStringAsync();
         await ExecuteOnServerAsync($"CREATE DATABASE \"{_databaseName}\"");
 
+        // xUnit may not call DisposeAsync when InitializeAsync fails, so a failure from here on
+        // drops the database itself. Otherwise it would stay on a server that is not a throwaway.
+        try
+        {
+            await SetUpDatabaseAsync();
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
+    }
+
+    private async Task SetUpDatabaseAsync()
+    {
         // Pooling is off, so that no open connection can keep the database from being dropped.
         _connectionString = new NpgsqlConnectionStringBuilder(_serverConnectionString)
         {

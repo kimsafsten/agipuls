@@ -125,15 +125,19 @@ public sealed class PostgresConstraintTests : PostgresTestBase
         await SeedEntryAsync(classId, "Rex");
         await SeedEntryAsync(classId, "Buster");
         await SeedEntryAsync(classId, "Alfa");
-        var interceptor = new BeforeFirstSaveInterceptor(
-            () => Controller(db => new StartListController(db)).Generate(classId));
+        List<(string, int?, int?)> otherDraw = [];
+        var interceptor = new BeforeFirstSaveInterceptor(async () =>
+        {
+            await Controller(db => new StartListController(db)).Generate(classId);
+            otherDraw = await NumbersAsync(classId);
+        });
         var controller = Controller(db => new StartListController(db), interceptor);
 
         var result = await controller.Generate(classId);
 
         Assert.IsType<ConflictObjectResult>(result.Result);
-        var numbers = await NumbersAsync(classId);
-        Assert.Equal([1, 2, 3], numbers.Select(n => n.Item2));
+        Assert.Equal([1, 2, 3], otherDraw.Select(n => n.Item2).Order());
+        Assert.Equal(otherDraw, await NumbersAsync(classId));
     }
 
     // Moving renumbers the whole class. PostgreSQL checks a unique index after every row it changes,
