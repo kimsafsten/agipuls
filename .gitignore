@@ -15,3 +15,6 @@ backend/**/TestResults/
 
 # Secrets for the server deployment
 deploy/.env
+
+# Raw k6 output of the performance measurements (the numbers go in docs/analysis/)
+loadtest/results/
