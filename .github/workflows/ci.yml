@@ -21,6 +21,23 @@ jobs:
   backend:
     name: Backend tests
     runs-on: ubuntu-latest
+    services:
+      # For the tests that need a real PostgreSQL (PostgresConstraintTests). Each test makes its own
+      # database on it, so it needs none to start with.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          # No password: the database only lives for this job and is only reachable from its runner.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      AGIPULS_TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres
     defaults:
       run:
         working-directory: backend
