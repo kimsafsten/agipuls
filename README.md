@@ -28,6 +28,13 @@ cd backend
 dotnet test
 ```
 
+Most tests use an in-memory database. The tests in `PostgresConstraintTests` need a real PostgreSQL, because only PostgreSQL enforces the unique indexes and foreign keys and throws the errors the controllers handle. They get one in one of two ways:
+
+- **Docker running** (nothing to set up): the first of these tests starts a throwaway `postgres:17-alpine` container, and it is removed when the test run ends. The first run pulls the image.
+- **Your own PostgreSQL**: set `AGIPULS_TEST_POSTGRES` to a connection string for a server where you may create databases, for example `Host=localhost;Username=postgres;Password=postgres`. CI does this with a service container.
+
+Each test creates its own database on that server and drops it afterwards. Without Docker and without `AGIPULS_TEST_POSTGRES`, these tests are skipped, with the reason in the test output, and the rest still run. On CI they fail instead of being skipped.
+
 ### Frontend
 
 ```
