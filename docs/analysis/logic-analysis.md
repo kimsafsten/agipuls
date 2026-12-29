@@ -78,7 +78,7 @@ No issues have been created for these.
 
 Confirmed in this analysis, not repeated: the new class form preselects "5 refusals" instead of Official rules (#169,
 this one changes results), an implausible time is saved without a question (#170), a run with a result can be marked
-not arrived (#171), a disqualified dog without a time can still be moved (#172), and dogs without a result are left
+not arrived (#171), a disqualified dog without a time can still be moved (#172, fixed in #316), and dogs without a result are left
 out of a finished class (#177).
 
 ## Changes made in this analysis

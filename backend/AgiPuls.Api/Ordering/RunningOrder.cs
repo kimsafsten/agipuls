@@ -32,11 +32,12 @@ public static class RunningOrderMover
     // the save fail if a late entry, a start or finish, or another move got in between (Status and
     // EntriesVersion are concurrency tokens), so two moves can never leave duplicate positions.
     //
-    // The "nothing before a completed dog" rule is checked against the Results loaded here and
-    // is not guarded by a token: completing a result doesn't touch the class, on purpose, since
-    // making it do so would make two results saved at the same moment conflict with each other.
+    // The "nothing before a completed dog" rule, and the one that keeps a disqualified dog where
+    // it is, are checked against the Results loaded here and are not guarded by a token:
+    // completing or disqualifying a result doesn't touch the class, on purpose, since making it
+    // do so would make two results saved at the same moment conflict with each other.
     // If a dog is completed between this load and the save, the move still goes through and the
-    // dog ends up ahead of one that has a result. The window is milliseconds, and only the
+    // dog ends up ahead of one that has a result (a disqualified dog is simply moved). The window is milliseconds, and only the
     // order is affected (never results or placements); the next move or reload shows it.
     public static async Task<MoveResult> MoveAsync(
         AgiPulsDbContext db, Class classEntity, MoveEntryRequest request, ClassStatus allowedStatus)
@@ -120,6 +121,11 @@ public static class RunningOrderMover
     //
     // An entry that has completed its run stays where it is, and nothing can be placed before
     // one, so the list never shows a dog as still to run when it already has a result.
+    //
+    // A disqualified entry stays where it is too, but it sets no limit for the others: a dog can be
+    // disqualified (a third refusal, the "Disk" button) while dogs ahead of it have not run yet,
+    // and those must still be possible to move. If the disqualification is removed the entry is
+    // an ordinary one again, since both rules read the current flags.
     public static MoveOutcome TryMove(IEnumerable<Entry> entries, Guid entryId, int newPosition)
     {
         var ordered = InRunningOrder(entries);
@@ -135,7 +141,7 @@ public static class RunningOrderMover
             return MoveOutcome.PositionOutOfRange;
         }
 
-        if (IsCompleted(moved))
+        if (IsCompleted(moved) || IsDisqualified(moved))
         {
             return MoveOutcome.EntryAlreadyRun;
         }
@@ -163,4 +169,6 @@ public static class RunningOrderMover
         entries.OrderBy(e => e.RunningOrder ?? int.MaxValue).ToList();
 
     private static bool IsCompleted(Entry entry) => entry.Result?.IsCompleted == true;
+
+    private static bool IsDisqualified(Entry entry) => entry.Result?.IsDisqualified == true;
 }

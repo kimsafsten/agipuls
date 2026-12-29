@@ -1679,6 +1679,15 @@ describe("ResultEntry running order", () => {
     expect(screen.getByRole("button", { name: "Dra för att flytta Rex" })).toBeInTheDocument();
   });
 
+  it("lets an entry be moved before a disqualified one, which sets no limit as one that has run does", async () => {
+    mockMove(makeData({ first: { isDisqualified: true, refusals: 3 } }));
+    const user = userEvent.setup();
+    renderResultEntry();
+
+    await user.click(await screen.findByRole("button", { name: /rex ·/i }));
+    expect(screen.getByRole("button", { name: "Flytta Rex uppåt" })).toBeEnabled();
+  });
+
   it("gives the handle back when the disqualification is removed", async () => {
     mockApi(makeData({ first: { isDisqualified: true } }), { ...baseResult, rowVersion: "v2" });
     const user = userEvent.setup();

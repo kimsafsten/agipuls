@@ -29,6 +29,8 @@ type SortableListProps<T> = {
   getLabel: (item: T) => string;
   // A locked item has completed its run: it can't be moved, and nothing can go before it.
   isLocked?: (item: T) => boolean;
+  // An immovable item can't be moved either, but unlike a locked one it sets no limit for the others.
+  isImmovable?: (item: T) => boolean;
   // False shows the list as it is, without anything to move it with.
   reorderable: boolean;
   // A move is being saved; wait for it before the next one.
@@ -60,6 +62,7 @@ export default function SortableList<T>({
   getId,
   getLabel,
   isLocked = () => false,
+  isImmovable = () => false,
   reorderable,
   busy = false,
   onMove,
@@ -140,7 +143,7 @@ export default function SortableList<T>({
               key={ids[index]}
               id={ids[index]}
               label={getLabel(item)}
-              locked={locked[index]}
+              locked={locked[index] || isImmovable(item)}
               busy={busy}
               canMoveUp={index + 1 > firstAllowedPosition(locked, index)}
               canMoveDown={index + 1 < items.length}

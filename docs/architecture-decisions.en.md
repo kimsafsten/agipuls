@@ -23,7 +23,7 @@ When generating the start list: if the same handler has more than one dog in the
 The work is split by who knows what and when:
 
 * **Admin (competition leader), from the draw until the class starts.** Changes the competition leader hears about in advance.
-* **Secretary, while the class is started.** Only what happens on the day. A dog that has completed its run cannot be moved, and nothing can be placed before one, so the list never shows a dog as still to run when it already has a result. A dog that was skipped can still be moved past the ones that have run.
+* **Secretary, while the class is started.** Only what happens on the day. A dog that has completed its run cannot be moved, and nothing can be placed before one, so the list never shows a dog as still to run when it already has a result. A dog that was skipped can still be moved past the ones that have run. A disqualified dog cannot be moved either, but it sets no limit for the others, since it can be disqualified before the dogs ahead of it have run; if the disqualification is removed it can be moved again.
 * **Classes that haven't been drawn, and finished classes,** cannot be reordered.
 
 Both screens use one sortable list (dnd-kit). It is dragged by a handle, so scrolling with a finger doesn't move anything, and it works with a mouse, with touch and with the keyboard; each row also has move up and move down buttons. Not every club has a tablet, so the desktop mouse case matters as much as touch.
